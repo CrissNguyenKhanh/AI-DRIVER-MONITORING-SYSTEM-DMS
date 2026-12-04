@@ -110,6 +110,17 @@ test("face enrollment UI has no face-image localStorage dependency", async () =>
   assert.doesNotMatch(source, /ownerFaceImage/);
 });
 
+test("new driver enrollment fails fast with Telegram binding guidance", async () => {
+  const source = await readFile(
+    new URL("../src/systeamdetectface/face_detect.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /telegram_owner_required/);
+  assert.match(source, /delivery !== "telegram_owner"/);
+  assert.match(source, /NOT_REGISTERED/);
+  assert.match(source, /TELEGRAM BIND CODE/);
+});
+
 test("successful face registration remains REGISTERED until backend verification", async () => {
   const source = await readFile(
     new URL("../src/systeamdetectface/face_detect.jsx", import.meta.url),

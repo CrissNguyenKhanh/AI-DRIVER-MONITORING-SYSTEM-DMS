@@ -1,0 +1,41 @@
+.driver-head-3d { height:240px; width:100%; overflow:hidden; position:relative; }
+.driver-head-3d::after { content:attr(data-state); position:absolute; bottom:8px; left:0; width:100%; text-align:center; font:10px monospace; letter-spacing:2px; color:var(--cyan); }
+.driver-head-3d[data-state="NO FACE"]::after { color:var(--muted); }
+.driver-head-3d canvas { display:block; max-width:100%; }
+.driver-head-wrap small { display:block; color:var(--muted); font-size:10px; }
+.virtual-hand-screen { background:linear-gradient(125deg,#102f3bea,#0c1829f5); border:1px solid #4ecde77a; box-shadow:inset 0 0 25px #49d8f00a,0 0 18px #19aadd12; border-radius:12px; padding:16px; animation:hand-panel-in .2s ease-out; }
+.virtual-hand-screen header { display:flex; justify-content:space-between; align-items:center; }
+.virtual-hand-screen header button { border:0; background:transparent; color:var(--cyan); font-size:24px; line-height:1; }
+.virtual-hand-screen p { font-size:11px; margin:5px 0; color:var(--cyan); }
+.virtual-hand-screen small { display:block; font-size:11px; color:var(--muted); }
+.virtual-hand-surface { height:180px; position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; padding:32px 0 27px; }
+.virtual-hand-surface button { height:121px; min-width:0; position:relative; overflow:hidden; border:1px solid #3a6d83; background:#0d253add; border-radius:10px; margin:0 4px; color:#d9eff7; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; }
+.virtual-hand-surface button>span { font-size:29px; color:#78e2ff; }
+.virtual-hand-surface button.hand-hover { border-color:#6bf4ff; background:#1a4e60; box-shadow:0 0 15px #26dff026; }
+.virtual-hand-surface button>i { position:absolute; bottom:0; left:0; height:3px; background:#6ef1ff; }
+.virtual-hand-pointer { position:absolute; pointer-events:none; transform:translate(-50%,-50%); width:20px; height:20px; border:2px solid #b1faff; border-radius:50%; background:#38deff4a; box-shadow:0 0 12px #6eebff; }
+.hand-control-shortcut { font:10px monospace; color:var(--muted); }
+.performance-strip {display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0;color:var(--muted);font:11px monospace;}
+.session-history {margin-top:16px;}
+.session-history summary {cursor:pointer;color:var(--cyan);font-size:11px;letter-spacing:1px;}
+.session-history small {display:block;color:var(--muted);font-size:11px;margin-top:10px;}
+.session-history button {margin-top:12px;}
+.session-history-table {overflow:auto;margin-top:12px;}
+.session-history table {width:100%;font-size:12px;border-collapse:collapse;text-align:left;}
+.session-history th,.session-history td {padding:9px;border-bottom:1px solid var(--line);white-space:nowrap;}
+.demo-workspace>header {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.demo-workspace .card-label {margin-bottom:0;}
+.demo-workspace label {display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin:12px 0;}
+.demo-workspace strong[role="status"] {display:block;color:var(--cyan);font:13px monospace;margin:14px 0;}
+.demo-workspace p {font-size:12px;margin:12px 0;}
+.demo-workspace a {font-size:12px;}
+.cockpit-map-embedded {position:relative;margin-top:12px;isolation:isolate;}
+.cockpit-map-embedded header {padding:12px;}
+.cockpit-map-embedded header h2 {font-size:17px;}
+.cockpit-map-embedded header>button {display:none;}
+.cockpit-map-embedded header+div {display:flex;flex-direction:column;padding:12px;}
+.cockpit-map-embedded .leaflet-container {height:280px!important;min-height:280px!important;}
+.cockpit-map-embedded footer {display:none;}
+@keyframes hand-panel-in { from {opacity:0;transform:translateY(4px)} to {opacity:1;transform:none} }
+@media(prefers-reduced-motion:reduce) { .virtual-hand-screen {animation:none} }
+@media(max-width:700px) { .driver-head-3d {height:200px} .virtual-hand-screen {padding:10px} .virtual-hand-surface button {font-size:11px} }

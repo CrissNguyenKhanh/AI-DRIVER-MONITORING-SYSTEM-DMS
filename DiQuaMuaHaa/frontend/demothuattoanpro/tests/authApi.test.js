@@ -203,3 +203,51 @@ test("logout clears the browser session even when the server is offline", async 
   delete globalThis.fetch;
   delete globalThis.window;
 });
+
+test("a delayed logout only revokes and clears its original browser token", async () => {
+  globalThis.window = { localStorage: localStorageStub() };
+  saveDmsAuthSession("old-token", "driver-a");
+  let complete, authorization;
+  globalThis.fetch = (_url, options) => {
+    authorization = options.headers.Authorization;
+    return new Promise(resolve => { complete = resolve; });
+  };
+  try {
+    const logout = logoutDmsSession("https://dms.example");
+    saveDmsAuthSession("new-token", "driver-b");
+    complete(response(200, { ok: true }));
+    assert.equal((await logout).serverNotified, true);
+    assert.equal(authorization, "Bearer old-token");
+    assert.equal(getDmsAuthToken(), "new-token");
+    assert.equal(getStoredDmsDriver(), "driver-b");
+  } finally {
+    delete globalThis.fetch;
+    delete globalThis.window;
+  }
+});
+
+test("logout requires a server acknowledgement, even with a successful HTTP status", async () => {
+  globalThis.window = { localStorage: localStorageStub() };
+  saveDmsAuthSession("old-token", "driver-a");
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("HTML"); } });
+  try {
+    assert.equal((await logoutDmsSession("https://dms.example")).serverNotified, false);
+    assert.equal(getDmsAuthToken(), "");
+  } finally {
+    delete globalThis.fetch;
+    delete globalThis.window;
+  }
+});
+
+test("an unavailable enrollment server is not presented as an invalid code", async () => {
+  globalThis.window = { localStorage: localStorageStub() };
+  globalThis.fetch = async () => response(503, {});
+  try {
+    const result = await enrollDmsDriver("https://dms.example", { driverId: "driver-a", enrollmentCode: "valid-fixture" });
+    assert.equal(result.code, "network_unavailable");
+    assert.equal(getDmsAuthToken(), "");
+  } finally {
+    delete globalThis.fetch;
+    delete globalThis.window;
+  }
+});

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SafetyAlertEngine } from "../src/simulation/SafetyAlertEngine.js";
 
 import {
   DriverMonitoringAdapter,
@@ -10,7 +11,7 @@ import {
 const iso = "2026-11-07T12:00:00.000Z";
 
 test("DMS adapter maps all backend attention states without fabricating confidence", () => {
-  for (const state of ["NORMAL", "DISTRACTED", "DROWSY", "HIGH_RISK", "UNKNOWN"]) {
+  for (const state of ["NORMAL", "DISTRACTED", "DROWSY", "YAWNING", "HIGH_RISK", "UNKNOWN"]) {
     const event = normalizeDmsResult({ attention_state: state, occurred_at: iso }, {
       streamId: "camera-1",
       sessionId: "preview-1",
@@ -21,6 +22,21 @@ test("DMS adapter maps all backend attention states without fabricating confiden
     assert.equal(event.simulated, false);
     assert.equal(event.confidenceOrStatus, null);
   }
+});
+
+test("a sustained yawn survives the live bridge and creates an audible warning event", () => {
+  const event = normalizeDmsResult({ attention_state: "YAWNING",
+    mouth: { state: "YAWNING", duration_seconds: 2.3 }, occurred_at: iso },
+  { streamId: "camera", receivedAt: iso });
+  assert.equal(event.payload.state, "YAWNING");
+  assert.equal(event.eventType, "DRIVER_YAWNING");
+  assert.equal(event.severity, "WARNING");
+  assert.equal(event.payload.mouth.duration_seconds, 2.3);
+  const alerts = new SafetyAlertEngine({ now: () => Date.parse(iso) });
+  assert.equal(alerts.ingest(event).alert.shouldPlayAudio, true);
+  alerts.ingest(normalizeDmsResult({ attention_state: "NORMAL", occurred_at: iso },
+    { streamId: "camera", receivedAt: iso }));
+  assert.equal(alerts.getActive().some((alert) => alert.type === "DRIVER_YAWNING"), false);
 });
 
 test("DMS adapter handles timeout, camera disconnect, stale results and session isolation", () => {

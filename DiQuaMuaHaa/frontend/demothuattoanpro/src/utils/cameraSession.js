@@ -30,16 +30,22 @@ export function createCameraSession({
     audio: false,
   },
   activeStatus = "active",
+  permissionTimeoutMs = 15000,
+  setTimer = setTimeout,
+  clearTimer = clearTimeout,
 }) {
   let stream = null;
   let pending = null;
   let wanted = false;
   let disposed = false;
+  let detachEnded = () => {};
 
-  const handleUnexpectedEnd = () => {
-    if (disposed || !wanted || !stream) return;
+  const handleUnexpectedEnd = (acquired) => {
+    if (disposed || !wanted || stream !== acquired) return;
     stream = null;
     wanted = false;
+    detachEnded();
+    release(acquired);
     const video = getVideo();
     if (video) video.srcObject = null;
     onError("Kết nối camera đã bị ngắt. Hãy kiểm tra thiết bị rồi thử lại.");
@@ -52,8 +58,10 @@ export function createCameraSession({
 
   function stop() {
     wanted = false;
-    release(stream);
+    const previous = stream;
     stream = null;
+    detachEnded();
+    release(previous);
     const video = getVideo();
     if (video) video.srcObject = null;
     if (!disposed) onStatus("idle");
@@ -74,27 +82,64 @@ export function createCameraSession({
     onError("");
     onStatus("loading");
     pending = (async () => {
-      try {
-        const acquired = await getUserMedia(constraints);
+      let expired = false;
+      let finishPlaybackWait;
+      const deadline = setTimer(() => {
+        expired = true;
+        const previous = stream;
+        stream = null;
+        detachEnded();
+        release(previous);
         const video = getVideo();
-        if (disposed || !wanted || !video) {
+        if (video && video.srcObject === previous) video.srcObject = null;
+        finishPlaybackWait?.();
+        if (!disposed && wanted) {
+          wanted = false;
+          onError("Khởi động camera quá hạn. Hãy kiểm tra quyền camera và thiết bị rồi thử lại.");
+          onStatus("error");
+        }
+      }, permissionTimeoutMs);
+      try {
+        // Always reach await, including when an adapter throws synchronously.
+        let acquisition;
+        try { acquisition = getUserMedia(constraints); }
+        catch (error) { acquisition = Promise.reject(error); }
+        const acquired = await acquisition;
+        const video = getVideo();
+        if (disposed || expired || !wanted || !video) {
           release(acquired);
           return;
         }
         stream = acquired;
+        const handlers = [];
         acquired.getVideoTracks?.().forEach((track) => {
-          track.addEventListener?.("ended", handleUnexpectedEnd, { once: true });
+          const handler = () => handleUnexpectedEnd(acquired);
+          handlers.push([track, handler]);
+          track.addEventListener?.("ended", handler, { once: true });
         });
+        detachEnded = () => {
+          handlers.forEach(([track, handler]) => track.removeEventListener?.("ended", handler));
+          detachEnded = () => {};
+        };
         video.srcObject = acquired;
-        onStatus(activeStatus);
+        await Promise.race([
+          video.play?.(),
+          new Promise(resolve => { finishPlaybackWait = resolve; }),
+        ]);
+        if (!disposed && wanted && stream === acquired) onStatus(activeStatus);
       } catch (error) {
-        release(stream);
+        const previous = stream;
         stream = null;
+        detachEnded();
+        release(previous);
+        const video = getVideo();
+        if (video && video.srcObject === previous) video.srcObject = null;
         if (!disposed && wanted) {
           onError(cameraErrorMessage(error));
           onStatus("error");
         }
       } finally {
+        clearTimer(deadline);
         pending = null;
       }
     })();

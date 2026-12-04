@@ -1,0 +1,58 @@
+.route-page-state {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(24px, 6vw, 72px);
+  background: radial-gradient(circle at top right, rgba(100, 220, 210, 0.08), transparent 45%),
+    var(--sd-bg-base, #060d14);
+  color: var(--sd-text-primary, #e8f4f8);
+  font-family: var(--sd-font-sans, "Inter", "Segoe UI", system-ui, sans-serif);
+  font-size: 15px;
+  line-height: 1.6;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 12px;
+}
+
+.route-page-state h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.route-page-state p {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--sd-text-secondary, #94b0c4);
+}
+
+.route-page-state button,
+.route-page-state a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0 0;
+  padding: 10px 18px;
+  border: 1px solid var(--sd-border-accent, rgba(100, 220, 210, 0.35));
+  border-radius: 10px;
+  background: var(--sd-bg-elevated, #111f30);
+  color: var(--sd-text-primary, #e8f4f8);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.route-page-state button:hover,
+.route-page-state a:hover {
+  background: var(--sd-bg-hover, #152235);
+  border-color: var(--sd-cyan, #64dcd2);
+}
+
+.route-page-state :focus-visible {
+  outline: 2px solid var(--sd-cyan, #64dcd2);
+  outline-offset: 3px;
+}

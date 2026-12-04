@@ -45,13 +45,14 @@ function makeCarIcon(headingDeg) {
 
 function MapResizeAndFollow({ center, zoom }) {
   const map = useMap();
+  const [latitude,longitude]=center;
   useEffect(() => {
     const id = requestAnimationFrame(() => map.invalidateSize());
     return () => cancelAnimationFrame(id);
   }, [map]);
   useEffect(() => {
-    map.setView(center, zoom, { animate: true, duration: 0.35 });
-  }, [center[0], center[1], zoom, map]);
+    map.setView([latitude,longitude], zoom, { animate: true, duration: 0.35 });
+  }, [latitude,longitude,zoom,map]);
   return null;
 }
 
@@ -69,7 +70,7 @@ function formatCoords(lat, lng) {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
-export default function OtoLiveMapPanel({ open, onClose }) {
+export default function OtoLiveMapPanel({ open, onClose, embedded=false, locateOnOpen=true }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [lat, setLat] = useState(null);
@@ -155,8 +156,8 @@ export default function OtoLiveMapPanel({ open, onClose }) {
       setWatchOn(false);
       return;
     }
-    locateOnce();
-  }, [open, locateOnce]);
+    if(locateOnOpen)locateOnce();
+  }, [open, locateOnce, locateOnOpen]);
 
   useEffect(() => {
     if (!open || !watchOn || !navigator.geolocation) return;
@@ -191,17 +192,17 @@ export default function OtoLiveMapPanel({ open, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
+      className={embedded ? "cockpit-map-embedded" : "fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6"}
+      role={embedded ? "region" : "dialog"}
+      aria-modal={embedded ? undefined : "true"}
       aria-label="Bản đồ Otoi"
     >
-      <button
+      {!embedded && <button
         type="button"
         className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm"
         aria-label="Đóng"
         onClick={() => onClose?.()}
-      />
+      />}
       <div
         className="relative z-[1] w-full max-w-5xl overflow-hidden rounded-3xl border border-cyan-400/35 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 shadow-[0_0_0_1px_rgba(34,211,238,0.12),0_24px_80px_rgba(0,0,0,0.65)]"
         onClick={(e) => e.stopPropagation()}
@@ -215,7 +216,7 @@ export default function OtoLiveMapPanel({ open, onClose }) {
               Otoi · Bản đồ nhúng
             </p>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-white sm:text-2xl">
-              Dẫn đường theo xe của bạn
+              {embedded ? "Bản đồ và vị trí được cấp quyền" : "Dẫn đường theo xe của bạn"}
             </h2>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-400">
               Vị trí lấy qua API Geolocation của trình duyệt; biểu tượng trên bản đồ là ô tô
@@ -348,7 +349,7 @@ export default function OtoLiveMapPanel({ open, onClose }) {
             {lat == null && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/40">
                 <p className="rounded-full border border-cyan-500/30 bg-slate-900/90 px-4 py-2 text-xs text-cyan-100">
-                  Đang chờ GPS…
+                  {locateOnOpen ? "Đang chờ GPS…" : "Bản đồ tham khảo Hà Nội · Chọn Làm mới vị trí để bật GPS"}
                 </p>
               </div>
             )}

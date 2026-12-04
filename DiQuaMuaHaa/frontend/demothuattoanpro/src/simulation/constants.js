@@ -1,10 +1,4 @@
-export const DMS_STATES = Object.freeze({
-  NORMAL: "NORMAL",
-  DROWSY: "DROWSY",
-  DISTRACTED: "DISTRACTED",
-  HIGH_RISK: "HIGH_RISK",
-  UNKNOWN: "UNKNOWN",
-});
+export { DMS_STATES } from "../dms/attention.js";
 
 export const ADAS_DECISIONS = Object.freeze({
   KEEP_LANE: "KEEP_LANE",

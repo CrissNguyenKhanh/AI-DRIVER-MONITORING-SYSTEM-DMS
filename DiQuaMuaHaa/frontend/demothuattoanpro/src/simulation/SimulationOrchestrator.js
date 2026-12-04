@@ -8,6 +8,7 @@ import {
 const impairedStates = new Set([
   DMS_STATES.DISTRACTED,
   DMS_STATES.DROWSY,
+  DMS_STATES.YAWNING,
   DMS_STATES.HIGH_RISK,
 ]);
 

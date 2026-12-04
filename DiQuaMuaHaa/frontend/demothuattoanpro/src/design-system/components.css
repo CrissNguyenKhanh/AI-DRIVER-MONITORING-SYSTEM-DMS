@@ -1,0 +1,534 @@
+/* ============================================================
+   SafeDrive AI V8 — Shared Component Library
+   ============================================================ */
+
+/* ── 1. Scrollbar ─────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0c1824;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e3147;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2a4260;
+}
+
+/* ── 2. Buttons ───────────────────────────────────────────────── */
+.sd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--sd-radius-md);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 200ms ease;
+  min-height: 40px;
+  text-decoration: none;
+  user-select: none;
+  white-space: nowrap;
+  font-family: var(--sd-font-sans);
+}
+.sd-btn:disabled,
+.sd-btn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.sd-btn:focus-visible {
+  outline: 2px solid var(--sd-cyan);
+  outline-offset: 3px;
+}
+
+/* Primary */
+.sd-btn-primary {
+  background-color: var(--sd-cyan);
+  color: #042924;
+  border-color: var(--sd-cyan);
+}
+.sd-btn-primary:hover:not(:disabled) {
+  background-color: var(--sd-cyan-bright);
+  border-color: var(--sd-cyan-bright);
+}
+
+/* Secondary */
+.sd-btn-secondary {
+  background-color: #111f30;
+  color: #e8f4f8;
+  border-color: #1e3147;
+}
+.sd-btn-secondary:hover:not(:disabled) {
+  background-color: #152235;
+  border-color: #2a4260;
+}
+
+/* Ghost */
+.sd-btn-ghost {
+  background-color: transparent;
+  color: #94b0c4;
+  border-color: transparent;
+}
+.sd-btn-ghost:hover:not(:disabled) {
+  background-color: #152235;
+  color: #e8f4f8;
+}
+
+/* Danger */
+.sd-btn-danger {
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  border-color: #ef4444;
+}
+.sd-btn-danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.2);
+}
+
+/* Sizes */
+.sd-btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+  min-height: 32px;
+}
+.sd-btn-lg {
+  padding: 14px 24px;
+  font-size: 16px;
+  min-height: 50px;
+}
+.sd-btn-icon {
+  padding: 10px;
+  aspect-ratio: 1 / 1;
+}
+
+/* ── 3. Badges ────────────────────────────────────────────────── */
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sd-badge-normal {
+  background-color: rgba(52, 211, 153, 0.08);
+  color: #34d399;
+  border-color: #1c8c66;
+}
+.sd-badge-warning {
+  background-color: rgba(245, 158, 11, 0.1);
+  color: #fbbf24;
+  border-color: #f59e0b;
+}
+.sd-badge-critical {
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  border-color: #ef4444;
+}
+.sd-badge-unknown {
+  background-color: rgba(100, 116, 139, 0.1);
+  color: #64748b;
+  border-color: #64748b;
+}
+.sd-badge-cyan {
+  background-color: rgba(100, 220, 210, 0.08);
+  color: #64dcd2;
+  border-color: #3a9e98;
+}
+.sd-badge-sm {
+  font-size: 9px;
+  padding: 3px 8px;
+}
+.sd-badge-lg {
+  font-size: 12px;
+  padding: 6px 14px;
+}
+
+/* ── 4. Cards ─────────────────────────────────────────────────── */
+.sd-card {
+  background-color: var(--sd-bg-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-lg);
+  padding: var(--sd-space-5);
+}
+.sd-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sd-space-4);
+}
+.sd-card-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sd-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sd-card-glass {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background-color: rgba(10, 24, 36, 0.85);
+}
+
+/* ── 5. Metric Cards ──────────────────────────────────────────── */
+.sd-metric {
+  background-color: #09182a;
+  border: 1px solid #1e3147;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.sd-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #516d82;
+  margin-bottom: 8px;
+}
+.sd-metric-value {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e8f4f8;
+  line-height: 1.2;
+}
+.sd-metric-unit {
+  font-size: 11px;
+  color: #516d82;
+  margin-left: 4px;
+}
+.sd-metric-detail {
+  display: block;
+  font-size: 11px;
+  color: #516d82;
+  margin-top: 6px;
+}
+.sd-metric-unavailable .sd-metric-value {
+  color: #3a5165;
+}
+.sd-metric-normal .sd-metric-value {
+  color: #34d399;
+}
+.sd-metric-warning .sd-metric-value {
+  color: #f59e0b;
+}
+.sd-metric-critical .sd-metric-value {
+  color: #ef4444;
+}
+
+/* ── 6. Status ────────────────────────────────────────────────── */
+.sd-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.sd-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sd-status-normal .sd-status-dot {
+  background-color: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.2);
+}
+.sd-status-warning .sd-status-dot {
+  background-color: #f59e0b;
+  animation: sd-pulse-warning 1.8s infinite;
+}
+.sd-status-critical .sd-status-dot {
+  background-color: #ef4444;
+  animation: sd-pulse-critical 1.2s infinite;
+}
+.sd-status-unknown .sd-status-dot {
+  background-color: #64748b;
+}
+
+/* ── 7. Alerts ────────────────────────────────────────────────── */
+.sd-alert {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--sd-radius-md);
+  border-left: 3px solid #1e3147;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.sd-alert-info {
+  background-color: rgba(100, 220, 210, 0.06);
+  border-left-color: #64dcd2;
+  color: #e8f4f8;
+}
+.sd-alert-normal {
+  background-color: rgba(52, 211, 153, 0.08);
+  border-left-color: #34d399;
+  color: #e8f4f8;
+}
+.sd-alert-warning {
+  background-color: rgba(245, 158, 11, 0.1);
+  border-left-color: #f59e0b;
+  color: #fbbf24;
+}
+.sd-alert-critical {
+  background-color: rgba(239, 68, 68, 0.1);
+  border-left-color: #ef4444;
+  color: #f87171;
+  animation: sd-appear 0.2s ease;
+}
+
+/* ── 8. Inputs ────────────────────────────────────────────────── */
+.sd-input-wrapper {
+  display: grid;
+  gap: 6px;
+}
+.sd-input-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #94b0c4;
+}
+.sd-input {
+  width: 100%;
+  padding: 11px 14px;
+  background-color: #07141f;
+  color: #e8f4f8;
+  border: 1px solid #1e3147;
+  border-radius: 10px;
+  font-size: inherit;
+  font-family: inherit;
+  transition: border-color 150ms ease;
+  box-sizing: border-box;
+  appearance: none;
+}
+.sd-input::placeholder {
+  color: #3a5165;
+}
+.sd-input:focus {
+  border-color: #64dcd2;
+  outline: 2px solid rgba(100, 220, 210, 0.15);
+  outline-offset: 2px;
+}
+.sd-input[aria-invalid="true"] {
+  border-color: #ef4444;
+}
+.sd-input-hint {
+  font-size: 11px;
+  color: #516d82;
+}
+.sd-input-error {
+  font-size: 11px;
+  color: #f87171;
+}
+.sd-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+/* ── 9. Skeleton Loading ──────────────────────────────────────── */
+.sd-skeleton {
+  border-radius: 8px;
+  animation: sd-shimmer 1.5s infinite;
+  background: linear-gradient(
+    90deg,
+    #111f30 0%,
+    #152235 50%,
+    #111f30 100%
+  );
+  background-size: 200% 100%;
+}
+
+/* ── 10. Progress ─────────────────────────────────────────────── */
+.sd-progress {
+  display: grid;
+  gap: 6px;
+}
+.sd-progress-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #516d82;
+}
+.sd-progress-bar {
+  height: 6px;
+  background-color: #111f30;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.sd-progress-fill {
+  height: 100%;
+  background-color: #64dcd2;
+  border-radius: inherit;
+  transition: width 0.35s ease;
+}
+.sd-progress-fill.warning {
+  background-color: #f59e0b;
+}
+.sd-progress-fill.critical {
+  background-color: #ef4444;
+}
+
+/* ── 11. Timeline ─────────────────────────────────────────────── */
+.sd-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.sd-timeline-item {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 10px;
+  padding: 8px 0;
+}
+.sd-timeline-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #1e3147;
+  background-color: #0c1824;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.sd-timeline-dot.normal {
+  background-color: #34d399;
+  border-color: #34d399;
+}
+.sd-timeline-dot.warning {
+  background-color: #f59e0b;
+  border-color: #f59e0b;
+}
+.sd-timeline-dot.critical {
+  background-color: #ef4444;
+  border-color: #ef4444;
+}
+.sd-timeline-line {
+  width: 2px;
+  flex: 1;
+  background-color: #152233;
+  margin-top: 2px;
+}
+.sd-timeline-time {
+  font-size: 10px;
+  color: #516d82;
+  font-variant-numeric: tabular-nums;
+}
+.sd-timeline-label {
+  font-size: 13px;
+  color: #e8f4f8;
+  margin: 2px 0;
+}
+.sd-timeline-detail {
+  font-size: 11px;
+  color: #516d82;
+}
+
+/* ── 12. Responsive Grids ─────────────────────────────────────── */
+.sd-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.sd-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+.sd-grid-4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .sd-grid-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sd-grid-3 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .sd-grid-2,
+  .sd-grid-3,
+  .sd-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── 13. Keyframes ────────────────────────────────────────────── */
+@keyframes sd-pulse-critical {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@keyframes sd-pulse-warning {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+@keyframes sd-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes sd-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* ── 14. Code Box (Admin Enrollment) ─────────────────────────── */
+.sd-code-box {
+  background-color: #040c14;
+  border: 1px solid rgba(100, 220, 210, 0.4);
+  border-radius: 12px;
+  padding: 20px 24px;
+  font-family: ui-monospace, monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: #64dcd2;
+  text-align: center;
+  word-break: break-all;
+  box-shadow: 0 0 30px rgba(100, 220, 210, 0.1);
+  margin: 16px 0;
+}

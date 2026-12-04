@@ -5,7 +5,7 @@ async function jsonResponse(response) {
   return { ok: response.ok, status: response.status, data };
 }
 
-async function requestJson(url, init = {}, { signal, timeoutMs = 8_000 } = {}) {
+export async function requestIdentityJson(url, init = {}, { signal, timeoutMs = 8_000 } = {}) {
   const controller = new AbortController();
   let timedOut = false;
   const abortFromCaller = () => controller.abort(signal?.reason);
@@ -17,7 +17,9 @@ async function requestJson(url, init = {}, { signal, timeoutMs = 8_000 } = {}) {
   }, timeoutMs);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
-    return jsonResponse(response);
+    const result = await jsonResponse(response);
+    if (controller.signal.aborted) throw new DOMException("Request cancelled", "AbortError");
+    return result;
   } catch (error) {
     if (timedOut && !signal?.aborted) {
       const timeoutError = new Error("Máy chủ phản hồi quá chậm. Vui lòng thử lại.");
@@ -32,7 +34,7 @@ async function requestJson(url, init = {}, { signal, timeoutMs = 8_000 } = {}) {
 }
 
 export async function getDriverIdentityProfile(apiBase, driverId, options = {}) {
-  return requestJson(
+  return requestIdentityJson(
     `${apiBase}/api/identity/driver_profile?driver_id=${encodeURIComponent(String(driverId))}`,
     { headers: dmsAuthHeaders() },
     options,
@@ -44,7 +46,7 @@ export async function createIdentityEnrollmentChallenge(
   { driverId, operation },
   options = {},
 ) {
-  return requestJson(
+  return requestIdentityJson(
     `${apiBase}/api/identity/enrollment/challenge`,
     {
       method: "POST",
@@ -59,7 +61,7 @@ export async function createIdentityEnrollmentChallenge(
 }
 
 export async function getAuthorizationChallenge(apiBase, challengeId, options = {}) {
-  return requestJson(
+  return requestIdentityJson(
     `${apiBase}/api/authorization/challenge/${encodeURIComponent(String(challengeId))}`,
     { headers: dmsAuthHeaders() },
     options,
@@ -81,7 +83,7 @@ export async function submitIdentityEnrollment(
       },
     };
   }
-  return requestJson(
+  return requestIdentityJson(
     `${apiBase}/api/identity/register`,
     {
       method: "POST",

@@ -9,53 +9,70 @@ import { getDmsApiBase } from "../config/apiEndpoints";
 import {
   clearDmsAuthSession,
   dmsAuthHeaders,
+  dmsSocketAuth,
 } from "../utils/authApi";
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
 import { getWebcamSupportErrorMessage } from "../utils/cameraContext";
 import { createCameraSession } from "../utils/cameraSession.js";
 import { createDmsMetricsChannel } from "../utils/DriverMonitoringAdapter.js";
+import { emptyAttentionMetrics } from "../dms/attention.js";
+import { createAttentionTransport } from "../dms/attentionTransport.js";
+import { PhoneTracker, isCurrentPhoneResult, normalizedPhoneBox } from "../dms/phoneTracking.js";
+import VisionOverlay from "../dms/VisionOverlay.jsx";
+import { DriverGazeEstimator } from "../dms/driverGaze.js";
+import { PhoneAttentionAnalyzer } from "../dms/phoneAttention.js";
+import { AudioAlertController } from "../dms/audioAlerts.js";
+import { phoneTargetAdapter } from "../dms/targetAssociation.js";
+import { GestureController, handObservation, handVector } from "../dms/handControl.js";
+import { createVisionRequest } from "../dms/visionRequest.js";
+import { useL2csGaze } from "../dms/useL2csGaze.js";
+import { useProduct } from "../cockpit/ProductContext.js";
+import { demoControlsAllowed } from "../cockpit/productPreferences.js";
+import { PhoneObservationHistory } from "../dms/phoneSynchronization.js";
+import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
+import {
+  createFaceMeshSession,
+  createVisionFramePump,
+  createVideoFrameGate,
+  facePresence,
+  FACE_MESH_BASE,
+  HANDS_BASE,
+} from "../dms/faceTracking.js";
+import { drowsinessEvidence } from "../dms/alertEvidence.js";
+import { createAlertOutbox } from "../dms/alertOutbox.js";
+import { useSessionCloseQueue } from "../dms/useSessionCloseQueue.js";
+import { createSessionAlertTracker, monitoringAlertTotals } from "../dms/sessionAlerts.js";
+import { diagnosticSnapshot } from "../dms/diagnostics.js";
+import AiDiagnostics from "../dms/AiDiagnostics.jsx";
 import {
   speakOwnerGreeting,
   warmSpeechVoices,
 } from "../utils/speakOwnerGreeting";
 import {
   startDrivingSession,
-  endDrivingSession,
-  recordDrivingAlert,
+  syncDrivingAlertCount,
   listDrivingSessions,
 } from "../utils/drivingSessionApi";
 import VoiceCarAssistant from "../voice/VoiceCarAssistant";
 import FakeYouTubeLayout from "../voice/FakeYouTubeLayout";
-import HandQuickAppsMenu, {
-  executeQuickAppAction,
-  handLabelToQuickAppKey,
-  HAND_LABEL_CLOSES_MENU,
-  HAND_LABEL_OPENS_MENU,
-} from "../systeamdetectface/HandQuickAppsMenu";
+import HandQuickAppsMenu, { executeQuickAppAction } from "../systeamdetectface/HandQuickAppsMenu";
 
 const API_BASE = getDmsApiBase();
 const API_INTERVAL_MS = 1000; // landmark + smoking vẫn 1s
-const HAND_API_INTERVAL_MS = 1000;
-const HAND_QUICK_CONFIDENCE = 0.75;
 const IDENTITY_BURST_FRAMES = 2;
 const IDENTITY_BURST_GAP_MS = 110;
 const HISTORY_SIZE = 10;
 const CONSISTENT_FRAMES = 4;
 const MIN_PROB_FOR_LABEL = 0.6;
 const EAR_HISTORY = 90;
-const ATTENTION_API_INTERVAL_MS = 125;
-const ATTENTION_LANDMARK_INDICES = [
-  1, 33, 61, 133, 144, 152, 153, 158, 160, 263, 291, 362, 373, 380, 385,
-  387,
-];
 
 // ── PHONE — WebSocket YOLO, ~15fps ──────────────────────────
-const PHONE_WS_FPS = 15;
-const PHONE_YOLO_MIN_PROB = 0.55;
+const PHONE_WS_FPS = 8;
 const PHONE_HISTORY_LEN = 20;
-const PHONE_WARN_MS = 3000;
-const PHONE_STABLE_FRAMES = 4; // cần 4 lần liên tiếp mới bật cảnh báo
+const PHONE_STABLE_FRAMES = 3;
 const PHONE_OFF_FRAMES = 6; // cần 6 lần liên tiếp mất cảnh báo mới tắt
+const PHONE_RESPONSE_TIMEOUT_MS = 1800;
+const PHONE_STALE_MS = 1500;
 // ── SMOKING — WebSocket landmark, ~4fps (không cần nhanh hơn) ──
 const SMOKING_WS_FPS = 4;
 const SMOKING_MIN_PROB = 0.82;
@@ -65,7 +82,9 @@ const SMOKING_OFF_FRAMES = 14;
 const SMOKING_WARN_MS = 4000;
 // ─────────────────────────────────────────────────────────────
 
-// Unavailable: no validated smoking artifact is shipped. Do not just flip this flag.
+// Fail closed: FaceMesh landmarks cannot see a cigarette or smoke. The former
+// classifier produced high-confidence live false positives, so it must remain
+// disabled until an independently validated pixel/image detector is integrated.
 const SMOKING_ENABLED = false;
 
 // ── IDENTITY AUTH (vehicle UUID) ──────────────────────────────
@@ -81,7 +100,11 @@ const LABEL_MAP = {
   stressed: { vi: "STRESSED", level: "risk", color: "#ff6b6b" },
   unknown: { vi: "ANALYZING", level: "unknown", color: "#4a90d9" },
   no_face: { vi: "NO FACE", level: "unknown", color: "#4a90d9" },
-  unavailable: { vi: "MODEL UNAVAILABLE", level: "unavailable", color: "#7a8da6" },
+  unavailable: {
+    vi: "MODEL UNAVAILABLE",
+    level: "unavailable",
+    color: "#7a8da6",
+  },
 };
 
 const STATUS_ICONS = [
@@ -116,22 +139,6 @@ const R_EYE = {
   inner: 362,
   iris: [473, 474, 475, 476, 477],
 };
-const LEFT_EYE_IDX = [
-  33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246,
-];
-const RIGHT_EYE_IDX = [
-  362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384,
-  398,
-];
-const FACE_OVAL_IDX = [
-  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378,
-  400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21,
-  54, 103, 67, 109,
-];
-const LIPS_IDX = [
-  61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84,
-  181, 91, 146,
-];
 
 /** Nối 21 điểm — topology MediaPipe Hands */
 const HAND_CONNECTIONS = [
@@ -172,47 +179,6 @@ function computePupilRadius(lm, irisIdx) {
   );
 }
 
-function emptyAttentionMetrics(reason = "waiting_for_face") {
-  return {
-    ear: { left: null, right: null, average: null },
-    eye_state: "UNKNOWN",
-    perclos: null,
-    perclos_observed_seconds: 0,
-    perclos_window_seconds: 30,
-    eye_closed_duration_seconds: 0,
-    head_pose: { yaw: null, pitch: null, roll: null, confidence: 0 },
-    direction: "UNKNOWN",
-    distraction: { state: "UNKNOWN", duration_seconds: 0 },
-    attention_state: "UNKNOWN",
-    confidence: 0,
-    reason,
-  };
-}
-
-function compactAttentionLandmarks(landmarks) {
-  if (!Array.isArray(landmarks) || !landmarks.length) return [];
-  return ATTENTION_LANDMARK_INDICES.flatMap((index) => {
-    const point = landmarks[index];
-    if (
-      !point ||
-      !Number.isFinite(point.x) ||
-      !Number.isFinite(point.y) ||
-      !Number.isFinite(point.z)
-    )
-      return [];
-    return [{ index, x: point.x, y: point.y, z: point.z }];
-  });
-}
-
-function createAttentionStreamId() {
-  const randomPart = globalThis.crypto?.randomUUID?.() ||
-    `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  return `dms_${randomPart}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-}
-
-// ─────────────────────────────────────────────────────────
-// PhoneFOMOOverlay — đọc từ phoneDetectionRef, vẽ RAF 60fps
-// ─────────────────────────────────────────────────────────
 function PhoneFOMOOverlay({ phoneDetectionRef, videoRef }) {
   const canvasRef = useRef(null);
   const smoothBoxRef = useRef(null);
@@ -231,7 +197,7 @@ function PhoneFOMOOverlay({ phoneDetectionRef, videoRef }) {
     canvas.width = vid.offsetWidth || 640;
     canvas.height = vid.offsetHeight || 480;
     return () => ro.disconnect();
-  }, []);
+  }, [videoRef]);
 
   // RAF draw loop — luôn chạy 60fps, chỉ đọc ref
   useEffect(() => {
@@ -442,7 +408,7 @@ function PhoneFOMOOverlay({ phoneDetectionRef, videoRef }) {
 
     draw();
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [phoneDetectionRef, videoRef]);
 
   return (
     <canvas
@@ -479,7 +445,7 @@ function SmokingFOMOOverlay({ smokingDetectionRef, landmarksRef, videoRef }) {
     canvas.width = vid.offsetWidth || 640;
     canvas.height = vid.offsetHeight || 480;
     return () => ro.disconnect();
-  }, []);
+  }, [videoRef]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -603,7 +569,7 @@ function SmokingFOMOOverlay({ smokingDetectionRef, landmarksRef, videoRef }) {
     }
     draw();
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [landmarksRef, smokingDetectionRef, videoRef]);
 
   return (
     <canvas
@@ -622,197 +588,6 @@ function SmokingFOMOOverlay({ smokingDetectionRef, landmarksRef, videoRef }) {
 
 // ─────────────────────────────────────────────────────────
 // FaceMeshOverlay
-// ─────────────────────────────────────────────────────────
-function FaceMeshOverlay({
-  landmarksRef,
-  eyeDataRef,
-  attentionMetricsRef,
-  videoRef,
-}) {
-  const canvasRef = useRef(null);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const vid = videoRef.current;
-    if (!canvas || !vid) return;
-    const ro = new ResizeObserver(() => {
-      canvas.width = vid.offsetWidth || 640;
-      canvas.height = vid.offsetHeight || 480;
-    });
-    ro.observe(vid);
-    canvas.width = vid.offsetWidth || 640;
-    canvas.height = vid.offsetHeight || 480;
-    return () => ro.disconnect();
-  }, []);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    let rafId;
-    function drawEye(ctx, lm, irisIdx, eyeIdxList, ear, W, H) {
-      const mx = (x) => W - x * W,
-        my = (y) => y * H;
-      ctx.beginPath();
-      eyeIdxList.forEach((idx, i) => {
-        const p = lm[idx];
-        if (!p) return;
-        i === 0 ? ctx.moveTo(mx(p.x), my(p.y)) : ctx.lineTo(mx(p.x), my(p.y));
-      });
-      ctx.closePath();
-      const threshold = attentionMetricsRef.current.thresholds?.ear_closed;
-      const blink = Number.isFinite(ear) && Number.isFinite(threshold) && ear < threshold;
-      ctx.strokeStyle = blink ? "rgba(255,200,60,0.9)" : "rgba(0,200,255,0.75)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.fillStyle = blink ? "rgba(255,200,60,0.06)" : "rgba(0,200,255,0.04)";
-      ctx.fill();
-      const iris = lm[irisIdx[0]];
-      if (!iris) return;
-      const ix = mx(iris.x),
-        iy = my(iris.y);
-      const ie = lm[irisIdx[1]];
-      const iR = ie
-        ? Math.sqrt((mx(ie.x) - ix) ** 2 + (my(ie.y) - iy) ** 2) * 1.1
-        : W * 0.018;
-      ctx.beginPath();
-      ctx.arc(ix, iy, iR * 1.6, 0, Math.PI * 2);
-      ctx.strokeStyle = blink ? "rgba(255,200,60,0.3)" : "rgba(0,180,255,0.25)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(ix, iy, iR, 0, Math.PI * 2);
-      ctx.strokeStyle = blink ? "rgba(255,200,60,0.9)" : "rgba(0,200,255,0.8)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = blink ? "rgba(255,200,60,0.12)" : "rgba(0,150,255,0.1)";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(ix, iy, iR * 0.38, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0,0,0,0.7)";
-      ctx.fill();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(ix + Math.cos(a) * iR * 0.42, iy + Math.sin(a) * iR * 0.42);
-        ctx.lineTo(ix + Math.cos(a) * iR * 0.92, iy + Math.sin(a) * iR * 0.92);
-        ctx.strokeStyle = blink
-          ? "rgba(255,200,60,0.25)"
-          : "rgba(0,180,255,0.22)";
-        ctx.lineWidth = 0.5;
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(ix - iR * 0.22, iy - iR * 0.28, iR * 0.12, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fill();
-      ctx.font = "9px monospace";
-      ctx.fillStyle = blink ? "#ffc940" : "rgba(0,200,255,0.7)";
-      ctx.fillText(`EAR ${ear.toFixed(2)}`, ix - 14, iy - iR * 1.9);
-    }
-    function draw() {
-      rafId = requestAnimationFrame(draw);
-      const vid = videoRef.current;
-      if (!vid || !canvas) return;
-      const W = canvas.width,
-        H = canvas.height;
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, W, H);
-      const lm = landmarksRef.current;
-      if (!lm || !lm.length) return;
-      const mx = (x) => W - x * W,
-        my = (y) => y * H;
-      ctx.beginPath();
-      FACE_OVAL_IDX.forEach((idx, i) => {
-        const p = lm[idx];
-        if (!p) return;
-        i === 0 ? ctx.moveTo(mx(p.x), my(p.y)) : ctx.lineTo(mx(p.x), my(p.y));
-      });
-      ctx.closePath();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "rgba(0,200,255,0.25)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      LIPS_IDX.forEach((idx, i) => {
-        const p = lm[idx];
-        if (!p) return;
-        i === 0 ? ctx.moveTo(mx(p.x), my(p.y)) : ctx.lineTo(mx(p.x), my(p.y));
-      });
-      ctx.closePath();
-      ctx.strokeStyle = "rgba(100,180,255,0.35)";
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      for (let i = 0; i < lm.length; i += 4) {
-        const p = lm[i];
-        if (!p) continue;
-        ctx.beginPath();
-        ctx.arc(mx(p.x), my(p.y), 1, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0,200,255,0.45)";
-        ctx.fill();
-      }
-      const ed = eyeDataRef.current;
-      drawEye(ctx, lm, L_EYE.iris, LEFT_EYE_IDX, ed.left.ear || 0.3, W, H);
-      drawEye(ctx, lm, R_EYE.iris, RIGHT_EYE_IDX, ed.right.ear || 0.3, W, H);
-      const nT = lm[6],
-        nB = lm[4];
-      if (nT && nB) {
-        ctx.beginPath();
-        ctx.moveTo(mx(nT.x), my(nT.y));
-        ctx.lineTo(mx(nB.x), my(nB.y));
-        ctx.strokeStyle = "rgba(0,200,255,0.3)";
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-      }
-      const xs = lm.map((p) => mx(p.x)).filter(Boolean),
-        ys = lm.map((p) => my(p.y)).filter(Boolean);
-      if (xs.length && ys.length) {
-        const bx1 = Math.min(...xs),
-          bx2 = Math.max(...xs),
-          by1 = Math.min(...ys),
-          by2 = Math.max(...ys);
-        const pad = 10,
-          bx = bx1 - pad,
-          by = by1 - pad,
-          bw = bx2 - bx1 + pad * 2,
-          bh = by2 - by1 + pad * 2,
-          cs = 18;
-        [
-          [bx, by, 1, 1],
-          [bx + bw, by, -1, 1],
-          [bx, by + bh, 1, -1],
-          [bx + bw, by + bh, -1, -1],
-        ].forEach(([cx2, cy2, dx, dy]) => {
-          ctx.beginPath();
-          ctx.moveTo(cx2, cy2 + dy * cs);
-          ctx.lineTo(cx2, cy2);
-          ctx.lineTo(cx2 + dx * cs, cy2);
-          ctx.strokeStyle = "rgba(204,204,0,0.9)";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        });
-        ctx.font = "bold 13px monospace";
-        ctx.fillStyle = "rgba(204,204,0,0.9)";
-        ctx.fillText(((bx1 / W) * 100).toFixed(1), bx - 2, by - 6);
-        ctx.fillText(((bx2 / W) * 100).toFixed(1), bx + bw - 24, by - 6);
-      }
-    }
-    draw();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        pointerEvents: "none",
-        zIndex: 5,
-      }}
-    />
-  );
-}
-
 // ─────────────────────────────────────────────────────────
 // HandLandmarkOverlay — MediaPipe Hands (mirror theo video scaleX(-1))
 // ─────────────────────────────────────────────────────────
@@ -835,10 +610,7 @@ function HandLandmarkOverlay({ handLandmarksRef, videoRef }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let rafId;
-    const lineColors = [
-      "rgba(0, 255, 180, 0.88)",
-      "rgba(255, 130, 220, 0.88)",
-    ];
+    const lineColors = ["rgba(0, 255, 180, 0.88)", "rgba(255, 130, 220, 0.88)"];
     const dotColors = [
       "rgba(220, 255, 245, 0.95)",
       "rgba(255, 230, 250, 0.95)",
@@ -998,7 +770,7 @@ function EyeCanvas({ eyeDataRef, side }) {
     }
     draw();
     return () => cancelAnimationFrame(rafId);
-  }, [side]);
+  }, [side, eyeDataRef]);
   return React.createElement("canvas", {
     ref: canvasRef,
     width: 200,
@@ -1050,7 +822,7 @@ function WaveformCanvas({
     }
     draw();
     return () => cancelAnimationFrame(rafId);
-  }, [side, color]);
+  }, [side, color, attentionMetricsRef, earHistoryRef]);
   return React.createElement("canvas", {
     ref: canvasRef,
     width: 280,
@@ -1190,7 +962,7 @@ function Head3D({ poseRef }) {
       renderer.dispose();
       if (el.contains(renderer.domElement)) el.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [poseRef]);
   return React.createElement("div", {
     ref: mountRef,
     style: { width: "100%", height: "100%" },
@@ -1200,17 +972,77 @@ function Head3D({ poseRef }) {
 // ═════════════════════════════════════════════════════════
 // MAIN
 // ═════════════════════════════════════════════════════════
-export default function DriverMonitorDMS() {
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  function captureFrame(vid, quality = 0.7) {
+    if (!vid || vid.readyState < 2) return null;
+
+    // Downscale để giảm request payload base64
+    const maxW = 480;
+    const srcW = vid.videoWidth || 640;
+    const srcH = vid.videoHeight || 480;
+    const scale = Math.min(1, maxW / srcW);
+    const targetW = Math.max(1, Math.round(srcW * scale));
+    const targetH = Math.max(1, Math.round(srcH * scale));
+
+    const c = document.createElement("canvas");
+    c.width = targetW;
+    c.height = targetH;
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(vid, 0, 0, targetW, targetH);
+    return c.toDataURL("image/jpeg", quality);
+  }
+  async function captureBurstFrames(
+    vid,
+    count = IDENTITY_BURST_FRAMES,
+    gapMs = IDENTITY_BURST_GAP_MS,
+  ) {
+    const frames = [];
+    for (let i = 0; i < count; i++) {
+      const frame = captureFrame(vid, 0.7);
+      if (frame) frames.push(frame);
+      if (i < count - 1) await sleep(gapMs);
+    }
+    return frames;
+  }
+
+
+export default function DriverMonitorDMS({ renderCockpit } = {}) {
+  const product=useProduct(),productRef=useRef(product);
+  productRef.current=product;
   const navigate = useNavigate();
   const dmsSession = useDmsSessionContext();
   const invalidateDmsSession = dmsSession?.invalidate;
+  const registerSessionCleanup = dmsSession?.registerCleanup;
+  const logoutCleanupRef = useRef(null);
   const videoRef = useRef(null);
   const cameraRef = useRef(null);
   const faceMeshRef = useRef(null);
+  const faceModelStateRef = useRef("initializing");
+  const alertOutboxRef = useRef(null);
+  const handsFlightRef = useRef(null);
+  const processedFrameCountRef = useRef(0);
   const handsRef = useRef(null);
   const handLandmarksRef = useRef([]);
+  const visionTimingsRef = useRef({face:[],hands:[]});
+  const [faceMeshFps,setFaceMeshFps] = useState(0);
+  const handObservationRef = useRef({state:"NO_HANDS",hands:[],timestampMs:null,context:null});
+  const handEpochRef = useRef(0);
+  const handPendingRef = useRef(null), handModelStateRef = useRef("initializing");
+  const handClassRef = useRef(null), gestureControllerRef = useRef(new GestureController());
+  const [handSettings,setHandSettings] = useState({tracking:true,enabled:false,minConfidence:.75,debounceMs:600,cooldownMs:1500,sensitivity:1});
+  const handSettingsRef = useRef(handSettings), handMenuRef = useRef(false);
+  const [handTelemetry,setHandTelemetry] = useState({state:"NO_HANDS",hands:[],gesture:null,reason:"controls_disabled"});
+  const [lastHandAction,setLastHandAction] = useState(null);
+  const [handApp,setHandApp]=useState(null);
+  const handDispatchRef=useRef(null);
+  const handActionRef = useRef(null);
+  useEffect(()=>{handSettingsRef.current=handSettings;},[handSettings]);
   const poseRef = useRef({ yaw: null, pitch: null, roll: null });
   const landmarksRef = useRef([]);
+  const attentionObservationRef = useRef({ landmarks: [], timestampMs: null });
   const eyeDataRef = useRef({
     left: { ear: null, blinking: false, yaw: 0, pitch: 0, pupilR: 0 },
     right: { ear: null, blinking: false, yaw: 0, pitch: 0, pupilR: 0 },
@@ -1222,17 +1054,57 @@ export default function DriverMonitorDMS() {
   const blinkDurRef = useRef({ start: null, dur: 0 });
   const eyesClosedSecRef = useRef(0);
   const drowsyMutedUntilRef = useRef(0);
-  const audioCtxRef = useRef(null);
-  const alarmIntervalRef = useRef(null);
-  const vibrateIntervalRef = useRef(null);
-  const alarmKindRef = useRef(null);
+  const [audioState,setAudioState] = useState("UNINITIALIZED");
+  const audioControllerRef = useRef(null);
+  if(!audioControllerRef.current)audioControllerRef.current=new AudioAlertController({onState:setAudioState});
+  useEffect(()=>{const controller=audioControllerRef.current;return()=>controller.dispose();},[]);
   const metricsChannelRef = useRef(null);
 
-  const phoneDetectionRef = useRef({ active: false, prob: 0, bbox: null });
-  const phoneActiveFilteredRef = useRef(false);
-  const phoneOnStreakRef = useRef(0);
-  const phoneOffStreakRef = useRef(0);
-  const phoneLastBoxRef = useRef(null);
+  const phoneDetectionRef = useRef({
+    active: false,
+    prob: 0,
+    bbox: null,
+    status: "AWAITING_FRAME",
+    inferenceMs: null,
+    updatedAt: 0,
+  });
+  const phoneObservationsRef = useRef(new PhoneObservationHistory());
+  const gazeEstimatorRef = useRef(new DriverGazeEstimator());
+  const phoneAttentionAnalyzerRef = useRef(new PhoneAttentionAnalyzer({targetAdapter:phoneTargetAdapter}));
+  const l2csRuntimeRef = useRef(null);
+  const gazeRef = useRef({ valid: false, direction: "UNKNOWN", reason: "gaze_uncalibrated" });
+  const phoneAttentionRef = useRef({ state: "GAZE_TARGET_UNKNOWN", warning: false, durationSeconds: 0 });
+  const [gazeTelemetry, setGazeTelemetry] = useState(gazeRef.current);
+  const [phoneAttention, setPhoneAttention] = useState(phoneAttentionRef.current);
+  const visionContextRef = useRef({ stream: null, cameraId: null });
+  const phoneCaptureRef = useRef(null);
+  const currentDriverRef = useRef(dmsSession?.principal?.driver_id || "");
+  const getVisionContext = useCallback(() => {
+    const video = videoRef.current, stream = video?.srcObject;
+    const geometry = `${video?.videoWidth || 0}x${video?.videoHeight || 0}`;
+    if (visionContextRef.current.stream !== stream || visionContextRef.current.geometry !== geometry) {
+      visionContextRef.current = { stream, geometry, cameraId: stream ? crypto.randomUUID() : null };
+    }
+    return { cameraId: visionContextRef.current.cameraId, streamId: phoneStreamIdRef.current, driverId: currentDriverRef.current,
+      sessionId:drivingSessionIdRef.current };
+  }, []);
+  const calibrateGaze = useCallback(() => {
+    const context = getVisionContext();
+    gazeEstimatorRef.current.startCalibration(JSON.stringify(context));
+  }, [getVisionContext]);
+  const phoneTrackerRef = useRef(
+    new PhoneTracker({
+      stableFrames: PHONE_STABLE_FRAMES,
+      offFrames: PHONE_OFF_FRAMES,
+      staleMs: PHONE_STALE_MS,
+    }),
+  );
+  const phoneLastResultAtRef = useRef(0);
+  const phoneStreamIdRef = useRef(null);
+  const phoneExpectedFrameIdRef = useRef(0);
+  const phoneSentTimesRef = useRef([]);
+  const phoneResultTimesRef = useRef([]);
+  const cameraFpsSampleRef = useRef({ count: 0, startedAt: Date.now() });
   const smokingDetectionRef = useRef({ active: false, prob: 0, bbox: null });
 
   // Smoking hysteresis — tránh nhấp nháy
@@ -1240,38 +1112,38 @@ export default function DriverMonitorDMS() {
   const smokingSinceRef = useRef(null); // timestamp bắt đầu hút liên tục
   const smokingSecRef = useRef(0);
 
-  // Phone continuous alert
-  const phoneSinceRef = useRef(null);
-  const phoneSecRef = useRef(0);
-
   // WebSocket refs — phone
   const socketRef = useRef(null);
   const wsReadyRef = useRef(false);
   const wsPendingRef = useRef(false);
+  const wsPendingSinceRef = useRef(0);
+  const phoneFrameIdRef = useRef(0);
   const wsLastSentRef = useRef(0);
   // WebSocket refs — smoking (dùng chung socket, event riêng)
   const wsSmokePendingRef = useRef(false);
   const wsSmokLastSentRef = useRef(0);
 
   const drivingSessionIdRef = useRef(null);
+  const activeDrivingSessionRef = useRef(null);
   const drivingVerificationGrantRef = useRef(null);
-  const prevPhoneAlertRef = useRef(null);
-  const prevSmokingAlertRef = useRef(null);
-  const prevDrowsyAlertRef = useRef(null);
-  const prevDistractionAlertRef = useRef(null);
-  const prevHandOpenRef = useRef("");
-  const prevHandCloseRef = useRef("");
-  const prevHandQuickRef = useRef("");
 
   const [status, setStatus] = useState("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [apiResult, setApiResult] = useState(null);
   const [apiError, setApiError] = useState("");
   const [apiLoading, setApiLoading] = useState(false);
-  const smokingResult = null;
-  const smokingError = "";
+  const [smokingResult, setSmokingResult] = useState(null);
+  const [smokingError, setSmokingError] = useState("");
   const [, setSmokingHistory] = useState([]);
   const [phoneError, setPhoneError] = useState("");
+  const [phoneTelemetry, setPhoneTelemetry] = useState({
+    status: "AWAITING_FRAME",
+    confidence: 0,
+    inferenceMs: null,
+    receivedAt: 0,
+    sendFps: 0,
+    receiveFps: 0,
+  });
   const [, setPhoneHistory] = useState([]);
   const [handApiResult, setHandApiResult] = useState(null);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
@@ -1279,6 +1151,12 @@ export default function DriverMonitorDMS() {
   const [history, setHistory] = useState([]);
   const [time, setTime] = useState(new Date());
   const [frameCount, setFrameCount] = useState(0);
+  const [cameraFps, setCameraFps] = useState(0);
+  const [faceState, setFaceState] = useState({
+    state: "CAMERA_UNAVAILABLE",
+    reason: "camera_inactive",
+  });
+  const [alertSyncError, setAlertSyncError] = useState("");
   const [wsConnected, setWsConnected] = useState(false);
   const [displayPose, setDisplayPose] = useState({
     yaw: null,
@@ -1305,6 +1183,7 @@ export default function DriverMonitorDMS() {
   );
   const [attentionError, setAttentionError] = useState("");
   const [drowsyAlert, setDrowsyAlert] = useState(null);
+  const [yawningAlert, setYawningAlert] = useState(null);
   const [distractionAlert, setDistractionAlert] = useState(null);
   const [phoneActive, setPhoneActive] = useState(false);
   const [phoneAlert, setPhoneAlert] = useState(null);
@@ -1313,6 +1192,7 @@ export default function DriverMonitorDMS() {
   const [driverId, setDriverId] = useState(
     () => dmsSession?.principal?.driver_id || "",
   );
+  useEffect(() => { currentDriverRef.current = driverId; }, [driverId]);
   const [identityOwner, setIdentityOwner] = useState(null);
   const [identityHasRegistered, setIdentityHasRegistered] = useState(false);
   const [identitySimilarity, setIdentitySimilarity] = useState(null);
@@ -1332,12 +1212,9 @@ export default function DriverMonitorDMS() {
   const [youtubeMockOpen, setYoutubeMockOpen] = useState(false);
   const [drivingSessionId, setDrivingSessionId] = useState(null);
   const [drivingSessionStartedAt, setDrivingSessionStartedAt] = useState(null);
-  const [sessionAlertCounts, setSessionAlertCounts] = useState({
-    phone: 0,
-    smoking: 0,
-    drowsy: 0,
-    distraction: 0,
-  });
+  const [sessionAlertCounts, setSessionAlertCounts] = useState(monitoringAlertTotals);
+  const [trackSessionAlerts] = useState(createSessionAlertTracker);
+  const attentionState = attentionMetrics.attention_state || "UNKNOWN";
   const [sessionLogOpen, setSessionLogOpen] = useState(false);
 
   useEffect(() => {
@@ -1358,112 +1235,122 @@ export default function DriverMonitorDMS() {
     };
   }, []);
 
-  /** Phiên lái: bắt đầu khi active, kết thúc khi rời active (locked / idle / …). */
+  const finishDrivingSession = useCallback(() => {
+    const session = activeDrivingSessionRef.current;
+    if (!session) return;
+    activeDrivingSessionRef.current = null;
+    drivingSessionIdRef.current = null;
+    const elapsedMs = Math.max(0, Math.round(performance.now() - session.openedAt));
+    return session.closeQueue.enqueue(
+      session.id, elapsedMs, alertOutboxRef.current?.sessionTotals(session.id),
+    );
+  }, []);
+  const { queueRef: closeQueueRef, status: closeStatus, retry: retrySessionClose } =
+    useSessionCloseQueue(API_BASE, driverId, finishDrivingSession);
+
+  /** One server-authorized session per active monitoring lifecycle. */
   useEffect(() => {
     if (status !== "active") {
-      const sid = drivingSessionIdRef.current;
-      drivingSessionIdRef.current = null;
+      void finishDrivingSession();
       setDrivingSessionId(null);
       setDrivingSessionStartedAt(null);
-      prevPhoneAlertRef.current = null;
-      prevSmokingAlertRef.current = null;
-      prevDrowsyAlertRef.current = null;
-      prevDistractionAlertRef.current = null;
-      setSessionAlertCounts({
-        phone: 0,
-        smoking: 0,
-        drowsy: 0,
-        distraction: 0,
-      });
-      if (sid) {
-        endDrivingSession(API_BASE, sid).catch(() => {});
-      }
+      setSessionAlertCounts(monitoringAlertTotals());
+      return;
+    }
+
+    const closeQueue = closeQueueRef.current;
+    if (!closeQueue) {
+      setIdentityError("Không tìm thấy tài xế của phiên. Hãy đăng nhập lại.");
+      setIdentityLockCause("generic");
+      setStatus("locked");
       return;
     }
     let cancelled = false;
+    const closeOnPageHide = () => {
+      cancelled = true;
+      void finishDrivingSession();
+      cameraRef.current?.stop();
+      audioControllerRef.current.stop();
+    };
+    window.addEventListener("pagehide", closeOnPageHide);
     (async () => {
       const verificationGrant = drivingVerificationGrantRef.current;
       drivingVerificationGrantRef.current = null;
-      const { ok, data } = await startDrivingSession(API_BASE, {
-        driverId,
-        verificationGrant,
-      });
+      const { ok, data } = await startDrivingSession(API_BASE, { driverId, verificationGrant });
+      const id = ok && Number.isSafeInteger(data?.session_id) && data.session_id > 0 ? data.session_id : null;
       if (cancelled) {
-        if (ok && data?.session_id) {
-          await endDrivingSession(API_BASE, data.session_id).catch(() => {});
-        }
+        if (id) void closeQueue.enqueue(id, 0, {});
         return;
       }
-      if (ok && data?.session_id) {
-        drivingSessionIdRef.current = data.session_id;
-        setDrivingSessionId(data.session_id);
+      if (id) {
+        activeDrivingSessionRef.current = { id, openedAt: performance.now(), closeQueue };
+        drivingSessionIdRef.current = id;
+        setDrivingSessionId(id);
         setDrivingSessionStartedAt(data.started_at || "");
       } else {
-        setIdentityError(
-          data?.error || "Không thể bắt đầu phiên lái được máy chủ xác thực.",
-        );
+        setIdentityError(data?.error || "Không thể bắt đầu phiên lái được máy chủ xác thực.");
         setIdentityLockCause("generic");
         setStatus("locked");
       }
-    })();
+    })().catch(() => {
+      if (!cancelled) {
+        setIdentityError("Không thể mở phiên lái. Hãy kiểm tra kết nối và xác minh lại.");
+        setIdentityLockCause("generic");
+        setStatus("locked");
+      }
+    });
     return () => {
+      window.removeEventListener("pagehide", closeOnPageHide);
       cancelled = true;
+      void finishDrivingSession();
     };
-  }, [status, driverId]);
+  }, [status, driverId, closeQueueRef, finishDrivingSession]);
 
-  /** Khi vừa có session_id, một lần: baseline cảnh báo hiện tại (không tính sự kiện đang bật sẵn là “lần mới”). */
   useEffect(() => {
-    if (!drivingSessionId || status !== "active") return;
-    prevPhoneAlertRef.current = phoneAlert;
-    prevSmokingAlertRef.current = smokingAlert;
-    prevDrowsyAlertRef.current = drowsyAlert;
-    prevDistractionAlertRef.current = distractionAlert;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ khi gán session mới
-  }, [drivingSessionId, status]);
+    let localStore;
+    try {
+      localStore = window.localStorage;
+    } catch {
+      /* Queue remains in memory. */
+    }
+    const outbox = createAlertOutbox({
+      storage: localStore,
+      send: (sid, type, total, signal) =>
+        syncDrivingAlertCount(API_BASE, sid, type, total, signal),
+      onAck: (sid, type, count) => {
+        if (drivingSessionIdRef.current === sid)
+          setSessionAlertCounts((c) => ({ ...c, [type]: count }));
+      },
+      onError: setAlertSyncError,
+    });
+    alertOutboxRef.current = outbox;
+    window.addEventListener("online", outbox.retry);
+    return () => {
+      window.removeEventListener("online", outbox.retry);
+      outbox.dispose();
+      alertOutboxRef.current = null;
+    };
+  }, []);
 
-  /** Mỗi lần cảnh báo chuyển tắt → bật: ghi nhận một lần theo loại. */
   useEffect(() => {
-    const sid = drivingSessionIdRef.current;
-    if (!sid || status !== "active") return;
+    if (status === "active") alertOutboxRef.current?.retry();
+  }, [status]);
 
-    if (phoneAlert !== null && prevPhoneAlertRef.current === null) {
-      recordDrivingAlert(API_BASE, sid, "phone").then((r) => {
-        if (r.ok)
-          setSessionAlertCounts((c) => ({ ...c, phone: c.phone + 1 }));
-      });
-    }
-    prevPhoneAlertRef.current = phoneAlert;
-
-    if (smokingAlert !== null && prevSmokingAlertRef.current === null) {
-      recordDrivingAlert(API_BASE, sid, "smoking").then((r) => {
-        if (r.ok)
-          setSessionAlertCounts((c) => ({ ...c, smoking: c.smoking + 1 }));
-      });
-    }
-    prevSmokingAlertRef.current = smokingAlert;
-
-    if (drowsyAlert !== null && prevDrowsyAlertRef.current === null) {
-      recordDrivingAlert(API_BASE, sid, "drowsy").then((r) => {
-        if (r.ok)
-          setSessionAlertCounts((c) => ({ ...c, drowsy: c.drowsy + 1 }));
-      });
-    }
-    prevDrowsyAlertRef.current = drowsyAlert;
-
-    if (
-      distractionAlert !== null &&
-      prevDistractionAlertRef.current === null
-    ) {
-      recordDrivingAlert(API_BASE, sid, "distraction").then((r) => {
-        if (r.ok)
-          setSessionAlertCounts((c) => ({
-            ...c,
-            distraction: c.distraction + 1,
-          }));
-      });
-    }
-    prevDistractionAlertRef.current = distractionAlert;
-  }, [phoneAlert, smokingAlert, drowsyAlert, distractionAlert, status]);
+  useEffect(() => {
+    const ownedSessionId = status === "active" && drivingSessionIdRef.current === drivingSessionId
+      ? drivingSessionId : null;
+    const onsets = trackSessionAlerts(ownedSessionId, attentionState, {
+      phone: phoneAlert !== null,
+      smoking: smokingAlert !== null,
+      drowsy: drowsyAlert !== null,
+      yawning: yawningAlert !== null,
+      distraction: distractionAlert !== null,
+    });
+    for (const type of onsets) alertOutboxRef.current?.enqueue(ownedSessionId, type);
+  }, [
+    trackSessionAlerts, status, drivingSessionId, attentionState,
+    phoneAlert, smokingAlert, drowsyAlert, yawningAlert, distractionAlert,
+  ]);
 
   const refreshSessionLog = useCallback(async () => {
     setSessionLogLoading(true);
@@ -1485,71 +1372,8 @@ export default function DriverMonitorDMS() {
   }, [sessionLogOpen, refreshSessionLog]);
 
   // ── Audio helpers ──
-  function getAudioCtx() {
-    if (!audioCtxRef.current)
-      audioCtxRef.current = new (
-        window.AudioContext || window.webkitAudioContext
-      )();
-    return audioCtxRef.current;
-  }
-  function playBeep(freq, dur, vol) {
-    try {
-      const ctx = getAudioCtx();
-      const osc = ctx.createOscillator(),
-        g = ctx.createGain();
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.type = "square";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      g.gain.setValueAtTime(vol, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-      osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + dur);
-    } catch {
-      /* Web Audio can be unavailable until the browser accepts a user gesture. */
-    }
-  }
-  function startAlarm(kind = "general") {
-    stopAlarm();
-    alarmKindRef.current = kind;
-    const highPriority = kind === "high_risk" || kind === "drowsy";
-    const firstFrequency = highPriority ? 1040 : 820;
-    const secondFrequency = highPriority ? 760 : 620;
-    const intervalMs = highPriority ? 720 : 1050;
-    playBeep(firstFrequency, 0.18, 0.7);
-    setTimeout(() => playBeep(secondFrequency, 0.18, 0.7), 200);
-    alarmIntervalRef.current = setInterval(() => {
-      playBeep(firstFrequency, 0.18, 0.7);
-      setTimeout(() => playBeep(secondFrequency, 0.18, 0.7), 200);
-    }, intervalMs);
-    if (navigator.vibrate) {
-      navigator.vibrate([300, 150, 300, 150, 300]);
-      vibrateIntervalRef.current = setInterval(
-        () => navigator.vibrate([300, 150, 300, 150, 300]),
-        1500,
-      );
-    }
-  }
-  function stopAlarm() {
-    alarmKindRef.current = null;
-    if (alarmIntervalRef.current) {
-      clearInterval(alarmIntervalRef.current);
-      alarmIntervalRef.current = null;
-    }
-    if (vibrateIntervalRef.current) {
-      clearInterval(vibrateIntervalRef.current);
-      vibrateIntervalRef.current = null;
-    }
-    if (navigator.vibrate) navigator.vibrate(0);
-  }
-  function syncAlarm(kind) {
-    if (!kind) {
-      if (alarmIntervalRef.current) stopAlarm();
-      return;
-    }
-    if (!alarmIntervalRef.current || alarmKindRef.current !== kind)
-      startAlarm(kind);
-  }
+  const stopAlarm=useCallback(()=>audioControllerRef.current.stop(),[]);
+  const syncAlarm=useCallback(kind=>audioControllerRef.current.sync(kind),[]);
 
   // ── Owner identity gate callbacks (tách riêng khỏi thucmuctest) ──
   const handleDmsAuthExpired = useCallback(() => {
@@ -1572,8 +1396,7 @@ export default function DriverMonitorDMS() {
       setIdentityRejectLockedAt("");
       setStatus((prev) => (prev === "active" ? prev : "active"));
 
-      const id =
-        (detail && (detail.driver_id || detail.driverId)) || driverId;
+      const id = (detail && (detail.driver_id || detail.driverId)) || driverId;
 
       let merged = {
         driver_id: id,
@@ -1592,7 +1415,7 @@ export default function DriverMonitorDMS() {
         source: (detail && detail.source) || "face",
       };
 
-      if (!merged.registered_name && id) {
+      if (!merged.registered_name && id && !renderCockpit) {
         try {
           const r = await fetch(
             `${API_BASE}/api/identity/driver_profile?driver_id=${encodeURIComponent(id)}`,
@@ -1620,14 +1443,16 @@ export default function DriverMonitorDMS() {
       if (!merged.registered_name) merged.registered_name = id;
 
       setAuthWelcomeProfile(merged);
-      speakOwnerGreeting(merged.registered_name);
+      if (!renderCockpit) speakOwnerGreeting(merged.registered_name);
     },
-    [driverId, invalidateDmsSession],
+    [driverId, invalidateDmsSession, renderCockpit],
   );
 
   const handleIdentityLock = useCallback((reason) => {
+    void finishDrivingSession();
     stopAlarm();
     setDrowsyAlert(null);
+    setYawningAlert(null);
     setDistractionAlert(null);
     setPhoneAlert(null);
     setSmokingAlert(null);
@@ -1643,7 +1468,7 @@ export default function DriverMonitorDMS() {
       else setIdentityLockCause("generic");
     }
     setStatus("locked");
-  }, []);
+  }, [finishDrivingSession, stopAlarm]);
 
   const handleUpdateIdentity = useCallback((payload) => {
     const hasRegistered = Boolean(payload?.hasRegistered);
@@ -1657,7 +1482,9 @@ export default function DriverMonitorDMS() {
     if (typeof payload?.threshold === "number") {
       setIdentityThreshold(payload.threshold);
     }
-    setIdentitySamples(typeof payload?.samplesUsed === "number" ? payload.samplesUsed : 0);
+    setIdentitySamples(
+      typeof payload?.samplesUsed === "number" ? payload.samplesUsed : 0,
+    );
     setIdentityError(payload?.error || "");
   }, []);
 
@@ -1674,31 +1501,84 @@ export default function DriverMonitorDMS() {
   // ── WebSocket setup ──────────────────────────────────────
   useEffect(() => {
     const sock = io(API_BASE, {
+      auth: dmsSocketAuth,
       transports: ["websocket"],
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
     });
     socketRef.current = sock;
+    sock.on("dms_auth_error", () => {
+      clearDmsAuthSession({ preserveDriver: true });
+      invalidateDmsSession?.("Phiên inference đã hết hạn hoặc bị thu hồi.");
+      sock.disconnect();
+    });
 
     sock.on("connect", () => {
+      phoneStreamIdRef.current = crypto.randomUUID();
       wsReadyRef.current = true;
       setWsConnected(true);
       setPhoneError("");
+      setPhoneTelemetry({
+        status: "AWAITING_FRAME",
+        confidence: 0,
+        inferenceMs: null,
+        receivedAt: 0,
+        sendFps: 0,
+        receiveFps: 0,
+      });
     });
     sock.on("disconnect", () => {
       wsReadyRef.current = false;
       wsPendingRef.current = false;
+      wsPendingSinceRef.current = 0;
+      phoneExpectedFrameIdRef.current = 0;
+      phoneSentTimesRef.current = [];
+      phoneResultTimesRef.current = [];
+      phoneTrackerRef.current.reset();
+      phoneDetectionRef.current = {
+        active: false,
+        prob: 0,
+        bbox: null,
+        status: "STREAM_ERROR",
+        inferenceMs: null,
+        updatedAt: Date.now(),
+      };
+      setPhoneActive(false);
+      setPhoneTelemetry((current) => ({
+        ...current,
+        status: "STREAM_ERROR",
+        receivedAt: Date.now(),
+      }));
+      setPhoneError("Phone stream disconnected");
       setWsConnected(false);
     });
     sock.on("connect_error", () => {
       wsReadyRef.current = false;
+      wsPendingRef.current = false;
+      wsPendingSinceRef.current = 0;
       setPhoneError("WebSocket unreachable");
+      setPhoneTelemetry((current) => ({
+        ...current,
+        status: "STREAM_ERROR",
+        receivedAt: Date.now(),
+      }));
     });
 
     // ← kết quả smoking từ server
     sock.on("smoking_result", (data) => {
       if (!SMOKING_ENABLED) return;
       wsSmokePendingRef.current = false;
+      if (data?.available !== true) {
+        setSmokingResult(null);
+        setSmokingError(data?.reason || "model_unavailable");
+        setSmokingHistory([]);
+        smokingActiveRef.current = false;
+        smokingDetectionRef.current = { active: false, prob: 0, bbox: null };
+        setSmokingActive(false);
+        return;
+      }
+      setSmokingResult(data || null);
+      setSmokingError("");
       const lbl = data?.label ? String(data.label) : "";
       const prob = typeof data?.prob === "number" ? data.prob : 0;
 
@@ -1742,102 +1622,101 @@ export default function DriverMonitorDMS() {
 
     // ← kết quả YOLO từ server
     sock.on("phone_result", (data) => {
-      wsPendingRef.current = false; // sẵn sàng nhận frame tiếp
+      const now = Date.now();
+      if (
+        !wsPendingRef.current || !isCurrentPhoneResult(data, {
+          frameId: phoneExpectedFrameIdRef.current,
+          streamId: phoneStreamIdRef.current,
+        })
+      ) {
+        return;
+      }
+      wsPendingRef.current = false;
+      wsPendingSinceRef.current = 0;
+      phoneLastResultAtRef.current = now;
+      phoneResultTimesRef.current = phoneResultTimesRef.current
+        .filter((timestamp) => now - timestamp < 1000)
+        .concat(now);
+      const receiveFps = phoneResultTimesRef.current.length;
+      const sendFps = phoneSentTimesRef.current.filter(
+        (timestamp) => now - timestamp < 1000,
+      ).length;
 
-      const boxesArr = Array.isArray(data?.boxes) ? data.boxes : [];
-      const bestBox =
-        boxesArr
-          .filter((b) => b && (b.prob || 0) >= PHONE_YOLO_MIN_PROB)
-          .sort((a, b) => (b.prob || 0) - (a.prob || 0))[0] || null;
-
-      let yoloBox = null;
-      if (bestBox) {
-        const { x: cx, y: cy, w: bw, h: bh } = bestBox;
-        yoloBox = {
-          x1: Math.max(0, cx - bw / 2),
-          y1: Math.max(0, cy - bh / 2),
-          x2: Math.min(1, cx + bw / 2),
-          y2: Math.min(1, cy + bh / 2),
+      if (data?.available === false) {
+        phoneObservationsRef.current.reset();
+        const status = data?.status || "MODEL_UNAVAILABLE";
+        phoneTrackerRef.current.reset();
+        phoneDetectionRef.current = {
+          active: false,
+          prob: 0,
+          bbox: null,
+          status,
+          inferenceMs: data?.inference_ms ?? null,
+          updatedAt: now,
         };
+        setPhoneActive(false);
+        setPhoneError(`Phone ${status}: ${data?.reason || "unavailable"}`);
+        setPhoneTelemetry({
+          status,
+          confidence: 0,
+          inferenceMs: data?.inference_ms ?? null,
+          receivedAt: now,
+          sendFps,
+          receiveFps,
+        });
+        return;
       }
 
-      const rawProb = bestBox?.prob || 0;
-      // Phone bbox sanity check to reduce "lung tung" false positives
-      const candW = yoloBox ? yoloBox.x2 - yoloBox.x1 : 0;
-      const candH = yoloBox ? yoloBox.y2 - yoloBox.y1 : 0;
-      const sizeOk = yoloBox && candW >= 0.05 && candH >= 0.05 && candW <= 0.55 && candH <= 0.55;
-
-      // If bbox jumps too far from previous, treat it as unstable
-      let motionOk = true;
-      if (phoneLastBoxRef.current && yoloBox) {
-        const lastCx = (phoneLastBoxRef.current.x1 + phoneLastBoxRef.current.x2) / 2;
-        const lastCy = (phoneLastBoxRef.current.y1 + phoneLastBoxRef.current.y2) / 2;
-        const candCx = (yoloBox.x1 + yoloBox.x2) / 2;
-        const candCy = (yoloBox.y1 + yoloBox.y2) / 2;
-        const dx = Math.abs(candCx - lastCx);
-        const dy = Math.abs(candCy - lastCy);
-        // normalized threshold
-        if (dx > 0.35 || dy > 0.25) motionOk = false;
-      }
-
-      const strongDetected =
-        bestBox !== null &&
-        rawProb >= PHONE_YOLO_MIN_PROB &&
-        sizeOk &&
-        motionOk;
-
-      if (strongDetected && yoloBox) {
-        phoneLastBoxRef.current = yoloBox;
-      }
-
-      // Hysteresis filter: giảm nhấp nháy trạng thái phone
-      if (strongDetected) {
-        phoneOnStreakRef.current += 1;
-        phoneOffStreakRef.current = 0;
-      } else {
-        phoneOffStreakRef.current += 1;
-        phoneOnStreakRef.current = 0;
-      }
-
-      if (!phoneActiveFilteredRef.current) {
-        if (phoneOnStreakRef.current >= PHONE_STABLE_FRAMES) {
-          phoneActiveFilteredRef.current = true;
-          setPhoneActive(true);
-        }
-      } else {
-        if (phoneOffStreakRef.current >= PHONE_OFF_FRAMES) {
-          phoneActiveFilteredRef.current = false;
-          setPhoneActive(false);
-        }
-      }
-
-      const filteredActive = phoneActiveFilteredRef.current;
+      setPhoneError("");
+      const tracked = phoneTrackerRef.current.update(data, now);
+      const { status, prob: rawProb } = tracked;
+      setPhoneActive(tracked.active);
+      if (!tracked.available)
+        setPhoneError("Phone stream returned invalid detection data");
       phoneDetectionRef.current = {
-        active: filteredActive,
-        prob: rawProb,
-        bbox: filteredActive ? phoneLastBoxRef.current || yoloBox : null,
+        ...tracked,
+        ...phoneCaptureRef.current,
+        sourceStatus: data.status,
+        boxes: (Array.isArray(data.boxes) ? data.boxes : []).filter(box => box?.label === "phone" && Number.isFinite(box.prob) && box.prob >= 0 && box.prob <= 1)
+          .map(normalizedPhoneBox).filter(Boolean),
+        inferenceMs: data?.inference_ms ?? null,
+        updatedAt: now,
       };
+      phoneObservationsRef.current.push(phoneDetectionRef.current);
+      setPhoneTelemetry({
+        status: tracked.available ? data.status : status,
+        confidence: rawProb,
+        inferenceMs: data?.inference_ms ?? null,
+        receivedAt: now,
+        sendFps,
+        receiveFps,
+      });
 
       setPhoneHistory((prev) => {
-        const n = prev.concat([
-          { label: strongDetected ? "phone" : "no_phone", prob: rawProb },
-        ]);
-        return n.length > PHONE_HISTORY_LEN
-          ? n.slice(n.length - PHONE_HISTORY_LEN)
-          : n;
+        const next = prev.concat([{ label: status, prob: rawProb }]);
+        return next.length > PHONE_HISTORY_LEN
+          ? next.slice(next.length - PHONE_HISTORY_LEN)
+          : next;
       });
     });
 
     return () => {
       sock.disconnect();
     };
-  }, []);
+  }, [invalidateDmsSession]);
 
-  // ── Phone WebSocket send loop — RAF-based, ~15fps ────────
+  // ── Phone WebSocket send loop — one in-flight frame, bounded timeout ──
   useEffect(() => {
-    if (!status || status !== "active") return;
+    if (
+      status !== "active" &&
+      !(renderCockpit && ["auth", "locked"].includes(status))
+    )
+      return;
     let rafId;
-    const interval = 1000 / PHONE_WS_FPS; // ~67ms
+    const interval = 1000 / PHONE_WS_FPS;
+    const phoneFrames = createVideoFrameGate();
+    phoneStreamIdRef.current = crypto.randomUUID();
+    phoneObservationsRef.current.reset();
 
     function loop() {
       rafId = requestAnimationFrame(loop);
@@ -1845,26 +1724,62 @@ export default function DriverMonitorDMS() {
       const sock = socketRef.current;
       const vid = videoRef.current;
 
-      // chỉ gửi khi: socket ready, không đang pending, đủ interval
+      if (wsPendingRef.current) {
+        if (now - wsPendingSinceRef.current <= PHONE_RESPONSE_TIMEOUT_MS)
+          return;
+        wsPendingRef.current = false;
+        wsPendingSinceRef.current = 0;
+        phoneTrackerRef.current.reset();
+        phoneDetectionRef.current = {
+          active: false,
+          prob: 0,
+          bbox: null,
+          status: "STREAM_ERROR",
+          inferenceMs: null,
+          updatedAt: now,
+        };
+        setPhoneActive(false);
+        setPhoneError("Phone inference timeout");
+        setPhoneTelemetry((current) => ({
+          ...current,
+          status: "STREAM_ERROR",
+          receivedAt: now,
+        }));
+      }
       if (!sock || !wsReadyRef.current || wsPendingRef.current) return;
       if (now - wsLastSentRef.current < interval) return;
       if (!vid || vid.readyState < 2) return;
+      if (!phoneFrames.take(vid, phoneStreamIdRef.current)) return;
 
-      // capture frame nhỏ hơn để giảm latency
+      // Preserve enough detail for a small or partially occluded phone.
       const c = document.createElement("canvas");
-      c.width = 320;
-      c.height = 240; // downscale: YOLO vẫn detect tốt ở 320x240
-      c.getContext("2d").drawImage(vid, 0, 0, 320, 240);
-      const image = c.toDataURL("image/jpeg", 0.6); // quality 0.6 đủ cho YOLO
+      c.width = 640;
+      const aspect = (vid.videoHeight || 480) / (vid.videoWidth || 640);
+      c.height = Math.max(360, Math.min(640, Math.round(640 * aspect)));
+      const capturedAt = performance.now();
+      c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);
+      const image = c.toDataURL("image/jpeg", 0.78);
+      const frameId = ++phoneFrameIdRef.current;
+      phoneCaptureRef.current = { ...getVisionContext(), frameId, capturedAt };
 
       wsPendingRef.current = true;
+      wsPendingSinceRef.current = now;
       wsLastSentRef.current = now;
-      sock.emit("phone_frame", { image });
+      phoneExpectedFrameIdRef.current = frameId;
+      phoneSentTimesRef.current = phoneSentTimesRef.current
+        .filter((timestamp) => now - timestamp < 1000)
+        .concat(now);
+      sock.emit("phone_frame", {
+        image,
+        frame_id: frameId,
+        stream_id: phoneStreamIdRef.current,
+        client_timestamp_ms: now,
+      });
     }
 
     loop();
     return () => cancelAnimationFrame(rafId);
-  }, [status, driverId]);
+  }, [status, driverId, renderCockpit, getVisionContext]);
 
   // ── Smoking WebSocket send loop — RAF-based, ~4fps ─────────
   useEffect(() => {
@@ -1882,16 +1797,19 @@ export default function DriverMonitorDMS() {
       if (now - wsSmokLastSentRef.current < interval) return;
       if (!vid || vid.readyState < 2) return;
 
-      // capture frame full size cho smoking (landmark perlu ảnh rõ)
-      const c = document.createElement("canvas");
-      c.width = vid.videoWidth || 640;
-      c.height = vid.videoHeight || 480;
-      c.getContext("2d").drawImage(vid, 0, 0);
-      const image = c.toDataURL("image/jpeg", 0.7);
+      // Reuse the 478 FaceMesh points already computed in-browser. This
+      // avoids a second image decode/FaceMesh pass on the backend and keeps
+      // the inference vector identical to the training format.
+      const faceLandmarks = landmarksRef.current;
+      if (!Array.isArray(faceLandmarks) || faceLandmarks.length < 478) return;
+      const vector = faceLandmarks
+        .slice(0, 478)
+        .flatMap((point) => [point?.x, point?.y, point?.z]);
+      if (vector.length !== 1434 || !vector.every(Number.isFinite)) return;
 
       wsSmokePendingRef.current = true;
       wsSmokLastSentRef.current = now;
-      sock.emit("smoking_frame", { image });
+      sock.emit("smoking_frame", { landmarks: vector });
     }
 
     loop();
@@ -1907,7 +1825,8 @@ export default function DriverMonitorDMS() {
         const existing = document.querySelector('script[src="' + src + '"]');
         if (existing) {
           if (existing.dataset.loaded === "true") res();
-          else if (existing.dataset.failed === "true") rej(new Error("Script load failed"));
+          else if (existing.dataset.failed === "true")
+            rej(new Error("Script load failed"));
           else {
             existing.addEventListener("load", res, { once: true });
             existing.addEventListener("error", rej, { once: true });
@@ -1929,83 +1848,83 @@ export default function DriverMonitorDMS() {
     }
     async function init() {
       try {
-        await loadScript(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js",
-        );
-        const FM = window.FaceMesh;
-        if (!FM) return;
-        const fm = new FM({
-          locateFile: (f) =>
-            "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/" + f,
+        createdFaceMesh = createFaceMeshSession({
+          load: () => loadScript(`${FACE_MESH_BASE}face_mesh.js`),
+          create: () =>
+            new window.FaceMesh({
+              locateFile: (file) => FACE_MESH_BASE + file,
+            }),
+          onState: (state) => {
+            if (!cancelled) faceModelStateRef.current = state;
+          },
+          onObservation: (observation) => {
+            if (cancelled) return;
+            visionTimingsRef.current.face.push(performance.now());
+            attentionObservationRef.current = observation;
+            if (observation.state !== "FACE_DETECTED") {
+              landmarksRef.current = [];
+              return;
+            }
+            const lm = observation.landmarks;
+            landmarksRef.current = lm;
+            if (lm.length < 478) {
+              const previous = eyeDataRef.current;
+              eyeDataRef.current = { left: { ...previous.left, yaw: null, pitch: null, pupilR: null, x: null, y: null, z: null },
+                right: { ...previous.right, yaw: null, pitch: null, pupilR: null, x: null, y: null, z: null } };
+              return;
+            }
+            const prL = computePupilRadius(lm, L_EYE.iris) * 100;
+            const prR = computePupilRadius(lm, R_EYE.iris) * 100;
+            const leOX = (lm[L_EYE.outer].x + lm[L_EYE.inner].x) / 2,
+              leOY = (lm[L_EYE.outer].y + lm[L_EYE.inner].y) / 2;
+            const eyeSpan =
+              Math.abs(lm[L_EYE.outer].x - lm[L_EYE.inner].x) + 0.001;
+            const lGY = ((lm[L_EYE.iris[0]].x - leOX) / eyeSpan) * 2,
+              lGP = ((lm[L_EYE.iris[0]].y - leOY) / eyeSpan) * 2;
+            const reOX = (lm[R_EYE.outer].x + lm[R_EYE.inner].x) / 2,
+              reOY = (lm[R_EYE.outer].y + lm[R_EYE.inner].y) / 2;
+            const rGY = ((lm[R_EYE.iris[0]].x - reOX) / eyeSpan) * 2,
+              rGP = ((lm[R_EYE.iris[0]].y - reOY) / eyeSpan) * 2;
+            const previous = eyeDataRef.current;
+            const leftIris = lm[L_EYE.iris[0]];
+            const rightIris = lm[R_EYE.iris[0]];
+            eyeDataRef.current = {
+              left: {
+                ...previous.left,
+                yaw: lGY,
+                pitch: lGP,
+                pupilR: prL,
+                x: leftIris.x,
+                y: leftIris.y,
+                z: leftIris.z,
+              },
+              right: {
+                ...previous.right,
+                yaw: rGY,
+                pitch: rGP,
+                pupilR: prR,
+                x: rightIris.x,
+                y: rightIris.y,
+                z: rightIris.z,
+              },
+            };
+          },
         });
-        createdFaceMesh = fm;
-        fm.setOptions({
-          maxNumFaces: 1,
-          refineLandmarks: true,
-          minDetectionConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
-        fm.onResults((results) => {
-          if (!results.multiFaceLandmarks || !results.multiFaceLandmarks[0]) {
-            landmarksRef.current = [];
-            return;
-          }
-          const lm = results.multiFaceLandmarks[0];
-          landmarksRef.current = lm;
-          const prL = computePupilRadius(lm, L_EYE.iris) * 100;
-          const prR = computePupilRadius(lm, R_EYE.iris) * 100;
-          const leOX = (lm[L_EYE.outer].x + lm[L_EYE.inner].x) / 2,
-            leOY = (lm[L_EYE.outer].y + lm[L_EYE.inner].y) / 2;
-          const eyeSpan =
-            Math.abs(lm[L_EYE.outer].x - lm[L_EYE.inner].x) + 0.001;
-          const lGY = ((lm[L_EYE.iris[0]].x - leOX) / eyeSpan) * 2,
-            lGP = ((lm[L_EYE.iris[0]].y - leOY) / eyeSpan) * 2;
-          const reOX = (lm[R_EYE.outer].x + lm[R_EYE.inner].x) / 2,
-            reOY = (lm[R_EYE.outer].y + lm[R_EYE.inner].y) / 2;
-          const rGY = ((lm[R_EYE.iris[0]].x - reOX) / eyeSpan) * 2,
-            rGP = ((lm[R_EYE.iris[0]].y - reOY) / eyeSpan) * 2;
-          const previous = eyeDataRef.current;
-          const leftIris = lm[L_EYE.iris[0]];
-          const rightIris = lm[R_EYE.iris[0]];
-          eyeDataRef.current = {
-            left: {
-              ...previous.left,
-              yaw: lGY,
-              pitch: lGP,
-              pupilR: prL,
-              x: leftIris.x,
-              y: leftIris.y,
-              z: leftIris.z,
-            },
-            right: {
-              ...previous.right,
-              yaw: rGY,
-              pitch: rGP,
-              pupilR: prR,
-              x: rightIris.x,
-              y: rightIris.y,
-              z: rightIris.z,
-            },
-          };
-        });
-        if (cancelled) {
-          fm.close?.();
-          return;
-        }
-        faceMeshRef.current = fm;
+        faceMeshRef.current = createdFaceMesh;
+        await createdFaceMesh.ready();
+        if (cancelled) return;
       } catch (e) {
         console.warn("MediaPipe FaceMesh init error", e);
       }
       try {
-        await loadScript(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js",
-        );
+        await loadScript(`${HANDS_BASE}hands.js`);
+        if (cancelled) return;
         const H = window.Hands;
         if (!H) return;
         const hands = new H({
-          locateFile: (f) =>
-            "https://cdn.jsdelivr.net/npm/@mediapipe/hands/" + f,
+          locateFile: (f) => HANDS_BASE + f,
         });
+        handModelStateRef.current="initializing";
         createdHands = hands;
         hands.setOptions({
           maxNumHands: 2,
@@ -2016,27 +1935,59 @@ export default function DriverMonitorDMS() {
           minTrackingConfidence: 0.35,
         });
         hands.onResults((results) => {
-          if (!results.multiHandLandmarks || !results.multiHandLandmarks.length) {
-            handLandmarksRef.current = [];
-            return;
+          if (cancelled) return;
+          const pending=handPendingRef.current;
+          if(!pending || pending.delivered || pending.context!==JSON.stringify(getVisionContext())) return;
+          pending.delivered=true;
+          visionTimingsRef.current.hands.push(performance.now());
+          const observation=handObservation(results,pending.timestampMs,pending.context);
+          const previous=handObservationRef.current;
+          const key=value=>`${value.state}:${value.hands.map(h=>h.handedness).join(",")}`;
+          if(key(previous)!==key(observation)){
+            handEpochRef.current++;handClassRef.current=null;gestureControllerRef.current.reset();
           }
-          handLandmarksRef.current = results.multiHandLandmarks.map((raw) =>
-            raw.map((p) => ({ x: p.x, y: p.y, z: p.z })),
-          );
+          if(observation.state!=="HAND_DETECTED" || observation.hands.length!==1){
+            handClassRef.current=null;gestureControllerRef.current.reset();
+          }
+          handObservationRef.current={...observation,epoch:handEpochRef.current};
+          handLandmarksRef.current=observation.hands.map(h=>h.landmarks);
         });
         await hands.initialize();
         if (cancelled) {
           return;
         }
         handsRef.current = hands;
+        handModelStateRef.current="ready";
       } catch (e) {
+        handModelStateRef.current="initialization_failed";
         console.warn("MediaPipe Hands init error", e);
       }
     }
-    init();
+    const initializationTask = init();
     const dispId = setInterval(() => {
+      const video = videoRef.current;
+      setFaceState(
+        facePresence({
+          cameraActive: Boolean(video?.srcObject),
+          cameraReady:
+            video?.readyState >= 2 &&
+            video.videoWidth > 0 &&
+            video.videoHeight > 0,
+          modelState: faceModelStateRef.current,
+          observation: attentionObservationRef.current,
+          now: performance.now(),
+        }),
+      );
+      setFrameCount(processedFrameCountRef.current);
       const p = poseRef.current;
       setDisplayPose({ yaw: p.yaw, pitch: p.pitch, roll: p.roll });
+      const fpsSample = cameraFpsSampleRef.current;
+      const fpsNow = Date.now();
+      const fpsElapsed = fpsNow - fpsSample.startedAt;
+      if (fpsElapsed >= 1000) {
+        setCameraFps((fpsSample.count * 1000) / fpsElapsed);
+        cameraFpsSampleRef.current = { count: 0, startedAt: fpsNow };
+      }
       const ed = eyeDataRef.current;
       setDisplayEye({
         blinkRate: blinkTimesRef.current.length,
@@ -2076,49 +2027,72 @@ export default function DriverMonitorDMS() {
       } else {
         setSmokingAlert(null);
       }
-      // ── phone continuous timer ──
-      if (phoneDetectionRef.current?.active) {
-        if (phoneSinceRef.current === null) phoneSinceRef.current = Date.now();
-        phoneSecRef.current = (Date.now() - phoneSinceRef.current) / 1000;
-      } else {
-        phoneSinceRef.current = null;
-        phoneSecRef.current = 0;
-      }
-      if (phoneSecRef.current >= PHONE_WARN_MS / 1000) {
-        setPhoneAlert(phoneSecRef.current);
-      } else {
-        setPhoneAlert(null);
-      }
-      // Backend attention is the single source of truth for these two alerts.
+      // One monotonic clock for face capture, phone capture and qualified target evidence.
+      const visionNow = performance.now(), context = getVisionContext();
+      for(const key of ["face","hands"]) visionTimingsRef.current[key]=visionTimingsRef.current[key].filter(t=>visionNow-t<=3000);
+      setFaceMeshFps(visionTimingsRef.current.face.length/3);
+      const handObs=handObservationRef.current;
+      const freshHand=handSettingsRef.current.tracking && handObs.context===JSON.stringify(context) &&
+        Number.isFinite(handObs.timestampMs) && visionNow-handObs.timestampMs<=750 && handObs.timestampMs<=visionNow;
+      const observedHand=freshHand ? handObs : {state:"HAND_UNKNOWN",hands:[],timestampMs:null};
+      if(!freshHand) handLandmarksRef.current=[];
+      const control=gestureControllerRef.current.update({observation:observedHand,classification:handClassRef.current,
+        context:JSON.stringify(context),now:visionNow,enabled:handSettingsRef.current.enabled && Boolean(drivingSessionIdRef.current),
+        menuOpen:handMenuRef.current,...handSettingsRef.current,
+        // An authenticated, active driving session is required even when the checkbox is enabled.
+        ...(!drivingSessionIdRef.current ? {enabled:false} : {})});
+      if(control.action) handActionRef.current?.(control.action);
+      setHandTelemetry({state:observedHand.state,hands:observedHand.hands.map(({handedness,handednessScore})=>({handedness,handednessScore})),
+        gesture:freshHand && handClassRef.current && visionNow-handClassRef.current.timestampMs<=750 ? handClassRef.current : null,
+        reason:control.reason,durationMs:control.durationMs,modelState:handModelStateRef.current,
+        fps:visionTimingsRef.current.hands.length/3});
+      const gaze = gazeEstimatorRef.current.update(attentionObservationRef.current, JSON.stringify(context), visionNow);
+      gazeRef.current = gaze; setGazeTelemetry(gaze);
+      const attentionGaze=l2csRuntimeRef.current?.gazeRef.current?.valid ? l2csRuntimeRef.current.gazeRef.current : gaze;
+      const synchronizedPhone=phoneObservationsRef.current.select(attentionGaze,context,visionNow,phoneDetectionRef.current);
+      const phoneAttention = phoneAttentionAnalyzerRef.current.update({ now: visionNow, context,
+        phone: synchronizedPhone || phoneDetectionRef.current, gaze:attentionGaze,
+        face: attentionObservationRef.current,pose:attentionMetricsRef.current.head_pose,calibration:l2csRuntimeRef.current?.calibration });
+      phoneAttentionRef.current = phoneAttention; setPhoneAttention(phoneAttention);
+      setPhoneAlert(phoneAttention.warning ? phoneAttention.durationSeconds : null);
+      // Backend attention is the single source of truth for behavioral alerts.
       const attention = attentionMetricsRef.current;
-      if (
-        attention.attention_state !== "DROWSY" &&
-        attention.attention_state !== "HIGH_RISK"
-      )
+      const activeSignals = new Set(attention.active_signals || []);
+      const hasDrowsyEvidence =
+        activeSignals.has("PROLONGED_EYE_CLOSURE") ||
+        activeSignals.has("SUSTAINED_PARTIAL_CLOSURE") ||
+        activeSignals.has("HIGH_PERCLOS");
+      if (attention.attention_state !== "DROWSY" && !hasDrowsyEvidence)
         drowsyMutedUntilRef.current = 0;
       const drowsyActive =
-        (attention.attention_state === "DROWSY" ||
-          attention.attention_state === "HIGH_RISK") &&
+        (attention.attention_state === "DROWSY" || hasDrowsyEvidence) &&
         Date.now() >= drowsyMutedUntilRef.current;
       const distractionActive =
         attention.distraction?.state === "DISTRACTED" ||
         attention.attention_state === "DISTRACTED" ||
-        attention.attention_state === "HIGH_RISK";
-      const drowsyEvidenceSeconds = Math.max(
-        attention.eye_closed_duration_seconds || 0,
-        attention.perclos_observed_seconds || 0,
-      );
-      const distractionSeconds =
-        attention.distraction?.duration_seconds || 0;
+        activeSignals.has("DISTRACTED");
+      const yawningActive =
+        attention.mouth?.state === "YAWNING" ||
+        attention.attention_state === "YAWNING" ||
+        activeSignals.has("YAWNING");
+      const drowsyEvidenceSeconds =
+        drowsinessEvidence(attention).durationSeconds;
+      const yawningSeconds = attention.mouth?.duration_seconds || 0;
+      const distractionSeconds = attention.distraction?.duration_seconds || 0;
       setDrowsyAlert(drowsyActive ? drowsyEvidenceSeconds : null);
+      setYawningAlert(yawningActive ? yawningSeconds : null);
       setDistractionAlert(distractionActive ? distractionSeconds : null);
 
       let alarmKind = null;
-      if (attention.attention_state === "HIGH_RISK" && drowsyActive)
+      if (
+        attention.attention_state === "HIGH_RISK" &&
+        [drowsyActive, yawningActive, distractionActive].filter(Boolean)
+          .length >= 2
+      )
         alarmKind = "high_risk";
       else if (drowsyActive) alarmKind = "drowsy";
-      else if (phoneSecRef.current >= PHONE_WARN_MS / 1000)
-        alarmKind = "phone";
+      else if (yawningActive) alarmKind = "yawning";
+      else if (phoneAttention.warning) alarmKind = "phone";
       else if (smokingSecRef.current >= SMOKING_WARN_MS / 1000)
         alarmKind = "smoking";
       else if (distractionActive) alarmKind = "distraction";
@@ -2129,63 +2103,73 @@ export default function DriverMonitorDMS() {
       clearInterval(dispId);
       faceMeshRef.current = null;
       handsRef.current = null;
-      createdFaceMesh?.close?.();
-      createdHands?.close?.();
+      void createdFaceMesh?.dispose();
+      const handTask = handsFlightRef.current || Promise.resolve();
+      void Promise.allSettled([initializationTask, handTask])
+        .then(() => createdHands?.close?.())
+        .catch(() => {});
     };
-  }, []);
+  }, [getVisionContext,syncAlarm]);
 
   // ── Face mesh + Hands: một RAF, gửi tuần tự (hai graph WebGL song song hay làm mất kết quả tay)
   useEffect(() => {
-    if (status !== "active") return;
-    let running = true,
-      last = 0;
-    async function loop(now) {
-      if (!running) return;
-      if (now - last >= 33) {
-        last = now;
-        const fm = faceMeshRef.current,
-          hs = handsRef.current,
-          vid = videoRef.current;
-        if (vid && vid.readyState >= 2) {
-          if (fm) {
-            try {
-              await fm.send({ image: vid });
-            } catch {
-              /* Skip a failed face frame and continue the bounded render loop. */
-            }
-          }
-          if (hs) {
-            try {
-              await hs.send({ image: vid });
-            } catch {
-              /* Skip a failed hand frame and continue the bounded render loop. */
-            }
-          }
+    if (!["auth", "active", "locked"].includes(status)) return;
+    const controller=gestureControllerRef.current;
+    const pump = createVisionFramePump({
+      getVideo: () => videoRef.current,
+      sendFace: (video) =>
+        faceMeshRef.current?.send(video) || Promise.resolve(false),
+      sendHands: async (video) => {
+        if (!handSettingsRef.current.tracking || !handsRef.current || handsFlightRef.current) return;
+        const pending={timestampMs:performance.now(),context:JSON.stringify(getVisionContext()),delivered:false};
+        handPendingRef.current=pending;
+        let task;
+        try {
+          task = Promise.resolve(handsRef.current.send({ image: video }));
+        } catch {
+          handLandmarksRef.current = [];
+          return;
         }
-        setFrameCount((f) => f + 1);
-      }
-      requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
+        handsFlightRef.current = task;
+        try {
+          await task;
+        } catch {
+          handLandmarksRef.current = [];
+        } finally {
+          if (handsFlightRef.current === task) handsFlightRef.current = null;
+          if(handPendingRef.current===pending) handPendingRef.current=null;
+        }
+      },
+      onFrame: () => {
+        cameraFpsSampleRef.current.count += 1;
+        processedFrameCountRef.current += 1;
+      },
+    });
+    pump.start();
     return () => {
-      running = false;
+      pump.stop();
+      handPendingRef.current=null;handClassRef.current=null;
+      handObservationRef.current={state:"NO_HANDS",hands:[],timestampMs:null,context:null};
+      controller.reset();
+      faceMeshRef.current?.reset();
+      attentionObservationRef.current = { landmarks: [], timestampMs: null };
+      landmarksRef.current = [];
     };
-  }, [status]);
+  }, [status,getVisionContext]);
 
   // Compact FaceMesh transport; backend owns EAR/PERCLOS/head-pose/attention.
   useEffect(() => {
-    if (status !== "active") {
+    if (
+      status !== "active" &&
+      !(renderCockpit && ["auth", "locked"].includes(status))
+    ) {
+      attentionObservationRef.current = { landmarks: [], timestampMs: null };
       const unknown = emptyAttentionMetrics("camera_inactive");
       attentionMetricsRef.current = unknown;
       setAttentionMetrics(unknown);
       setAttentionError("");
       return;
     }
-    let cancelled = false;
-    let timerId;
-    let firstSample = true;
-    const streamId = createAttentionStreamId();
-    const controller = new AbortController();
 
     function applyMetrics(data) {
       attentionMetricsRef.current = data;
@@ -2193,7 +2177,7 @@ export default function DriverMonitorDMS() {
       setAttentionError("");
       metricsChannelRef.current?.publish({
         ...data,
-        phone_usage: phoneDetectionRef.current?.active === true,
+        phone_usage: phoneAttentionRef.current.warning === true,
       });
       poseRef.current = {
         yaw: data.head_pose?.yaw ?? null,
@@ -2249,59 +2233,29 @@ export default function DriverMonitorDMS() {
       }
     }
 
-    async function loop() {
-      if (cancelled) return;
-      const video = videoRef.current;
-      const compact = compactAttentionLandmarks(landmarksRef.current);
-      try {
-        const response = await fetch(`${API_BASE}/api/dms/attention`, {
-          method: "POST",
-          signal: controller.signal,
-          headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            stream_id: streamId,
-            timestamp_ms: Date.now(),
-            frame_width: video?.videoWidth || 640,
-            frame_height: video?.videoHeight || 480,
-            face_detected: compact.length === ATTENTION_LANDMARK_INDICES.length,
-            landmarks: compact,
-            reset: firstSample,
-          }),
-        });
-        firstSample = false;
-        const data = await response.json();
-        if (response.status === 401 || response.status === 403) {
-          clearDmsAuthSession({ preserveDriver: true });
-          invalidateDmsSession?.("Phiên DMS đã hết hạn hoặc bị thu hồi.");
-          return;
-        }
-        if (!response.ok) throw new Error(data?.error || "Attention API failed");
-        if (!cancelled) applyMetrics(data);
-      } catch (error) {
-        if (!cancelled && error?.name !== "AbortError") {
-          const unknown = emptyAttentionMetrics("attention_backend_unavailable");
-          attentionMetricsRef.current = unknown;
-          setAttentionMetrics(unknown);
-          poseRef.current = { yaw: null, pitch: null, roll: null };
-          eyesClosedSecRef.current = 0;
-          setAttentionError(error?.message || "Attention API unavailable");
-        }
-      }
-      if (!cancelled) timerId = setTimeout(loop, ATTENTION_API_INTERVAL_MS);
-    }
-
-    loop();
-    return () => {
-      cancelled = true;
-      controller.abort();
-      clearTimeout(timerId);
-    };
-  }, [invalidateDmsSession, status]);
+    const transport = createAttentionTransport({
+      apiBase: API_BASE,
+      getObservation: () => attentionObservationRef.current,
+      getVideo: () => videoRef.current,
+      getHeaders: dmsAuthHeaders,
+      onMetrics: applyMetrics,
+      onError: setAttentionError,
+      onUnauthorized: () => {
+        clearDmsAuthSession({ preserveDriver: true });
+        invalidateDmsSession?.("Phiên DMS đã hết hạn hoặc bị thu hồi.");
+      },
+    });
+    transport.start();
+    return transport.dispose;
+  }, [invalidateDmsSession, status, renderCockpit]);
 
   function startWebcam() {
+    void audioControllerRef.current.unlock();
     return cameraRef.current?.start();
   }
   function stopWebcam() {
+    void finishDrivingSession();
+    drivingVerificationGrantRef.current = null;
     cameraRef.current?.stop();
     landmarksRef.current = [];
     handLandmarksRef.current = [];
@@ -2313,26 +2267,52 @@ export default function DriverMonitorDMS() {
     poseRef.current = { yaw: null, pitch: null, roll: null };
     stopAlarm();
     setDrowsyAlert(null);
+    setYawningAlert(null);
     setDistractionAlert(null);
     eyesClosedSecRef.current = 0;
     drowsyMutedUntilRef.current = 0;
-    phoneDetectionRef.current = { active: false, prob: 0, bbox: null };
-    phoneActiveFilteredRef.current = false;
-    phoneOnStreakRef.current = 0;
-    phoneOffStreakRef.current = 0;
-    phoneLastBoxRef.current = null;
+    phoneDetectionRef.current = {
+      active: false,
+      prob: 0,
+      bbox: null,
+      status: "AWAITING_FRAME",
+      inferenceMs: null,
+      updatedAt: 0,
+    };
+    phoneTrackerRef.current.reset();
+    phoneLastResultAtRef.current = 0;
+    phoneExpectedFrameIdRef.current = 0;
+    phoneSentTimesRef.current = [];
+    phoneResultTimesRef.current = [];
+    cameraFpsSampleRef.current = { count: 0, startedAt: Date.now() };
+    setCameraFps(0);
     smokingDetectionRef.current = { active: false, prob: 0, bbox: null };
     wsPendingRef.current = false;
+    wsPendingSinceRef.current = 0;
+    phoneFrameIdRef.current = 0;
     wsSmokePendingRef.current = false;
-    phoneSinceRef.current = null;
-    phoneSecRef.current = 0;
+    gazeEstimatorRef.current.reset();
+    phoneAttentionAnalyzerRef.current.reset();
+    gazeRef.current = { valid: false, direction: "UNKNOWN", reason: "camera_inactive" };
+    phoneAttentionRef.current = { state: "GAZE_TARGET_UNKNOWN", warning: false, durationSeconds: 0 };
+    setGazeTelemetry(gazeRef.current); setPhoneAttention(phoneAttentionRef.current);
     smokingActiveRef.current = false;
     smokingSinceRef.current = null;
     smokingSecRef.current = 0;
     setPhoneActive(false);
     setPhoneAlert(null);
+    setPhoneTelemetry({
+      status: "AWAITING_FRAME",
+      confidence: 0,
+      inferenceMs: null,
+      receivedAt: 0,
+      sendFps: 0,
+      receiveFps: 0,
+    });
     setSmokingActive(false);
     setSmokingAlert(null);
+    setSmokingResult(null);
+    setSmokingError("");
     setIdentityOwner(null);
     setIdentitySimilarity(null);
     setIdentityError("");
@@ -2340,8 +2320,28 @@ export default function DriverMonitorDMS() {
     setIdentityLockCause(null);
     setIdentityRejectLockedAt("");
     setHandApiResult(null);
+    handClassRef.current=null;gestureControllerRef.current.reset();handMenuRef.current=false;
+    handObservationRef.current={state:"NO_HANDS",hands:[],timestampMs:null,context:null};
     setAppMenuOpen(false);
   }
+  useEffect(() => {
+    logoutCleanupRef.current = async () => {
+      const attempt = finishDrivingSession();
+      stopWebcam();
+      if (!attempt) return;
+      // Give a started close a short chance to finish before token revocation.
+      let deadline;
+      try {
+        await Promise.race([attempt, new Promise(resolve => { deadline = setTimeout(resolve, 1500); })]);
+      } finally {
+        clearTimeout(deadline);
+      }
+    };
+  });
+  useEffect(
+    () => registerSessionCleanup?.(() => logoutCleanupRef.current?.()),
+    [registerSessionCleanup],
+  );
   useEffect(() => {
     const camera = createCameraSession({
       getUserMedia: (constraints) =>
@@ -2362,47 +2362,12 @@ export default function DriverMonitorDMS() {
       cameraRef.current = null;
       stopAlarm();
     };
-  }, []);
-
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-  function captureFrame(vid, quality = 0.7) {
-    if (!vid || vid.readyState < 2) return null;
-
-    // Downscale để giảm request payload base64
-    const maxW = 480;
-    const srcW = vid.videoWidth || 640;
-    const srcH = vid.videoHeight || 480;
-    const scale = Math.min(1, maxW / srcW);
-    const targetW = Math.max(1, Math.round(srcW * scale));
-    const targetH = Math.max(1, Math.round(srcH * scale));
-
-    const c = document.createElement("canvas");
-    c.width = targetW;
-    c.height = targetH;
-    const ctx = c.getContext("2d");
-    if (!ctx) return null;
-    ctx.drawImage(vid, 0, 0, targetW, targetH);
-    return c.toDataURL("image/jpeg", quality);
-  }
-  async function captureBurstFrames(
-    vid,
-    count = IDENTITY_BURST_FRAMES,
-    gapMs = IDENTITY_BURST_GAP_MS,
-  ) {
-    const frames = [];
-    for (let i = 0; i < count; i++) {
-      const frame = captureFrame(vid, 0.7);
-      if (frame) frames.push(frame);
-      if (i < count - 1) await sleep(gapMs);
-    }
-    return frames;
-  }
+  }, [stopAlarm]);
 
   // ── REST API loop: landmark + smoking (giữ 1s) ──────────
   useEffect(() => {
-    if (status !== "active") return;
+    // Cockpit reuses the browser FaceMesh via compact /api/dms/attention.
+    if (status !== "active" || renderCockpit) return;
     let cancelled = false,
       tid;
     const controller = new AbortController();
@@ -2426,7 +2391,7 @@ export default function DriverMonitorDMS() {
         const res = await fetch(`${API_BASE}/api/landmark/predict_from_frame`, {
           method: "POST",
           signal: controller.signal,
-          headers: { "Content-Type": "application/json" },
+          headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ image }),
         });
 
@@ -2487,90 +2452,60 @@ export default function DriverMonitorDMS() {
       controller.abort();
       clearTimeout(tid);
     };
-  }, [status]);
+  }, [status,renderCockpit]);
 
-  // ── Hand API (train_hands labels: open, map, music, phonecall, no_sign) ──
+  // Classify the existing browser Hands landmarks; no second backend Hands graph.
   useEffect(() => {
-    if (status !== "active") {
-      setHandApiResult(null);
-      return;
+    if (!["auth","locked","active"].includes(status) || !handSettings.tracking) {
+      handClassRef.current=null; setHandApiResult(null); return;
     }
-    let cancelled = false,
-      tid;
-    const controller = new AbortController();
-    async function loop() {
-      if (cancelled) return;
-      const vid = videoRef.current;
-      if (!vid || vid.readyState < 2) {
-        tid = setTimeout(loop, HAND_API_INTERVAL_MS);
-        return;
-      }
-      try {
-        const image = captureFrame(vid, 0.82);
-        if (!image) {
-          tid = setTimeout(loop, HAND_API_INTERVAL_MS);
-          return;
-        }
-        const res = await fetch(`${API_BASE}/api/hand/predict_from_frame`, {
-          method: "POST",
-          signal: controller.signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error || "hand API failed");
-        if (!cancelled) setHandApiResult(data);
-      } catch {
-        if (!cancelled) setHandApiResult(null);
-      }
-      if (!cancelled) tid = setTimeout(loop, HAND_API_INTERVAL_MS);
-    }
-    loop();
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (tid) clearTimeout(tid);
-    };
-  }, [status]);
+    const channel=createVisionRequest({
+      context:()=>JSON.stringify(getVisionContext()),
+      sample:()=>{const value=handObservationRef.current, vector=handVector(value);
+        return vector && value.context===JSON.stringify(getVisionContext()) ? {...value,vector} : null;},
+      request:(value,{signal})=>requestIdentityJson(`${API_BASE}/api/hand/predict`,{
+        method:"POST",headers:dmsAuthHeaders({"Content-Type":"application/json"}),
+        body:JSON.stringify({landmarks:value.vector})},{signal,timeoutMs:1500}),
+      onResult:(result,value)=>{
+        if(value.epoch!==handEpochRef.current || handObservationRef.current.hands.length!==1)return;
+        handClassRef.current=result;setHandApiResult(result);
+      },
+      onError:()=>{handClassRef.current=null;setHandApiResult(null);},
+    });
+    channel.start(); return ()=>{channel.dispose();handClassRef.current=null;};
+  },[status,handSettings.tracking,getVisionContext]);
 
-  // ── Quick Apps: open -> menu; no_sign -> dong; map/music/phonecall khi menu mo ──
-  useEffect(() => {
-    if (status !== "active") {
-      setAppMenuOpen(false);
-      prevHandOpenRef.current = "";
-      prevHandCloseRef.current = "";
-      prevHandQuickRef.current = "";
-      return;
+  const performHandAction=useCallback(action=>{
+    if(renderCockpit && action!=="close_menu" && !demoControlsAllowed(productRef.current.prefs,productRef.current.stationaryDemo))return;
+    if(action!=="close_menu" && (status!=="active" || !drivingSessionIdRef.current ||
+      !handSettingsRef.current.enabled || !handSettingsRef.current.tracking)) return;
+    if(action==="open_menu"){handMenuRef.current=true;setAppMenuOpen(true);}
+    else if(action==="close_menu"){handMenuRef.current=false;setAppMenuOpen(false);}
+    else if(["maps","music","phonecall"].includes(action)){
+      const now=performance.now();
+      if(handDispatchRef.current!==null && now-handDispatchRef.current<handSettingsRef.current.cooldownMs)return;
+      handDispatchRef.current=now;
+      setHandApp(action);
+      if(!renderCockpit) executeQuickAppAction(action);
+    }else return;
+    setLastHandAction({action,at:Date.now()});
+  },[renderCockpit,status]);
+  useEffect(()=>{handActionRef.current=performHandAction;},[performHandAction]);
+  useEffect(()=>{
+    if(status!=="active" || !handSettings.enabled || !handSettings.tracking || renderCockpit && !demoControlsAllowed(product.prefs,product.stationaryDemo)){
+      setHandApp(null);handDispatchRef.current=null;
+      handMenuRef.current=false;setAppMenuOpen(false);gestureControllerRef.current.reset();
     }
-    const prob =
-      typeof handApiResult?.prob === "number" ? handApiResult.prob : null;
-    if (prob === null || prob < HAND_QUICK_CONFIDENCE) return;
-    const label = (handApiResult?.label || "").toString().trim().toLowerCase();
+  },[status,handSettings.enabled,handSettings.tracking,renderCockpit,product.prefs,product.stationaryDemo]);
 
-    if (label === HAND_LABEL_OPENS_MENU) {
-      if (prevHandOpenRef.current !== label) setAppMenuOpen(true);
-      prevHandOpenRef.current = label;
-    } else {
-      prevHandOpenRef.current = "";
-    }
-
-    if (label === HAND_LABEL_CLOSES_MENU) {
-      if (prevHandCloseRef.current !== label) setAppMenuOpen(false);
-      prevHandCloseRef.current = label;
-    } else {
-      prevHandCloseRef.current = "";
-    }
-
-    const appKey = handLabelToQuickAppKey(label);
-    if (appMenuOpen && appKey) {
-      if (prevHandQuickRef.current !== label) {
-        executeQuickAppAction(appKey);
-      }
-      prevHandQuickRef.current = label;
-    } else {
-      prevHandQuickRef.current = "";
-    }
-  }, [status, handApiResult, appMenuOpen]);
+  const l2csGaze=useL2csGaze({apiBase:API_BASE,status,videoRef,observationRef:attentionObservationRef,
+    phoneRef:phoneDetectionRef,phoneObservationsRef,metricsRef:attentionMetricsRef,sessionRef:drivingSessionIdRef,getVisionContext});
+  useEffect(()=>{l2csRuntimeRef.current=l2csGaze;},[l2csGaze]);
+  const updateGazeSettings=l2csGaze.updateSettings;
+  useEffect(()=>{
+    if(renderCockpit && product.prefs.lowPower){setHandSettings(s=>({...s,tracking:false,enabled:false}));updateGazeSettings(s=>({...s,enabled:false}));}
+  },[renderCockpit,product.prefs.lowPower,updateGazeSettings]);
+  useEffect(()=>{if(renderCockpit)audioControllerRef.current.configure?.(product.prefs);},[renderCockpit,product.prefs]);
 
   // ── Smoothed label ──
   let smoothedLabel = apiResult?.label || "unknown";
@@ -2599,7 +2534,6 @@ export default function DriverMonitorDMS() {
   const rDeg = Number.isFinite(displayPose.roll)
     ? displayPose.roll.toFixed(1)
     : "--";
-  const attentionState = attentionMetrics.attention_state || "UNKNOWN";
   const attentionColor =
     attentionState === "NORMAL"
       ? "#00e578"
@@ -2611,8 +2545,17 @@ export default function DriverMonitorDMS() {
   const perclosText = Number.isFinite(attentionMetrics.perclos)
     ? `${(attentionMetrics.perclos * 100).toFixed(1)}%`
     : "--";
+  const marText = Number.isFinite(attentionMetrics.mouth?.mar)
+    ? attentionMetrics.mouth.mar.toFixed(3)
+    : "--";
+  const poseConfidenceText = Number.isFinite(
+    attentionMetrics.head_pose?.confidence,
+  )
+    ? `${(attentionMetrics.head_pose.confidence * 100).toFixed(0)}%`
+    : "--";
   const phoneIconActive = status === "active" && phoneActive;
-  const smokingIconActive = status === "active" && SMOKING_ENABLED && smokingActive;
+  const smokingIconActive =
+    status === "active" && SMOKING_ENABLED && smokingActive;
   const activeIcons = STATUS_ICONS.map((ic) => {
     let active = false;
     if (ic.id === "camera") active = status === "active";
@@ -2621,6 +2564,7 @@ export default function DriverMonitorDMS() {
       active =
         status === "active" &&
         attentionState !== "DROWSY" &&
+        attentionState !== "YAWNING" &&
         attentionState !== "HIGH_RISK";
     if (ic.id === "seatbelt") active = true;
     if (ic.id === "cabin") active = cabinLightsOn || cabinAcOn;
@@ -2639,6 +2583,74 @@ export default function DriverMonitorDMS() {
     cursor: "pointer",
   };
   const blinkHL = displayEye.blinkDur > 0.15;
+
+  if (renderCockpit)
+    return renderCockpit({
+      apiBase: API_BASE,
+      driverId,
+      status,
+      error: errorMsg || identityError,
+      videoRef,
+      observationRef: attentionObservationRef,
+      faceState,
+      cameraFps,
+      audio:{state:audioState,voiceState:audioControllerRef.current.speech.state,test:()=>audioControllerRef.current.unlock(true)},
+      faceMeshFps,
+      attention: attentionMetrics,
+      attentionError,
+      phone: phoneTelemetry,
+      gaze: gazeTelemetry,
+      l2csGaze,
+      getVisionContext,
+      phoneAttention,
+      vision: { observationRef: attentionObservationRef, metricsRef: attentionMetricsRef,
+        phoneRef: phoneDetectionRef, gazeRef, handsRef: handObservationRef },
+      calibrateGaze,
+      hand: {...handTelemetry,settings:handSettings,updateSettings:setHandSettings,lastAction:lastHandAction,
+        app:handApp,closeApp:()=>setHandApp(null),
+        menuOpen:appMenuOpen,manualAction:performHandAction,
+        reset:()=>{gestureControllerRef.current.reset();handClassRef.current=null;setLastHandAction(null);setHandApp(null);
+          handMenuRef.current=false;setAppMenuOpen(false);}},
+      wsConnected,
+      alerts: {
+        drowsy: drowsyAlert,
+        yawning: yawningAlert,
+        distraction: distractionAlert,
+        phone: phoneAlert,
+      },
+      sessionId: drivingSessionId,
+      sessionStartedAt: drivingSessionStartedAt,
+      alertCounts: sessionAlertCounts,
+      alertSyncError,
+      sessionClose: closeStatus,
+      retrySessionClose,
+      startCamera: startWebcam,
+      stopCamera: stopWebcam,
+      authorize: handleIdentityUnlock,
+      pause: handleIdentityLock,
+      onAuthExpired: handleDmsAuthExpired,
+      diagnostics: import.meta.env.DEV ? (
+        <AiDiagnostics
+          inline
+          apiBase={API_BASE}
+          getSnapshot={(health) =>
+            diagnosticSnapshot({
+              face: faceState,
+              observation: attentionObservationRef.current,
+              processedFps: cameraFps || null,
+              metrics: attentionMetricsRef.current,
+              phone: phoneDetectionRef.current,
+              gaze: gazeRef.current,
+              phoneAttention: phoneAttentionRef.current,
+              socketConnected: wsReadyRef.current,
+              modelHealth: health,
+              pendingAlerts: alertOutboxRef.current?.pendingCount(),
+              nowMs: performance.now(),
+            })
+          }
+        />
+      ) : null,
+    });
 
   return (
     <div
@@ -2765,7 +2777,26 @@ export default function DriverMonitorDMS() {
               },
               { label: "Eye", value: attentionMetrics.eye_state || "UNKNOWN" },
               { label: "PERCLOS", value: perclosText },
-              { label: "Direction", value: attentionMetrics.direction || "UNKNOWN" },
+              {
+                label: "Partial close",
+                value: `${(attentionMetrics.partial_eye_closure_duration_seconds || 0).toFixed(1)}s`,
+              },
+              {
+                label: "Blink / min",
+                value: `${attentionMetrics.blink?.count_last_minute ?? 0}`,
+              },
+              {
+                label: "MAR / Yawn",
+                value: `${marText} / ${attentionMetrics.mouth?.state || "UNKNOWN"}`,
+              },
+              {
+                label: "Direction",
+                value: attentionMetrics.direction || "UNKNOWN",
+              },
+              {
+                label: "Pose confidence",
+                value: `${poseConfidenceText} / ${attentionMetrics.head_pose?.reason || "unknown"}`,
+              },
               {
                 label: "Distraction",
                 value: attentionMetrics.distraction?.state || "UNKNOWN",
@@ -3197,8 +3228,16 @@ export default function DriverMonitorDMS() {
             onYoutubeClose={() => setYoutubeMockOpen(false)}
           />
           <OwnerVerifyGate
-            enabled={status === "auth" || status === "active" || status === "locked"}
-            carState={status === "active" ? "active" : status === "locked" ? "locked" : "auth"}
+            enabled={
+              status === "auth" || status === "active" || status === "locked"
+            }
+            carState={
+              status === "active"
+                ? "active"
+                : status === "locked"
+                  ? "locked"
+                  : "auth"
+            }
             videoRef={videoRef}
             driverId={driverId}
             apiBase={API_BASE}
@@ -3211,11 +3250,12 @@ export default function DriverMonitorDMS() {
             onLock={handleIdentityLock}
             onUpdateIdentity={handleUpdateIdentity}
           />
-          {status === "active" && (
-            <FaceMeshOverlay
-              landmarksRef={landmarksRef}
-              eyeDataRef={eyeDataRef}
-              attentionMetricsRef={attentionMetricsRef}
+          {["auth", "active", "locked"].includes(status) && (
+            <VisionOverlay
+              observationRef={attentionObservationRef}
+              metricsRef={attentionMetricsRef}
+              phoneRef={phoneDetectionRef}
+              gazeRef={gazeRef}
               videoRef={videoRef}
             />
           )}
@@ -3245,6 +3285,33 @@ export default function DriverMonitorDMS() {
             />
           )}
 
+          {import.meta.env.DEV && (
+            <AiDiagnostics
+              apiBase={API_BASE}
+              getSnapshot={(health) =>
+                diagnosticSnapshot({
+                  face: facePresence({
+                    cameraActive: Boolean(videoRef.current?.srcObject),
+                    cameraReady:
+                      videoRef.current?.readyState >= 2 &&
+                      videoRef.current?.videoWidth > 0,
+                    modelState: faceModelStateRef.current,
+                    observation: attentionObservationRef.current,
+                    now: performance.now(),
+                  }),
+                  observation: attentionObservationRef.current,
+                  processedFps: cameraFps || null,
+                  metrics: attentionMetricsRef.current,
+                  phone: phoneDetectionRef.current,
+                  socketConnected: wsReadyRef.current,
+                  modelHealth: health,
+                  pendingAlerts: alertOutboxRef.current?.pendingCount(),
+                  nowMs: performance.now(),
+                })
+              }
+            />
+          )}
+
           {/* HUD */}
           {status === "active" && (
             <div
@@ -3258,16 +3325,29 @@ export default function DriverMonitorDMS() {
               }}
             >
               <div style={{ fontSize: 13, color: "#3b9eff", fontWeight: 500 }}>
-                FPS : 30
+                AI FPS : {cameraFps > 0 ? cameraFps.toFixed(1) : "--"}
+                <span style={{ marginLeft: 12 }} aria-live="polite">
+                  Face: {faceState.state}{" "}
+                  {faceState.reason ? `(${faceState.reason})` : ""}
+                </span>
+                {alertSyncError && (
+                  <span
+                    role="status"
+                    style={{ color: "#ffca75", marginLeft: 12 }}
+                  >
+                    {alertSyncError}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 13, color: "#3b9eff", fontWeight: 500 }}>
-                Person ID : Tall
+                Face Track :{" "}
+                {attentionMetrics.direction === "UNKNOWN" ? "--" : "LOCKED"}
               </div>
               <div style={{ fontSize: 13, color: "#3b9eff", fontWeight: 500 }}>
-                AOI : 0
+                Head Direction : {attentionMetrics.direction || "UNKNOWN"}
               </div>
               <div style={{ fontSize: 13, color: "#3b9eff", fontWeight: 500 }}>
-                Eye Mode : {faceMeshRef.current ? "SACCADE" : "STANDBY"}
+                Eye State : {attentionMetrics.eye_state || "UNKNOWN"}
               </div>
               <div style={{ fontSize: 13, color: "#3b9eff", fontWeight: 500 }}>
                 Driver ID : {driverId}
@@ -3307,12 +3387,14 @@ export default function DriverMonitorDMS() {
                   fontWeight: 500,
                 }}
               >
-                Phone WS :{" "}
-                {wsConnected
-                  ? phoneIconActive
-                    ? `⚠ YES (${((phoneDetectionRef.current?.prob || 0) * 100).toFixed(0)}%)`
-                    : "NO"
-                  : "⚠ disconnected"}
+                Phone : {wsConnected ? phoneTelemetry.status : "STREAM_ERROR"}
+                {phoneTelemetry.confidence > 0
+                  ? ` (${(phoneTelemetry.confidence * 100).toFixed(0)}%)`
+                  : ""}
+                {Number.isFinite(phoneTelemetry.inferenceMs)
+                  ? ` · ${phoneTelemetry.inferenceMs.toFixed(0)}ms`
+                  : ""}
+                {` · TX ${phoneTelemetry.sendFps || 0}/RX ${phoneTelemetry.receiveFps || 0} fps`}
               </div>
               <div style={{ fontSize: 13, color: "#7ee787", fontWeight: 500 }}>
                 Hand API :{" "}
@@ -3344,7 +3426,9 @@ export default function DriverMonitorDMS() {
                   maxWidth: 280,
                 }}
               >
-                <div style={{ fontSize: 12, color: "#8ecae6", fontWeight: 600 }}>
+                <div
+                  style={{ fontSize: 12, color: "#8ecae6", fontWeight: 600 }}
+                >
                   Phiên lái #{drivingSessionId ?? "…"}
                   {drivingSessionStartedAt
                     ? ` · ${drivingSessionStartedAt}`
@@ -3352,8 +3436,9 @@ export default function DriverMonitorDMS() {
                 </div>
                 <div style={{ fontSize: 11, color: "#a8d8ff", marginTop: 2 }}>
                   Cảnh báo (lần phát hiện): 📱 {sessionAlertCounts.phone} · 🚬{" "}
-                  {sessionAlertCounts.smoking} · 😴 {sessionAlertCounts.drowsy} ·
-                  👀 {sessionAlertCounts.distraction}
+                  {sessionAlertCounts.smoking} · 😴 {sessionAlertCounts.drowsy}{" "}
+                  · 🥱 {sessionAlertCounts.yawning} · 👀{" "}
+                  {sessionAlertCounts.distraction}
                 </div>
                 <button
                   type="button"
@@ -3369,7 +3454,9 @@ export default function DriverMonitorDMS() {
                     cursor: "pointer",
                   }}
                 >
-                  {sessionLogOpen ? "Ẩn lịch sử phiên" : "Lịch sử phiên (fleet demo)"}
+                  {sessionLogOpen
+                    ? "Ẩn lịch sử phiên"
+                    : "Lịch sử phiên (fleet demo)"}
                 </button>
                 {sessionLogOpen && (
                   <div
@@ -3393,8 +3480,7 @@ export default function DriverMonitorDMS() {
                     ) : (
                       sessionLogItems.map((s) => (
                         <div key={s.session_id} style={{ marginBottom: 6 }}>
-                          #{s.session_id}{" "}
-                          {s.started_at} → {s.ended_at || "…"} ·{" "}
+                          #{s.session_id} {s.started_at} → {s.ended_at || "…"} ·{" "}
                           {Object.entries(s.alerts || {})
                             .map(([k, v]) => `${k}:${v}`)
                             .join(" ")}
@@ -3415,21 +3501,27 @@ export default function DriverMonitorDMS() {
                   Smoking :{" "}
                   {smokingIconActive
                     ? `⚠ YES (${smokingSecRef.current.toFixed(0)}s)`
-                    : smokingResult
-                      ? "NO"
-                      : "..."}
+                    : smokingError
+                      ? "UNAVAILABLE"
+                      : smokingResult
+                        ? `${smokingResult.label === "smoking" ? "CHECKING" : "NO"}${
+                            typeof smokingResult.prob === "number"
+                              ? ` (${(smokingResult.prob * 100).toFixed(0)}%)`
+                              : ""
+                          }`
+                        : "ANALYZING"}
                 </div>
               )}
               {!SMOKING_ENABLED && (
                 <div role="status" style={{ fontSize: 12, color: "#b8c3d6" }}>
-                  Smoking: unavailable (chưa có model được kiểm chứng)
+                  Smoking: unavailable (cần model ảnh nhìn thấy thuốc/khói)
                 </div>
               )}
               {SMOKING_ENABLED && smokingError && (
                 <div
                   style={{ fontSize: 12, color: "#ff8080", fontWeight: 500 }}
                 >
-                  Smoking API error
+                  Smoking unavailable: {smokingError}
                 </div>
               )}
             </div>
@@ -3473,7 +3565,8 @@ export default function DriverMonitorDMS() {
 
           {distractionAlert !== null &&
             status === "active" &&
-            drowsyAlert === null && (
+            drowsyAlert === null &&
+            yawningAlert === null && (
               <div
                 role="alert"
                 style={{
@@ -3497,6 +3590,53 @@ export default function DriverMonitorDMS() {
                 </div>
                 <div style={{ marginTop: 2, fontSize: 11, color: "#ffe4a3" }}>
                   Sustained off-road head pose {distractionAlert.toFixed(1)}s
+                </div>
+              </div>
+            )}
+
+          {/* Sustained-yawn warning from backend MAR + temporal tracker. */}
+          {yawningAlert !== null &&
+            status === "active" &&
+            drowsyAlert === null && (
+              <div
+                role="alert"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 19,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "rgba(18,12,0,0.72)",
+                  border: "5px solid #ffb000",
+                  boxShadow: "inset 0 0 80px rgba(255,176,0,0.25)",
+                  animation: "drowsyBg 0.7s ease-in-out infinite alternate",
+                  pointerEvents: "none",
+                }}
+              >
+                <div style={{ fontSize: 72, marginBottom: 10 }}>🥱</div>
+                <div
+                  style={{
+                    color: "#ffc940",
+                    fontSize: 30,
+                    fontWeight: 900,
+                    letterSpacing: "0.1em",
+                    textShadow: "0 0 22px rgba(255,176,0,0.9)",
+                  }}
+                >
+                  ⚠ YAWNING DETECTED
+                </div>
+                <div
+                  style={{
+                    color: "#ffe4a3",
+                    marginTop: 10,
+                    fontSize: 14,
+                    fontWeight: 700,
+                  }}
+                >
+                  Miệng mở bất thường liên tục {yawningAlert.toFixed(1)}s · MAR{" "}
+                  {marText}
                 </div>
               </div>
             )}
@@ -3664,7 +3804,7 @@ export default function DriverMonitorDMS() {
                       marginBottom: 2,
                     }}
                   >
-                    THỜI GIAN BẰNG CHỨNG
+                    MẮT NHẮM / LIM DIM
                   </span>
                   <span
                     style={{
@@ -3694,11 +3834,13 @@ export default function DriverMonitorDMS() {
                     marginBottom: 4,
                   }}
                 >
-                  <span style={{ fontSize: 9, color: "#ff6060" }}>3s</span>
+                  <span style={{ fontSize: 9, color: "#ff6060" }}>
+                    NGƯỠNG BACKEND
+                  </span>
                   <span
                     style={{ fontSize: 9, color: "#ff2020", fontWeight: 700 }}
                   >
-                    MỨC ĐỘ NGUY HIỂM
+                    TIẾN ĐỘ NHẮM MẮT / LIM DIM
                   </span>
                   <span style={{ fontSize: 9, color: "#ff6060" }}>
                     {Math.min(drowsyAlert, 10).toFixed(0)}s
@@ -3716,7 +3858,9 @@ export default function DriverMonitorDMS() {
                   <div
                     style={{
                       height: "100%",
-                      width: Math.min(100, ((drowsyAlert - 3) / 7) * 100) + "%",
+                      width:
+                        drowsinessEvidence(attentionMetrics).progressPercent +
+                        "%",
                       background: "linear-gradient(90deg,#ff6600,#ff0000)",
                       borderRadius: 4,
                       transition: "width 0.25s linear",
@@ -3753,6 +3897,7 @@ export default function DriverMonitorDMS() {
             smokingAlert !== null &&
             status === "active" &&
             drowsyAlert === null &&
+            yawningAlert === null &&
             phoneAlert === null && (
               <div
                 style={{
@@ -4003,7 +4148,8 @@ export default function DriverMonitorDMS() {
           {/* ── PHONE ALERT ── */}
           {phoneAlert !== null &&
             status === "active" &&
-            drowsyAlert === null && (
+            drowsyAlert === null &&
+            yawningAlert === null && (
               <div
                 style={{
                   position: "absolute",
@@ -4238,8 +4384,7 @@ export default function DriverMonitorDMS() {
                   onClick={() => {
                     stopAlarm();
                     setPhoneAlert(null);
-                    phoneSinceRef.current = null;
-                    phoneSecRef.current = 0;
+                    phoneAttentionAnalyzerRef.current.reset();
                   }}
                   style={{
                     padding: "8px 28px",
@@ -4552,7 +4697,9 @@ export default function DriverMonitorDMS() {
                 )}
               </div>
               {identityError && (
-                <div style={{ fontSize: 12, color: "#ff8080", fontWeight: 700 }}>
+                <div
+                  style={{ fontSize: 12, color: "#ff8080", fontWeight: 700 }}
+                >
                   {identityError}
                 </div>
               )}
@@ -4611,8 +4758,8 @@ export default function DriverMonitorDMS() {
             height: 32,
             background: "#030810",
             borderTop: "1px solid #0d1e30",
-              display: "flex",
-              gap: 10,
+            display: "flex",
+            gap: 10,
             alignItems: "center",
             justifyContent: "space-between",
             padding: "0 14px",
@@ -4636,7 +4783,7 @@ export default function DriverMonitorDMS() {
                   ? "AUTH"
                   : status === "locked"
                     ? "ENGINE OFF"
-                  : "STANDBY"}
+                    : "STANDBY"}
             </span>
             <span style={{ opacity: 0.3 }}>|</span>
             <span>{frameCount} frames</span>

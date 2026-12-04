@@ -813,7 +813,7 @@ export function stepSimulation(state) {
 
   applyScenarioEvents(next);
   updateObstaclePositions(next, deltaSeconds);
-  const impaired = [DMS_STATES.DISTRACTED, DMS_STATES.DROWSY, DMS_STATES.HIGH_RISK].includes(
+  const impaired = [DMS_STATES.DISTRACTED, DMS_STATES.DROWSY, DMS_STATES.YAWNING, DMS_STATES.HIGH_RISK].includes(
     next.driver.attention,
   );
   next.driver.warningElapsed = impaired

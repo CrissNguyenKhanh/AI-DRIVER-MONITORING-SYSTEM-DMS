@@ -3,6 +3,7 @@ import { EVENT_SEVERITIES, EVENT_SOURCE_MODES, createNormalizedEvent } from "./e
 const driverTypes = {
   DISTRACTED: ["DRIVER_DISTRACTED", EVENT_SEVERITIES.WARNING, "Tài xế mất tập trung"],
   DROWSY: ["DRIVER_DROWSY", EVENT_SEVERITIES.WARNING, "Cảnh báo buồn ngủ"],
+  YAWNING: ["DRIVER_YAWNING", EVENT_SEVERITIES.WARNING, "Phát hiện ngáp kéo dài"],
   HIGH_RISK: ["DRIVER_HIGH_RISK", EVENT_SEVERITIES.CRITICAL, "Rủi ro tài xế ở mức cao"],
   NORMAL: ["DRIVER_RECOVERED", EVENT_SEVERITIES.INFO, "Tài xế đã trở lại bình thường"],
   UNKNOWN: ["CAMERA_UNAVAILABLE", EVENT_SEVERITIES.UNAVAILABLE, "Không xác định được trạng thái tài xế"],

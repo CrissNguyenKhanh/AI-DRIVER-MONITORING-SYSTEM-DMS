@@ -382,7 +382,7 @@ export default function FaceDetect() {
       if (responseStatus === 404) {
         setHasRegistered(false);
         setProfileStatus("not_registered");
-        setVerifyStatus("UNAVAILABLE");
+        setVerifyStatus("NOT_REGISTERED");
         return false;
       }
       if (responseStatus === 401) {
@@ -399,7 +399,7 @@ export default function FaceDetect() {
       }
       setHasRegistered(Boolean(data.has_registered));
       setProfileStatus(data.has_registered ? "registered" : "not_registered");
-      setVerifyStatus(data.has_registered ? "REGISTERED" : "UNAVAILABLE");
+      setVerifyStatus(data.has_registered ? "REGISTERED" : "NOT_REGISTERED");
       return Boolean(data.has_registered);
     },
     [dmsSession, driverId, hasAuthSession],
@@ -476,7 +476,7 @@ export default function FaceDetect() {
     setRegisterLoading(false);
     setIsScanning(false);
     setFaceVisible(false);
-    setVerifyStatus(hasRegistered ? "REGISTERED" : "UNAVAILABLE");
+    setVerifyStatus(hasRegistered ? "REGISTERED" : "NOT_REGISTERED");
   }, [hasRegistered]);
 
   const captureCurrentFrame = useCallback(() => {
@@ -523,7 +523,7 @@ export default function FaceDetect() {
       if (cancelled) return;
 
       if (!hasRegistered) {
-        setVerifyStatus("UNAVAILABLE");
+        setVerifyStatus("NOT_REGISTERED");
         if (!cancelled) timeoutId = setTimeout(loop, API_INTERVAL_MS);
         return;
       }
@@ -583,7 +583,7 @@ export default function FaceDetect() {
           setHasRegistered(Boolean(vData.has_registered));
 
           if (!vData.has_registered) {
-            setVerifyStatus("UNAVAILABLE");
+            setVerifyStatus("NOT_REGISTERED");
             setSimilarity(null);
             setSmoothSimilarity(null);
             similarityBufferRef.current = [];
@@ -666,12 +666,27 @@ export default function FaceDetect() {
         operation,
       }, { signal: requestController.signal });
       if (!challenge.ok) {
+        if (challenge.data?.code === "telegram_owner_required") {
+          throw new Error(
+            "Chưa liên kết Telegram. Bấm TELEGRAM BIND CODE, gửi lệnh /bind cho bot rồi đăng ký lại.",
+          );
+        }
+        if (challenge.data?.code === "telegram_unavailable") {
+          throw new Error("Máy chủ chưa cấu hình Telegram để phê duyệt đăng ký khuôn mặt.");
+        }
         throw new Error(challenge.data?.error || "Không thể tạo yêu cầu phê duyệt");
       }
       const challengeId = challenge.data?.challenge_id;
       const verificationToken = challenge.data?.verification_token;
       if (!challengeId || !verificationToken) {
         throw new Error("Máy chủ không trả challenge hợp lệ");
+      }
+      if (challenge.data?.delivery !== "telegram_owner") {
+        throw new Error(
+          challenge.data?.delivery === "telegram_failed_admin_fallback"
+            ? "Không gửi được yêu cầu sang Telegram. Kiểm tra bot và thử lại."
+            : "Yêu cầu chưa có kênh phê duyệt Telegram hợp lệ.",
+        );
       }
 
       const expiresAt = Date.parse(`${challenge.data.expires_at || ""}Z`);
@@ -796,7 +811,7 @@ export default function FaceDetect() {
     setSimilarity(null);
     setSmoothSimilarity(null);
     setFaceVisible(true);
-    setVerifyStatus(hasRegistered ? "REGISTERED" : "UNAVAILABLE");
+    setVerifyStatus(hasRegistered ? "REGISTERED" : "NOT_REGISTERED");
     similarityBufferRef.current = [];
     lastDecisionRef.current = null;
   };
@@ -810,7 +825,9 @@ export default function FaceDetect() {
           ? "VERIFYING"
           : hasRegistered
             ? "REGISTERED"
-            : "UNAVAILABLE";
+            : profileStatus === "unavailable"
+              ? "SERVICE UNAVAILABLE"
+              : "NOT REGISTERED";
   const identityColor =
     verifyStatus === "VERIFIED"
       ? "#00ffa0"
@@ -1581,9 +1598,9 @@ export default function FaceDetect() {
                     letterSpacing: "0.05em",
                   }}
                 >
-                  STAND IN FRONT OF CAMERA
+                  BIND TELEGRAM, THEN STAND IN FRONT OF CAMERA
                   <br />
-                  THEN CLICK REGISTER BUTTON
+                  CLICK REGISTER OWNER FACE
                 </p>
               )}
             </div>

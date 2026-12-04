@@ -68,6 +68,11 @@ export function dmsAuthHeaders(headers = {}) {
   return token ? { ...headers, Authorization: `Bearer ${token}` } : { ...headers };
 }
 
+// Socket.IO calls this again on reconnect; tokens are never placed in URLs.
+export function dmsSocketAuth(callback) {
+  callback({ token: getDmsAuthToken() });
+}
+
 export function validateDriverId(value) {
   const driverId = String(value || "").trim();
   return /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,63}$/u.test(driverId);
@@ -76,13 +81,13 @@ export function validateDriverId(value) {
 export function enrollmentErrorMessage(code) {
   const messages = {
     invalid_enrollment_input: "Nhập Driver ID hợp lệ và Enrollment Code được quản trị viên cấp.",
-    invalid_driver_id: "Driver ID dài 1–64 ký tự và chỉ dùng chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.",
+    invalid_driver_id: "Mã tài xế bắt đầu bằng chữ hoặc số, tối đa 64 ký tự. Có thể dùng dấu chấm, gạch dưới và gạch ngang.",
     invalid_enrollment_code: "Enrollment Code không đúng. Hãy kiểm tra lại hoặc liên hệ quản trị viên để nhận mã mới.",
     enrollment_code_expired: "Enrollment Code đã hết hạn. Hãy yêu cầu quản trị viên cấp mã mới.",
     enrollment_code_used: "Enrollment Code đã được sử dụng. Mỗi mã chỉ dùng một lần; hãy yêu cầu mã mới.",
     enrollment_code_replayed: "Enrollment Code đã được sử dụng hoặc hết hạn. Hãy yêu cầu mã mới.",
     driver_id_mismatch: "Enrollment Code không thuộc Driver ID này. Hãy kiểm tra Driver ID hoặc yêu cầu đúng mã.",
-    request_timeout: "Máy chủ phản hồi quá chậm. Phiên hiện có chưa bị xóa; hãy thử lại.",
+    request_timeout: "Máy chủ phản hồi quá chậm. Hãy thử lại.",
     network_unavailable: "Không thể kết nối máy chủ DMS. Kiểm tra mạng rồi thử lại.",
     session_expired: "Phiên DMS đã hết hạn hoặc bị thu hồi. Bạn cần Enrollment Code mới để đăng nhập lại.",
     invalid_admin_credentials: "Bootstrap secret không đúng.",
@@ -115,7 +120,10 @@ async function requestJson(url, {
       body,
       signal: controller.signal,
     });
-    const data = await response.json().catch(() => ({}));
+    const data = await response.json().catch(error => {
+      if (controller.signal.aborted) throw error;
+      return {};
+    });
     return { ok: response.ok, status: response.status, data };
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -140,6 +148,7 @@ export async function validateDmsSession(apiBase, { signal, timeoutMs } = {}) {
       signal,
       timeoutMs,
     });
+    if (signal?.aborted || getDmsAuthToken() !== token) throw new DOMException("Stale session check", "AbortError");
     if (result.ok && result.data?.role === "driver" && result.data?.driver_id) {
       saveDmsAuthSession(
         token,
@@ -202,9 +211,12 @@ export async function enrollDmsDriver(
       timeoutMs,
     });
     if (!result.ok || !result.data?.access_token) {
-      const code = result.data?.code || "invalid_enrollment_code";
+      const code = result.status >= 500 || result.ok
+        ? "network_unavailable"
+        : result.data?.code || "invalid_enrollment_code";
       return { ...result, code, message: enrollmentErrorMessage(code) };
     }
+    if (signal?.aborted) throw new DOMException("Aborted enrollment", "AbortError");
     const resolvedDriverId = result.data.driver_id || normalizedDriverId;
     saveDmsAuthSession(
       result.data.access_token,
@@ -255,24 +267,23 @@ export function createEnrollmentSubmissionManager({ enroll = enrollDmsDriver } =
   };
 }
 
-export async function logoutDmsSession(apiBase, { signal, timeoutMs } = {}) {
-  const token = getDmsAuthToken();
+export async function logoutDmsSession(apiBase, { signal, timeoutMs, token = getDmsAuthToken() } = {}) {
   let serverNotified = false;
   try {
     if (token) {
       const result = await requestJson(`${apiBase}/api/auth/logout`, {
         method: "POST",
-        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: "{}",
         signal,
         timeoutMs,
       });
-      serverNotified = result.ok;
+      serverNotified = result.ok && result.data?.ok === true;
     }
   } catch {
     // Local logout must still succeed when the server or network is unavailable.
   } finally {
-    clearDmsAuthSession();
+    if (getDmsAuthToken() === token) clearDmsAuthSession();
   }
   return { ok: true, serverNotified };
 }

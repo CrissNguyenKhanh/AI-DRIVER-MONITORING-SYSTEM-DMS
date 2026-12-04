@@ -1,0 +1,96 @@
+/* ============================================================
+   SafeDrive AI V8 — Design Tokens
+   Premium Automotive Dark UI
+   ============================================================ */
+
+:root {
+  /* ── Backgrounds ──────────────────────────────────────────── */
+  --sd-bg-base:     #060d14;
+  --sd-bg-surface:  #0c1824;
+  --sd-bg-elevated: #111f30;
+  --sd-bg-hover:    #152235;
+  --sd-bg-active:   #1a2d42;
+
+  /* ── Borders ──────────────────────────────────────────────── */
+  --sd-border:        #1e3147;
+  --sd-border-muted:  #152233;
+  --sd-border-accent: rgba(100, 220, 210, 0.3);
+
+  /* ── Cyan Accent ──────────────────────────────────────────── */
+  --sd-cyan:       #64dcd2;
+  --sd-cyan-bright:#94ede5;
+  --sd-cyan-dim:   #3a9e98;
+  --sd-cyan-glow:  rgba(100, 220, 210, 0.15);
+  --sd-cyan-bg:    rgba(100, 220, 210, 0.08);
+
+  /* ── Emerald ──────────────────────────────────────────────── */
+  --sd-emerald:    #34d399;
+  --sd-emerald-dim:#1c8c66;
+  --sd-emerald-bg: rgba(52, 211, 153, 0.08);
+
+  /* ── Semantic States ──────────────────────────────────────── */
+  --sd-normal:   #34d399;
+  --sd-warning:  #f59e0b;
+  --sd-critical: #ef4444;
+  --sd-unknown:  #64748b;
+
+  /* ── Amber ────────────────────────────────────────────────── */
+  --sd-amber:       #f59e0b;
+  --sd-amber-bright:#fbbf24;
+  --sd-amber-bg:    rgba(245, 158, 11, 0.1);
+
+  /* ── Red ──────────────────────────────────────────────────── */
+  --sd-red:       #ef4444;
+  --sd-red-bright:#f87171;
+  --sd-red-bg:    rgba(239, 68, 68, 0.1);
+
+  /* ── Text ─────────────────────────────────────────────────── */
+  --sd-text-primary:  #e8f4f8;
+  --sd-text-secondary:#94b0c4;
+  --sd-text-muted:    #516d82;
+  --sd-text-disabled: #3a5165;
+
+  /* ── Typography ───────────────────────────────────────────── */
+  --sd-font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --sd-font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+
+  /* ── Spacing (4px base scale) ─────────────────────────────── */
+  --sd-space-1:  4px;
+  --sd-space-2:  8px;
+  --sd-space-3:  12px;
+  --sd-space-4:  16px;
+  --sd-space-5:  20px;
+  --sd-space-6:  24px;
+  --sd-space-7:  32px;
+  --sd-space-8:  40px;
+  /* aliases kept for predictability */
+  --sd-space-9:  --sd-space-8;
+  --sd-space-10: --sd-space-8;
+
+  /* ── Border Radius ────────────────────────────────────────── */
+  --sd-radius-sm:   6px;
+  --sd-radius-md:   10px;
+  --sd-radius-lg:   14px;
+  --sd-radius-xl:   18px;
+  --sd-radius-full: 9999px;
+
+  /* ── Shadows ──────────────────────────────────────────────── */
+  --sd-shadow-sm:   0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --sd-shadow-md:   0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --sd-shadow-lg:   0 10px 32px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.4);
+  --sd-shadow-cyan: 0 0 20px rgba(100, 220, 210, 0.2), 0 0 6px rgba(100, 220, 210, 0.1);
+
+  /* ── Motion ───────────────────────────────────────────────── */
+  --sd-motion-fast: 120ms ease;
+  --sd-motion-base: 200ms ease;
+  --sd-motion-slow: 350ms ease;
+}
+
+/* ── Reduced Motion ───────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sd-motion-fast: 0ms ease;
+    --sd-motion-base: 0ms ease;
+    --sd-motion-slow: 0ms ease;
+  }
+}

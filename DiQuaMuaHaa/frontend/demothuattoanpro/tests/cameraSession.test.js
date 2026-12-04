@@ -159,5 +159,69 @@ test("unexpected camera disconnect clears video and reports retryable error", as
   assert.equal(statuses.at(-1), "error");
   assert.match(errors.at(-1), /bị ngắt/i);
   session.dispose();
-  assert.equal(stops, 0);
+  assert.equal(stops, 1);
+});
+
+test("camera loss releases every track and an old ended callback cannot end a replacement", async () => {
+  let oldEnded, calls = 0, stops = 0;
+  const old = { getTracks: () => [{ stop() { stops += 1; } }, { stop() { stops += 1; } }],
+    getVideoTracks: () => [{ addEventListener(_name, callback) { oldEnded = callback; } }] };
+  const replacement = { getTracks: () => [], getVideoTracks: () => [] };
+  const video = { srcObject: null, play: async () => {} };
+  const session = createCameraSession({ getUserMedia: async () => (++calls === 1 ? old : replacement),
+    getVideo: () => video, checkSupport: () => "", onStatus() {}, onError() {} });
+  await session.start(); oldEnded();
+  assert.equal(stops, 2);
+  await session.start(); oldEnded();
+  assert.equal(video.srcObject, replacement);
+  session.dispose();
+});
+
+test("camera permission deadline rejects late acquisition without opening a second request", async () => {
+  let expire, resolve, calls = 0, stops = 0;
+  const statuses = [], video = { srcObject: null };
+  const session = createCameraSession({ getUserMedia: () => { calls += 1; return new Promise(r => { resolve = r; }); },
+    getVideo: () => video, checkSupport: () => "", onStatus: s => statuses.push(s), onError() {},
+    setTimer: callback => { expire = callback; }, clearTimer() {} });
+  const pending = session.start(); expire();
+  assert.equal(statuses.at(-1), "error");
+  session.start();
+  resolve({ getTracks: () => [{ stop() { stops += 1; } }] });
+  await pending;
+  assert.equal(calls, 1); assert.equal(stops, 1); assert.equal(video.srcObject, null);
+  session.dispose();
+});
+
+test("a stop while video.play is pending cannot reactivate the camera", async () => {
+  let ready;
+  const statuses = [], video = { srcObject: null, play: () => new Promise(r => { ready = r; }) };
+  const session = createCameraSession({ getUserMedia: async () => ({ getTracks: () => [] }),
+    getVideo: () => video, checkSupport: () => "", onStatus: s => statuses.push(s), onError() {} });
+  const pending = session.start(); await Promise.resolve(); session.stop(); ready(); await pending;
+  assert.equal(statuses.at(-1), "idle"); assert.equal(video.srcObject, null);
+});
+
+test("playback timeout releases tracks and permits a new camera request", async () => {
+  let expire, calls = 0, stops = 0;
+  const statuses = [], video = { srcObject: null, play: () => new Promise(() => {}) };
+  const session = createCameraSession({
+    getUserMedia: async () => { calls += 1; return { getTracks: () => [{ stop() { stops += 1; } }] }; },
+    getVideo: () => video, checkSupport: () => "", onStatus: s => statuses.push(s), onError() {},
+    setTimer: callback => { expire = callback; return 1; }, clearTimer() {},
+  });
+  const first = session.start(); await Promise.resolve(); expire(); await first;
+  assert.equal(stops, 1); assert.equal(video.srcObject, null); assert.equal(statuses.at(-1), "error");
+  video.play = async () => {};
+  await session.start(); assert.equal(calls, 2); assert.equal(statuses.at(-1), "active"); session.dispose();
+});
+
+test("a synchronous camera adapter failure can be retried", async () => {
+  let calls = 0;
+  const statuses = [], video = { srcObject: null, play: async () => {} };
+  const session = createCameraSession({ getUserMedia: () => {
+    if (++calls === 1) throw new Error("adapter failure");
+    return Promise.resolve({ getTracks: () => [] });
+  }, getVideo: () => video, checkSupport: () => "", onStatus: s => statuses.push(s), onError() {} });
+  await session.start(); assert.equal(statuses.at(-1), "error");
+  await session.start(); assert.equal(calls, 2); assert.equal(statuses.at(-1), "active"); session.dispose();
 });

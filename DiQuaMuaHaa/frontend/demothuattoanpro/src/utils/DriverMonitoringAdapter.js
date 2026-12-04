@@ -1,4 +1,4 @@
-import { DMS_STATES } from "../simulation/constants.js";
+import { DMS_STATES } from "../dms/attention.js";
 import {
   EVENT_SEVERITIES,
   EVENT_SOURCE_MODES,
@@ -11,6 +11,7 @@ const severityForState = Object.freeze({
   NORMAL: EVENT_SEVERITIES.INFO,
   DISTRACTED: EVENT_SEVERITIES.WARNING,
   DROWSY: EVENT_SEVERITIES.WARNING,
+  YAWNING: EVENT_SEVERITIES.WARNING,
   HIGH_RISK: EVENT_SEVERITIES.CRITICAL,
   UNKNOWN: EVENT_SEVERITIES.UNAVAILABLE,
 });
@@ -18,6 +19,7 @@ const eventTypeForState = Object.freeze({
   NORMAL: "DRIVER_RECOVERED",
   DISTRACTED: "DRIVER_DISTRACTED",
   DROWSY: "DRIVER_DROWSY",
+  YAWNING: "DRIVER_YAWNING",
   HIGH_RISK: "DRIVER_HIGH_RISK",
   UNKNOWN: "CAMERA_UNAVAILABLE",
 });
@@ -53,6 +55,7 @@ export function normalizeDmsResult(raw, context = {}) {
         average: finiteOrNull(raw?.ear?.average),
       },
       perclos: finiteOrNull(raw?.perclos),
+      mouth: raw?.mouth || null,
       headPose: raw?.head_pose || null,
       phoneUsage: raw?.phone_usage === true,
       handGesture: raw?.hand_gesture || null,
@@ -141,6 +144,7 @@ export function createDmsMetricsChannel({ onResult, channelFactory } = {}) {
         eye_state: metrics?.eye_state || "UNKNOWN",
         ear: metrics?.ear || null,
         perclos: finiteOrNull(metrics?.perclos),
+        mouth: metrics?.mouth || null,
         head_pose: metrics?.head_pose || null,
         phone_usage: metrics?.phone_usage === true,
         hand_gesture: metrics?.hand_gesture || null,

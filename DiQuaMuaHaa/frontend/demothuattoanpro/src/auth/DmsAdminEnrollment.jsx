@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { KeyRound, ShieldAlert } from "lucide-react";
 import { getDmsApiBase } from "../config/apiEndpoints.js";
 import {
   createDmsAdminSession,
@@ -7,6 +8,7 @@ import {
   validateDriverId,
 } from "../utils/authApi.js";
 import "./DmsAuth.css";
+import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
 
 const API_BASE = getDmsApiBase();
 
@@ -18,6 +20,40 @@ export default function DmsAdminEnrollment() {
   const [loading, setLoading] = useState(false);
   const [issued, setIssued] = useState(null);
   const [status, setStatus] = useState(null);
+  const [challengeId, setChallengeId] = useState("");
+  const [challenge, setChallenge] = useState(null);
+  const actionRef = useRef(false);
+
+  async function authorizationAction(decision) {
+    if (actionRef.current || !adminTokenRef.current || !challengeId.trim()) return;
+    actionRef.current = true;
+    setLoading(true);
+    try {
+      const root = `${API_BASE}/api/admin/authorization/challenge/${encodeURIComponent(challengeId.trim())}`;
+      const result = await requestIdentityJson(decision ? `${root}/decision` : root, {
+        method: decision ? "POST" : "GET",
+        headers: { Authorization: `Bearer ${adminTokenRef.current}`, "Content-Type": "application/json" },
+        ...(decision ? { body: JSON.stringify({ decision }) } : {}),
+      });
+      if (!result.ok) {
+        if ([401, 403].includes(result.status)) {
+          adminTokenRef.current = "";
+          setAuthenticated(false);
+        }
+        throw Error(result.data?.error || result.data?.code || "Không thể xử lý phê duyệt.");
+      }
+      if (!decision) setChallenge(result.data);
+      else {
+        setChallenge(null);
+        setStatus({ type: "success", message: `Server xác nhận yêu cầu đã ${result.data.status}.` });
+      }
+    } catch (error) {
+      setStatus({ type: "error", message: error.message });
+    } finally {
+      actionRef.current = false;
+      setLoading(false);
+    }
+  }
 
   async function authenticate(event) {
     event.preventDefault();
@@ -84,9 +120,16 @@ export default function DmsAdminEnrollment() {
   return (
     <main className="dms-auth-shell">
       <section className="dms-auth-card" aria-labelledby="dms-admin-title">
-        <p style={{ color: "#facc15", fontWeight: 800 }}>DMS ADMIN · SENSITIVE</p>
+        <div className="dms-admin-badge">
+          <ShieldAlert size={14} aria-hidden="true" />
+          <span>DMS ADMIN · SENSITIVE</span>
+        </div>
+
         <h1 id="dms-admin-title">Cấp Enrollment Code</h1>
-        <p>Bootstrap secret và admin token chỉ nằm trong bộ nhớ của tab này, không được lưu vào URL, localStorage hoặc sessionStorage.</p>
+        <p className="dms-auth-subtitle">
+          Bootstrap secret và admin token chỉ nằm trong bộ nhớ của tab này, không được lưu vào URL, localStorage hoặc sessionStorage.
+        </p>
+
         {!authenticated ? (
           <form onSubmit={authenticate}>
             <label className="dms-auth-field">
@@ -100,7 +143,8 @@ export default function DmsAdminEnrollment() {
               />
             </label>
             <button className="dms-auth-button" type="submit" disabled={loading || !bootstrapSecret}>
-              {loading ? "Đang xác thực…" : "Xác thực quản trị viên"}
+              <KeyRound size={16} aria-hidden="true" />
+              <span>{loading ? "Đang xác thực…" : "Xác thực quản trị viên"}</span>
             </button>
           </form>
         ) : (
@@ -114,15 +158,93 @@ export default function DmsAdminEnrollment() {
             </button>
           </form>
         )}
+
         {issued && (
-          <div style={{ marginTop: 18 }}>
-            <div className="dms-admin-code" aria-label="Enrollment Code được cấp">{issued.enrollment_code}</div>
-            <p>Driver: <strong>{issued.driver_id}</strong><br />Hết hạn: <strong>{issued.expires_at}</strong></p>
-            <button className="dms-auth-button secondary" type="button" onClick={copyCode}>Sao chép mã</button>
+          <div className="dms-admin-issued">
+            <div className="dms-admin-code" aria-label="Enrollment Code được cấp">
+              {issued.enrollment_code}
+            </div>
+            <p className="dms-admin-meta">
+              Driver: <strong>{issued.driver_id}</strong>
+              <br />
+              Hết hạn: <strong>{issued.expires_at}</strong>
+            </p>
+            <button className="dms-auth-button secondary" type="button" onClick={copyCode}>
+              Sao chép mã
+            </button>
           </div>
         )}
-        {status && <div className={`dms-auth-status ${status.type}`} role="status" aria-live="polite">{status.message}</div>}
-        <p><Link className="dms-auth-link" to="/test5">Quay lại đăng nhập/đăng ký DMS</Link></p>
+
+        {authenticated && (
+          <section className="dms-admin-section">
+            <h2>Phê duyệt yêu cầu tài xế</h2>
+            <p className="dms-auth-subtitle">
+              Dùng khi Telegram chưa sẵn sàng. Xem đúng tài xế và mục đích trước khi quyết định.
+            </p>
+            <label className="dms-auth-field">
+              <span>Mã yêu cầu (challenge ID)</span>
+              <input
+                value={challengeId}
+                onChange={(event) => {
+                  setChallengeId(event.target.value);
+                  setChallenge(null);
+                }}
+                disabled={loading}
+              />
+            </label>
+            <button
+              className="dms-auth-button secondary"
+              type="button"
+              disabled={loading || !challengeId.trim()}
+              onClick={() => authorizationAction()}
+            >
+              Xem yêu cầu
+            </button>
+            {challenge && (
+              <div className="dms-auth-status info">
+                <p>
+                  Driver: <strong>{challenge.driver_id}</strong>
+                  <br />
+                  Mục đích: <strong>{challenge.purpose}</strong>
+                  <br />
+                  Trạng thái: {challenge.status}
+                  <br />
+                  Hết hạn: {challenge.expires_at}
+                </p>
+                <div className="dms-auth-actions">
+                  <button
+                    className="dms-auth-button"
+                    type="button"
+                    disabled={loading || challenge.status !== "pending"}
+                    onClick={() => authorizationAction("approve")}
+                  >
+                    Phê duyệt đúng yêu cầu này
+                  </button>
+                  <button
+                    className="dms-auth-button secondary"
+                    type="button"
+                    disabled={loading || challenge.status !== "pending"}
+                    onClick={() => authorizationAction("reject")}
+                  >
+                    Từ chối
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {status && (
+          <div className={`dms-auth-status ${status.type}`} role="status" aria-live="polite">
+            {status.message}
+          </div>
+        )}
+
+        <p className="dms-auth-footer">
+          <Link className="dms-auth-link" to="/test5">
+            Quay lại đăng nhập/đăng ký DMS
+          </Link>
+        </p>
       </section>
     </main>
   );

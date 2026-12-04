@@ -11,6 +11,7 @@ export const ALERT_PRIORITY = Object.freeze({
 const COPY = Object.freeze({
   DRIVER_DISTRACTED: "PHÁT HIỆN TÀI XẾ MẤT TẬP TRUNG",
   DRIVER_DROWSY: "CẢNH BÁO BUỒN NGỦ — HÃY TẬP TRUNG",
+  DRIVER_YAWNING: "PHÁT HIỆN NGÁP KÉO DÀI",
   DRIVER_HIGH_RISK: "NGUY CƠ TÀI XẾ Ở MỨC CAO",
   PHONE_USAGE: "PHÁT HIỆN SỬ DỤNG ĐIỆN THOẠI",
   FACE_NOT_DETECTED: "KHÔNG PHÁT HIỆN KHUÔN MẶT",
@@ -44,7 +45,7 @@ export class SafetyAlertEngine {
     this.eventIds.add(event.eventId);
     if (event.eventType === "DRIVER_RECOVERED") {
       for (const [key, active] of this.alerts) {
-        if (["DRIVER_DISTRACTED", "DRIVER_DROWSY", "DRIVER_HIGH_RISK", "PHONE_USAGE"].includes(active.type)) {
+        if (["DRIVER_DISTRACTED", "DRIVER_DROWSY", "DRIVER_YAWNING", "DRIVER_HIGH_RISK", "PHONE_USAGE"].includes(active.type)) {
           this.alerts.set(key, Object.freeze({ ...active, acknowledged: true, updatedAt: this.now() }));
         }
       }

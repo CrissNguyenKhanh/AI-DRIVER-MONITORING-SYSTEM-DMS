@@ -2,6 +2,7 @@
  * Phiên lái / nhật ký cảnh báo — backend DMS (Flask :8000).
  */
 import { dmsAuthHeaders } from "./authApi.js";
+import { requestIdentityJson } from "./identityEnrollmentApi.js";
 
 export async function createDrivingAuthorizationChallenge(
   apiBase,
@@ -47,7 +48,7 @@ export async function startDrivingSession(
       },
     };
   }
-  const r = await fetch(`${apiBase}/api/driving/session/start`, {
+  return requestIdentityJson(`${apiBase}/api/driving/session/start`, {
     method: "POST",
     headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
@@ -56,18 +57,21 @@ export async function startDrivingSession(
       verification_grant: String(verificationGrant),
     }),
   });
-  const data = await r.json().catch(() => ({}));
-  return { ok: r.ok, data };
 }
 
-export async function endDrivingSession(apiBase, sessionId) {
-  const r = await fetch(`${apiBase}/api/driving/session/end`, {
+export async function endDrivingSession(
+  apiBase, sessionId, finalCounts = {}, { elapsedMs, timeoutMs } = {},
+) {
+  return requestIdentityJson(`${apiBase}/api/driving/session/end`, {
     method: "POST",
+    keepalive: true,
     headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ session_id: sessionId }),
-  });
-  const data = await r.json().catch(() => ({}));
-  return { ok: r.ok, data };
+    body: JSON.stringify({
+      session_id: sessionId,
+      final_counts: finalCounts,
+      ...(elapsedMs !== undefined ? { elapsed_ms: elapsedMs } : {}),
+    }),
+  }, { timeoutMs });
 }
 
 export async function recordDrivingAlert(apiBase, sessionId, alertType, delta = 1) {
@@ -78,6 +82,14 @@ export async function recordDrivingAlert(apiBase, sessionId, alertType, delta = 
   });
   const data = await r.json().catch(() => ({}));
   return { ok: r.ok, data };
+}
+
+export async function syncDrivingAlertCount(apiBase, sessionId, alertType, targetCount, signal) {
+  const response = await fetch(`${apiBase}/api/driving/session/alert`, {
+    method: "POST", headers: dmsAuthHeaders({ "Content-Type": "application/json" }), signal,
+    body: JSON.stringify({ session_id: sessionId, alert_type: alertType, target_count: targetCount }),
+  });
+  return { ok: response.ok, status: response.status, data: await response.json().catch(() => ({})) };
 }
 
 export async function listDrivingSessions(apiBase, { limit = 30, driverId = null } = {}) {

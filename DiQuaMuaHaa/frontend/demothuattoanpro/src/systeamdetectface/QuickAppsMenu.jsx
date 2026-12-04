@@ -69,7 +69,7 @@ export function executeQuickAppAction(appKey) {
   }
 }
 
-export default function QuickAppsMenu({ open, onClose }) {
+export default function QuickAppsMenu({ open, onClose, onAction = executeQuickAppAction }) {
   if (!open) return null;
 
   return (
@@ -100,7 +100,7 @@ export default function QuickAppsMenu({ open, onClose }) {
           <button
             key={app.key}
             type="button"
-            onClick={() => executeQuickAppAction(app.key)}
+            onClick={() => onAction(app.key)}
             className="flex items-center gap-3 rounded-xl border border-slate-600/80 bg-slate-800/90 px-3 py-2 text-left text-sm text-slate-100 transition hover:border-cyan-500/60 hover:bg-slate-800"
           >
             <span className="text-xl" aria-hidden>

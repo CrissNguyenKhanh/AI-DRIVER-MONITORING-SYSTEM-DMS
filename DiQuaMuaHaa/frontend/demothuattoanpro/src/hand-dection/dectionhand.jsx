@@ -8,6 +8,7 @@ import HandQuickAppsMenu, {
   HAND_LABEL_OPENS_MENU,
 } from "../systeamdetectface/HandQuickAppsMenu";
 import { createCameraSession } from "../utils/cameraSession.js";
+import { dmsAuthHeaders } from "../utils/authApi.js";
 
 const API_INTERVAL_MS = 1000; // ms, tần suất gọi API khi webcam bật
 
@@ -195,9 +196,9 @@ function DectionHand() {
           {
             method: "POST",
             signal: controller.signal,
-            headers: {
+            headers: dmsAuthHeaders({
               "Content-Type": "application/json",
-            },
+            }),
             body: JSON.stringify({ image: imageBase64 }),
           },
         );
