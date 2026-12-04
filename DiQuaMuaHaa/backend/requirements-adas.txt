@@ -1,0 +1,8 @@
+# Optional road perception; install in the project virtualenv.
+# CPU torch wheels can be selected separately from https://download.pytorch.org/whl/cpu.
+# Existing YOLOv8 checkpoint is supported by the restricted loader in obstacle_detector.py.
+ultralytics==8.2.0
+lapx==0.5.11
+torch>=2.6,<3
+transformers==4.57.3
+safetensors>=0.4.3,<1

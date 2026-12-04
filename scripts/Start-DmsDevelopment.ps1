@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [switch]$IncludeMedical,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$NoExternalIntegrations,
+    [string]$PythonPath = ''
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,6 +13,7 @@ $backendRoot = Join-Path $repoRoot "DiQuaMuaHaa\backend"
 $frontendRoot = Join-Path $repoRoot "DiQuaMuaHaa\frontend\demothuattoanpro"
 $runtimeRoot = Join-Path $repoRoot ".runtime"
 $pidFile = Join-Path $runtimeRoot "dev-processes.json"
+. (Join-Path $PSScriptRoot 'DmsRuntime.ps1')
 
 function Import-DotEnvFile([string]$Path, [string]$AllowedPrefix = "") {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
@@ -45,13 +48,16 @@ function Assert-LastExit([string]$Message) {
 
 Import-DotEnvFile (Join-Path $backendRoot ".env")
 Import-DotEnvFile (Join-Path $frontendRoot ".env.local") "VITE_"
+if ($NoExternalIntegrations) { $env:DMS_DISABLE_EXTERNAL_INTEGRATIONS = '1' }
 
-Assert-Command "python"
 Assert-Command "node"
 Assert-Command "npm"
 
+$pythonExe = Resolve-DmsPython -BackendRoot $backendRoot -ExplicitPath $PythonPath
+
 Write-Host "Runtime versions:"
-python --version
+Write-Host "Python interpreter: $pythonExe"
+& $pythonExe --version
 Assert-LastExit "Python is installed but could not run."
 node --version
 Assert-LastExit "Node.js is installed but could not run."
@@ -65,8 +71,16 @@ if (-not (Test-Path -LiteralPath $viteEntry -PathType Leaf)) {
 
 Push-Location $backendRoot
 try {
-    python -B -c "import os, importlib, flask, flask_socketio, joblib, mediapipe, numpy, pymysql, sklearn; importlib.import_module('eventlet') if os.name != 'nt' else None"
+    & $pythonExe -B -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('dotenv') else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Missing python-dotenv in the selected interpreter. Install in that environment with: & `"$pythonExe`" -m pip install `"python-dotenv>=1.0,<2`""
+    }
+    & $pythonExe -B -c "import os, importlib, flask, flask_socketio, joblib, mediapipe, numpy, pymysql, sklearn; importlib.import_module('eventlet') if os.name != 'nt' else None"
     Assert-LastExit "Backend dependencies are incomplete. Install requirements.txt first."
+    if ($env:DISABLE_PHONE_YOLO -ne "1") {
+        & $pythonExe -B -c "import cv2, onnxruntime"
+        Assert-LastExit "Phone detection is enabled but requirements-phone.txt is incomplete."
+    }
 } finally {
     Pop-Location
 }
@@ -74,47 +88,81 @@ try {
 $dbBackend = if ($env:DB_BACKEND) { $env:DB_BACKEND.ToLowerInvariant() } else { "mysql" }
 if ($dbBackend -notin @("mysql", "postgres")) { throw "DB_BACKEND must be mysql or postgres." }
 if ($dbBackend -eq "postgres" -and -not $env:DATABASE_URL) { throw "DATABASE_URL is required when DB_BACKEND=postgres." }
+if (-not $env:TELEGRAM_UPDATE_MODE -and $env:TELEGRAM_BOT_TOKEN) {
+    $env:TELEGRAM_UPDATE_MODE = "polling"
+    if (-not $NoExternalIntegrations) { Write-Host "Telegram updates: polling (local single-process development)." }
+}
+if ($NoExternalIntegrations) { Write-Host 'External integrations: disabled for this process (Telegram polling/messages off).' }
+if ($env:TELEGRAM_UPDATE_MODE -and $env:TELEGRAM_UPDATE_MODE.ToLowerInvariant() -notin @("webhook", "polling")) {
+    throw "TELEGRAM_UPDATE_MODE must be webhook or polling."
+}
 if ($IncludeMedical -and (-not $env:MEDICAL_DATABASE_URL -or -not $env:JWT_SECRET_KEY)) {
     throw "IncludeMedical requires MEDICAL_DATABASE_URL and JWT_SECRET_KEY."
 }
 
-foreach ($artifact in @("landmark_model.pkl", "hand_model.pkl", "phone_yolo.onnx")) {
+Push-Location $backendRoot
+try {
+    $dbProbeOutput = & $pythonExe -B (Join-Path $PSScriptRoot 'Probe-DmsDatabase.py')
+    $dbProbePassed = $LASTEXITCODE -eq 0
+} finally {
+    Pop-Location
+}
+if ($dbProbePassed) {
+    Write-Host "Database read-only probe: PASS ($dbBackend)."
+} else {
+    $diagnostic = $dbProbeOutput | ConvertFrom-Json
+    throw "Database read-only probe FAILED ($dbBackend, $($diagnostic.error_class), code $($diagnostic.code)). Check the existing database service and run -CheckOnly again. No configuration or data was changed."
+}
+
+foreach ($artifact in @(
+    "landmark_model.pkl",
+    "hand_model.pkl",
+    "phone_yolo.onnx"
+)) {
     $artifactPath = Join-Path $backendRoot "driver_training\models\$artifact"
     if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
         Write-Warning "Optional/runtime model is missing: $artifactPath"
     }
 }
 
+Write-Warning "Smoking detection is fail-closed: the landmark-only experiment is not valid visual evidence."
+
 Write-Host "Preflight passed. No dependency installation or database migration was performed."
 if ($CheckOnly) { return }
 
 if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
-    throw "A runtime PID file already exists. Run scripts\Stop-DmsDevelopment.ps1 or inspect $pidFile"
+    $owned = @(Read-DmsPidEntries $pidFile | Where-Object { Get-DmsOwnedProcess $_ })
+    if ($owned.Count) { throw 'DMS processes are already running. Use Stop-DmsDevelopment.ps1 before restarting.' }
+    Archive-DmsPidFile $pidFile $runtimeRoot
+    Write-Host 'Archived stale PID metadata. No unrelated process was stopped.'
 }
+foreach ($servicePort in @(8000, 5173) + $(if ($IncludeMedical) { @(5000) } else { @() })) {
+    if (Test-DmsTcpPort $servicePort) { throw "Port $servicePort is already in use; no process was stopped." }
+}
+if ($env:PORT -and $env:PORT -ne '8000') { throw 'Local DMS proxy expects PORT=8000; use a separate environment for other deployments.' }
+$env:DMS_BIND_HOST = '127.0.0.1'
 
 New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
 $started = @()
 try {
-    $backendProcess = Start-Process -FilePath "python" -ArgumentList @("-B", "app.py") -WorkingDirectory $backendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "dms-backend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "dms-backend.err.log") -WindowStyle Hidden -PassThru
-    $started += [PSCustomObject]@{ Name = "dms-backend"; Id = $backendProcess.Id; StartedAtUtc = $backendProcess.StartTime.ToUniversalTime().ToString("o") }
+    $backendProcess = Start-Process -FilePath $pythonExe -ArgumentList @("-B", "app.py") -WorkingDirectory $backendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "dms-backend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "dms-backend.err.log") -WindowStyle Hidden -PassThru
+    $started += [PSCustomObject]@{ Name = "dms-backend"; Id = $backendProcess.Id; StartedAtUtc = $backendProcess.StartTime.ToUniversalTime().ToString("o"); ExecutablePath = $pythonExe }
+    Wait-DmsReady $started[-1] -HealthUrl 'http://127.0.0.1:8000/health'
 
     if ($IncludeMedical) {
-        $medicalProcess = Start-Process -FilePath "python" -ArgumentList @("-B", "len.py") -WorkingDirectory $backendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "medical-backend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "medical-backend.err.log") -WindowStyle Hidden -PassThru
+        $medicalProcess = Start-Process -FilePath $pythonExe -ArgumentList @("-B", "len.py") -WorkingDirectory $backendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "medical-backend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "medical-backend.err.log") -WindowStyle Hidden -PassThru
         $started += [PSCustomObject]@{ Name = "medical-backend"; Id = $medicalProcess.Id; StartedAtUtc = $medicalProcess.StartTime.ToUniversalTime().ToString("o") }
     }
 
-    $frontendProcess = Start-Process -FilePath "node" -ArgumentList @($viteEntry, "--host", "127.0.0.1") -WorkingDirectory $frontendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "frontend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "frontend.err.log") -WindowStyle Hidden -PassThru
-    $started += [PSCustomObject]@{ Name = "frontend"; Id = $frontendProcess.Id; StartedAtUtc = $frontendProcess.StartTime.ToUniversalTime().ToString("o") }
+    $nodeExe = ConvertTo-DmsExecutablePath (Get-Command node).Source
+    $frontendProcess = Start-Process -FilePath $nodeExe -ArgumentList @("`"$viteEntry`"", "--host", "127.0.0.1", "--port", "5173", "--strictPort") -WorkingDirectory $frontendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "frontend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "frontend.err.log") -WindowStyle Hidden -PassThru
+    $started += [PSCustomObject]@{ Name = "frontend"; Id = $frontendProcess.Id; StartedAtUtc = $frontendProcess.StartTime.ToUniversalTime().ToString("o"); ExecutablePath = $nodeExe }
 
-    Start-Sleep -Seconds 2
-    foreach ($entry in $started) {
-        $process = Get-Process -Id $entry.Id -ErrorAction SilentlyContinue
-        if (-not $process -or $process.HasExited) { throw "$($entry.Name) exited during startup. Check .runtime logs." }
-    }
+    Wait-DmsReady $started[-1] -Port 5173
 
     $started | ConvertTo-Json | Set-Content -LiteralPath $pidFile -Encoding UTF8
 } catch {
-    foreach ($entry in $started) { Stop-Process -Id $entry.Id -ErrorAction SilentlyContinue }
+    foreach ($entry in $started) { $ownedProcess = Get-DmsOwnedProcess $entry; if ($ownedProcess) { Stop-Process -InputObject $ownedProcess -Force -Confirm:$false -ErrorAction SilentlyContinue } }
     throw
 }
 

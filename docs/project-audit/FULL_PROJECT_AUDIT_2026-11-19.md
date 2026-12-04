@@ -37,8 +37,8 @@ nghiệm WebGL/MediaRecorder vẫn cần smoke/E2E trên môi trường triển 
 - Kết quả inference mơ hồ hoặc model thiếu trả trạng thái unavailable/unknown;
   không âm thầm đổi thành trạng thái an toàn.
 - Phone detector hỗ trợ ONNX runtime, có nhánh `.pt` được khóa theo trust policy.
-- Smoking và hand model chưa được xác minh được công khai là unavailable thay vì
-  tạo kết quả giả.
+- Smoking landmark model bị từ chối ở runtime vì FaceMesh không nhìn thấy điếu
+  thuốc/khói; UI công khai `unavailable` thay vì tạo false positive tự kích hoạt.
 
 ### Xác thực, quyền và dữ liệu sinh trắc
 

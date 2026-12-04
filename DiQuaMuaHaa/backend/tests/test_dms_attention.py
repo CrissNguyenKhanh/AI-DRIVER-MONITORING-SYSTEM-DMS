@@ -26,6 +26,11 @@ from data.dms.head_pose import (
     camera_matrix,
     classify_direction,
 )
+from data.dms.mouth_metrics import (
+    MOUTH_HORIZONTAL_INDICES,
+    MOUTH_VERTICAL_PAIRS,
+    compute_mouth_metrics,
+)
 from data.dms.perclos import TimestampPerclos
 
 
@@ -44,6 +49,23 @@ def eye_points(ear: float):
             }
         )
     return points
+
+
+def mouth_points(mar: float):
+    left, right = MOUTH_HORIZONTAL_INDICES
+    points = {left: (0.0, 0.0, 0.0), right: (1.0, 0.0, 0.0)}
+    for offset, (upper, lower) in enumerate(MOUTH_VERTICAL_PAIRS):
+        x = 0.35 + offset * 0.15
+        points[upper] = (x, -mar / 2.0, 0.0)
+        points[lower] = (x, mar / 2.0, 0.0)
+    return points
+
+
+def face_points(ear: float, mar: float):
+    # Convert the square-coordinate fixture into normalized 640x480 geometry.
+    # Production distances must account for the independent X/Y normalizers.
+    return {i: (x, y * 640 / 480, z) for i, (x, y, z) in
+            {**eye_points(ear), **mouth_points(mar)}.items()}
 
 
 class FixedPoseEstimator:
@@ -72,6 +94,11 @@ class EyeMetricTests(unittest.TestCase):
         self.assertEqual(parsed, {33: (0.2, 0.3, -0.1)})
         with self.assertRaises(ValueError):
             parse_landmark_payload([{"index": 33, "x": float("nan"), "y": 0.3}])
+
+    def test_mouth_aspect_ratio_uses_multiple_vertical_pairs(self):
+        metrics = compute_mouth_metrics(mouth_points(0.42))
+        self.assertIsNotNone(metrics)
+        self.assertAlmostEqual(metrics.mar, 0.42)
 
 
 class PerclosTests(unittest.TestCase):
@@ -114,6 +141,41 @@ class HeadPoseTests(unittest.TestCase):
         self.assertTrue(np.isfinite([pose.yaw, pose.pitch, pose.roll]).all())
         self.assertEqual(classify_direction(pose.yaw, pose.pitch, 20.0, 15.0), "FORWARD")
 
+    def test_anatomical_frontal_face_does_not_select_180_degree_branch(self):
+        """Regression: MediaPipe image Y points down, unlike the old model."""
+
+        width, height = 640, 480
+        camera_aligned_face = np.array(
+            [
+                (0.0, 0.0, 0.0),
+                (0.0, 330.0, -65.0),
+                (-225.0, -170.0, -135.0),
+                (225.0, -170.0, -135.0),
+                (-150.0, 150.0, -125.0),
+                (150.0, 150.0, -125.0),
+            ],
+            dtype=np.float64,
+        )
+        image_points, _ = cv2.projectPoints(
+            camera_aligned_face,
+            np.zeros((3, 1), dtype=np.float64),
+            np.array([[0.0], [0.0], [1000.0]], dtype=np.float64),
+            camera_matrix(width, height),
+            np.zeros((4, 1), dtype=np.float64),
+        )
+        points = {
+            index: (float(pixel[0]) / width, float(pixel[1]) / height, 0.0)
+            for index, pixel in zip(POSE_LANDMARK_INDICES, image_points.reshape(-1, 2))
+        }
+
+        pose = HeadPoseEstimator().estimate(points, width, height)
+
+        self.assertIsNotNone(pose)
+        self.assertAlmostEqual(pose.yaw, 0.0, delta=0.5)
+        self.assertAlmostEqual(pose.pitch, 0.0, delta=0.5)
+        self.assertAlmostEqual(pose.roll, 0.0, delta=0.5)
+        self.assertEqual(classify_direction(pose.yaw, pose.pitch, 20.0, 15.0), "FORWARD")
+
     def test_direction_boundaries_and_hysteresis(self):
         self.assertEqual(classify_direction(-21.0, 0.0, 20.0, 15.0), "LEFT")
         self.assertEqual(classify_direction(21.0, 0.0, 20.0, 15.0), "RIGHT")
@@ -123,6 +185,22 @@ class HeadPoseTests(unittest.TestCase):
         self.assertEqual(tracker.update(PoseEstimate(-21.0, 0.0, 0.0, 1.0))[1], "LEFT")
         self.assertEqual(tracker.update(PoseEstimate(-17.0, 0.0, 0.0, 1.0))[1], "LEFT")
         self.assertEqual(tracker.update(PoseEstimate(-15.0, 0.0, 0.0, 1.0))[1], "FORWARD")
+
+    def test_neutral_calibration_survives_a_dropped_pose_frame(self):
+        tracker = HeadPoseTracker(20.0, 15.0, 4.0, 1.0, 3)
+        for _ in range(3):
+            tracker.update(PoseEstimate(3.0, 2.0, 0.0, 1.0))
+        self.assertTrue(tracker.calibration["ready"])
+
+        pose, direction = tracker.update(None)
+        self.assertIsNone(pose)
+        self.assertEqual(direction, "UNKNOWN")
+        self.assertTrue(tracker.calibration["ready"])
+
+        recovered, direction = tracker.update(PoseEstimate(3.0, 2.0, 0.0, 1.0))
+        self.assertAlmostEqual(recovered.yaw, 0.0)
+        self.assertAlmostEqual(recovered.pitch, 0.0)
+        self.assertEqual(direction, "FORWARD")
 
     def test_solver_failure_returns_none(self):
         fake_cv = MagicMock()
@@ -173,8 +251,113 @@ class AttentionStateTests(unittest.TestCase):
 
         pose.pose = None
         failed = analyzer.update(eye_points(0.3), 5.0, 640, 480)
-        self.assertEqual(failed["attention_state"], "UNKNOWN")
+        self.assertEqual(failed["attention_state"], "DROWSY")
         self.assertEqual(failed["reason"], "head_pose_unavailable")
+
+    def test_sustained_yawn_but_not_brief_speech_is_detected(self):
+        pose = FixedPoseEstimator(PoseEstimate(0.0, 0.0, 0.0, 1.0))
+        analyzer = AttentionAnalyzer(self.config, pose)
+        for timestamp in (0.0, 0.25, 0.5):
+            normal = analyzer.update(face_points(0.3, 0.10), timestamp, 640, 480)
+        self.assertEqual(normal["mouth"]["state"], "CLOSED")
+
+        brief = analyzer.update(face_points(0.3, 0.48), 1.0, 640, 480)
+        self.assertEqual(brief["mouth"]["state"], "MOUTH_OPEN")
+        self.assertEqual(brief["attention_state"], "NORMAL")
+        recovered = analyzer.update(face_points(0.3, 0.11), 1.6, 640, 480)
+        self.assertEqual(recovered["attention_state"], "NORMAL")
+
+        analyzer.update(face_points(0.3, 0.50), 2.0, 640, 480)
+        analyzer.update(face_points(0.3, 0.50), 2.8, 640, 480)
+        yawn = analyzer.update(face_points(0.3, 0.50), 3.6, 640, 480)
+        self.assertEqual(yawn["mouth"]["state"], "YAWNING")
+        self.assertEqual(yawn["attention_state"], "YAWNING")
+        self.assertIn("YAWNING", yawn["active_signals"])
+
+        cooldown = analyzer.update(face_points(0.3, 0.11), 3.8, 640, 480)
+        self.assertEqual(cooldown["mouth"]["state"], "COOLDOWN")
+        suppressed = analyzer.update(face_points(0.3, 0.50), 5.5, 640, 480)
+        self.assertEqual(suppressed["mouth"]["state"], "COOLDOWN")
+        self.assertEqual(suppressed["attention_state"], "NORMAL")
+
+    def test_adaptive_partial_closure_and_normal_blink(self):
+        config = replace(
+            self.config,
+            eye_calibration_samples=4,
+            partial_closure_seconds=2.0,
+            prolonged_closure_seconds=1.5,
+        )
+        pose = FixedPoseEstimator(PoseEstimate(0.0, 0.0, 0.0, 1.0))
+        analyzer = AttentionAnalyzer(config, pose)
+        for timestamp in (0.0, 0.2, 0.4, 0.6):
+            analyzer.update(face_points(0.30, 0.1), timestamp, 640, 480)
+
+        analyzer.update(face_points(0.10, 0.1), 1.0, 640, 480)
+        blink = analyzer.update(face_points(0.30, 0.1), 1.2, 640, 480)
+        self.assertEqual(blink["attention_state"], "NORMAL")
+        self.assertEqual(blink["blink"]["count_last_minute"], 1)
+
+        analyzer.update(face_points(0.22, 0.1), 2.0, 640, 480)
+        analyzer.update(face_points(0.22, 0.1), 3.0, 640, 480)
+        partial = analyzer.update(face_points(0.22, 0.1), 4.1, 640, 480)
+        self.assertEqual(partial["eye_state"], "PARTIAL")
+        self.assertEqual(partial["attention_state"], "DROWSY")
+        self.assertIn("SUSTAINED_PARTIAL_CLOSURE", partial["active_signals"])
+
+    def test_prolonged_closure_survives_head_pose_unavailable(self):
+        config = replace(self.config, eye_calibration_samples=3)
+        pose = FixedPoseEstimator(None)
+        analyzer = AttentionAnalyzer(config, pose)
+        for timestamp in (0.0, 0.2, 0.4):
+            analyzer.update(face_points(0.30, 0.1), timestamp, 640, 480)
+        analyzer.update(face_points(0.08, 0.1), 1.0, 640, 480)
+        analyzer.update(face_points(0.08, 0.1), 1.7, 640, 480)
+        analyzer.update(face_points(0.08, 0.1), 2.4, 640, 480)
+        result = analyzer.update(face_points(0.08, 0.1), 3.1, 640, 480)
+        self.assertEqual(result["attention_state"], "DROWSY")
+        self.assertEqual(result["direction"], "UNKNOWN")
+        self.assertEqual(result["reason"], "head_pose_unavailable")
+
+    def test_observation_gap_does_not_confirm_closure_yawn_or_distraction(self):
+        config = replace(self.config, perclos_min_observation_seconds=20.0)
+        pose = FixedPoseEstimator(PoseEstimate(25.0, 0.0, 0.0, 1.0))
+        analyzer = AttentionAnalyzer(config, pose)
+        analyzer.update(face_points(0.08, 0.50), 1.0, 640, 480)
+        result = analyzer.update(face_points(0.08, 0.50), 8.0, 640, 480)
+        self.assertEqual(result["eye_closed_duration_seconds"], 0.0)
+        self.assertEqual(result["mouth"]["state"], "MOUTH_OPEN")
+        self.assertEqual(result["distraction"]["state"], "SHORT_GLANCE")
+        self.assertEqual(result["active_signals"], [])
+
+    def test_closed_eyes_at_startup_are_not_learned_as_open(self):
+        config = replace(self.config, eye_calibration_samples=3)
+        pose = FixedPoseEstimator(None)
+        analyzer = AttentionAnalyzer(config, pose)
+        for timestamp in (0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4):
+            result = analyzer.update(face_points(0.08, 0.10), timestamp, 640, 480)
+        self.assertEqual(result["eye_state"], "CLOSED")
+        self.assertIsNone(result["eye_calibration"]["baseline"])
+        self.assertIn("PROLONGED_EYE_CLOSURE", result["active_signals"])
+
+    def test_duplicate_or_out_of_order_sample_cannot_mutate_state(self):
+        analyzer = AttentionAnalyzer(self.config, FixedPoseEstimator(None))
+        analyzer.update(face_points(0.30, 0.10), 5.0, 640, 480)
+        for timestamp in (5.0, 4.0):
+            with self.assertRaises(ValueError):
+                analyzer.update(face_points(0.08, 0.50), timestamp, 640, 480)
+        result = analyzer.update(face_points(0.30, 0.10), 5.2, 640, 480)
+        self.assertEqual(result["eye_state"], "OPEN")
+        self.assertEqual(result["mouth"]["state"], "CLOSED")
+
+    def test_ear_and_mar_are_independent_of_frame_aspect_ratio(self):
+        pixels = {i: (x * 640, y * 480, z) for i, (x, y, z) in
+                  face_points(0.30, 0.10).items()}
+        for width, height in ((640, 480), (1280, 720), (480, 640)):
+            points = {i: (x / width, y / height, z) for i, (x, y, z) in pixels.items()}
+            analyzer = AttentionAnalyzer(self.config, FixedPoseEstimator(None))
+            result = analyzer.update(points, 1.0, width, height)
+            self.assertAlmostEqual(result["ear"]["average"], 0.30, places=4)
+            self.assertAlmostEqual(result["mouth"]["mar"], 0.10, places=4)
 
 
 class AttentionApiTests(unittest.TestCase):

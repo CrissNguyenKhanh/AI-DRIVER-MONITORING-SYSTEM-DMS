@@ -6,7 +6,9 @@ from .config import ADASConfig
 
 
 def _line_x_at_y(line: list[dict[str, float]], y: float) -> float:
-    bottom, top = line[0], line[1]
+    pairs = list(zip(line, line[1:]))
+    bottom, top = next(((a, b) for a, b in pairs if b["y"] <= y <= a["y"]),
+                       (line[0], line[-1]))
     delta_y = bottom["y"] - top["y"]
     if abs(delta_y) < 1e-6:
         return (bottom["x"] + top["x"]) / 2
@@ -23,8 +25,8 @@ class RoadRiskAnalyzer:
         self, lane: dict[str, Any], detections: list[dict[str, Any]]
     ) -> dict[str, Any]:
         lane_valid = (
-            len(lane.get("left_lane", [])) == 2
-            and len(lane.get("right_lane", [])) == 2
+            len(lane.get("left_lane", [])) >= 2
+            and len(lane.get("right_lane", [])) >= 2
             and lane.get("confidence", 0.0) >= self.config.planner_min_lane_confidence
         )
         if not lane_valid:
@@ -32,6 +34,7 @@ class RoadRiskAnalyzer:
                 "level": "UNCERTAIN",
                 "score": 0.0,
                 "reason": "lane_geometry_uncertain",
+                "confidence": 0.0,
                 "obstacles": [
                     {**detection, "lane_zone": "unknown", "risk_score": 0.0}
                     for detection in detections
@@ -74,6 +77,12 @@ class RoadRiskAnalyzer:
             area = min(1.0, (box_width * box_height) / 0.12)
             vertical = max(0.0, min(1.0, (bottom_y - 0.45) / 0.55))
             score = min(1.0, zone_weight + 0.34 * area + 0.32 * vertical)
+            depth = detection.get("depth") or {}
+            closing = (depth.get("trend") == "APPROACHING"
+                       and depth.get("quality_score", 0) >= .45
+                       and detection.get("tracking_state") == "tracked")
+            if closing and zone in ("corridor", "near_left", "near_right"):
+                score = min(1.0, score + .12)
             if zone == "outside":
                 score = min(score, 0.3)
             score = round(score, 4)
@@ -97,19 +106,25 @@ class RoadRiskAnalyzer:
                     "lane_zone": zone,
                     "risk_score": score,
                     "risk_level": object_level,
+                    "risk_reason": "relative_depth_closing" if closing else "image_space_overlap",
+                    "risk_confidence": round(min(lane["confidence"], detection.get("confidence", 0)), 3),
                 }
             )
 
         if highest >= self.config.danger_score:
             level = "HIGH"
         elif highest >= self.config.caution_score:
-            level = "MEDIUM"
+            level = "CAUTION"
         else:
             level = "LOW"
         return {
             "level": level,
             "score": round(highest, 4),
             "reason": "image_space_analysis",
+            "confidence": round(min(lane["confidence"], min(
+                (d.get("confidence", 0) for d in detections), default=lane["confidence"])), 3),
+            "depth_motion_available": any((d.get("depth") or {}).get("trend") in
+                                          ("APPROACHING", "RECEDING", "STABLE") for d in detections),
             "obstacles": enriched,
             "corridor_blocked": corridor_blocked,
             "side_risk": {key: round(value, 4) for key, value in side_risk.items()},

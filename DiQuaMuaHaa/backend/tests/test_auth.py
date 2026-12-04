@@ -467,6 +467,42 @@ class VerificationGrantTests(unittest.TestCase):
         self.assertEqual(response.json["code"], "challenge_expired")
         statements = [call.args[0] for call in cur.execute.call_args_list]
         self.assertFalse(any("INSERT INTO dms_authorization_grants" in sql for sql in statements))
+        conn.commit.assert_called_once()
+
+    def test_expired_telegram_callback_persists_expired_status(self):
+        challenge = {
+            "challenge_id": "challenge-a",
+            "secret_hash": hash_secret("challenge-token"),
+            "driver_id": "driver-a",
+            "auth_session_hash": "session-a",
+            "purpose": "start_driving_session",
+            "status": "pending",
+            "expires_at": datetime.utcnow() - timedelta(seconds=1),
+            "telegram_chat_id": 123,
+            "telegram_user_id": 456,
+        }
+        conn, _cur = self.connection([challenge])
+        with patch.object(api, "get_mysql_conn", return_value=conn), \
+                patch.object(api, "TELEGRAM_BOT_TOKEN", "configured"), \
+                patch.object(api, "TELEGRAM_WEBHOOK_SECRET", "webhook-secret"), \
+                patch.object(api, "_telegram_answer_callback"):
+            response = self.client.post(
+                "/api/telegram/webhook",
+                headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"},
+                json={
+                    "callback_query": {
+                        "id": "callback-id",
+                        "data": "dvg:approve:challenge-a",
+                        "from": {"id": 456},
+                        "message": {"chat": {"id": 123}},
+                    }
+                },
+            )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertFalse(response.json["processed"])
+        self.assertEqual(response.json["code"], "challenge_expired")
+        conn.commit.assert_called_once()
 
     def test_matching_telegram_owner_callback_mints_grant_once(self):
         challenge = {
@@ -602,6 +638,22 @@ class BiometricEnrollmentTests(unittest.TestCase):
                 },
             )
 
+    def test_unbound_telegram_requires_admin_approval_without_minting_a_grant(self):
+        conn, cur = self.connection([None, None])
+        with self.principal(), patch.object(api, "get_mysql_conn", return_value=conn), \
+                patch.object(api, "TELEGRAM_BOT_TOKEN", "configured"):
+            response = self.client.post(
+                "/api/identity/enrollment/challenge",
+                json={"driver_id": "driver-a", "operation": "initial_enroll"},
+            )
+
+        self.assertEqual(response.status_code, 202, response.json)
+        self.assertEqual(response.json["delivery"], "admin_approval_required")
+        statements = [call.args[0] for call in cur.execute.call_args_list]
+        self.assertTrue(any("INSERT INTO dms_verification_challenges" in sql for sql in statements))
+        self.assertFalse(any("INSERT INTO dms_authorization_grants" in sql for sql in statements))
+        conn.commit.assert_called_once()
+
     def test_initial_enrollment_is_conditional_insert_without_raw_image_storage(self):
         conn, cur = self.connection([self.grant(), None])
         response = self.register("initial_enroll", conn)
@@ -679,6 +731,17 @@ class BiometricEnrollmentTests(unittest.TestCase):
         query = cur.execute.call_args_list[0].args[0]
         self.assertNotIn("image_base64", query)
         self.assertNotIn("embedding_json", query)
+
+    def test_missing_profile_is_normal_not_registered_state(self):
+        conn, _cur = self.connection([None])
+        with self.principal(), patch.object(api, "get_mysql_conn", return_value=conn):
+            response = self.client.get(
+                "/api/identity/driver_profile?driver_id=driver-a"
+            )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertFalse(response.json["has_registered"])
+        self.assertEqual(response.json["enrollment_status"], "not_registered")
 
     def test_identity_write_failure_rolls_back_grant_consumption(self):
         conn, cur = self.connection([self.grant(), None])

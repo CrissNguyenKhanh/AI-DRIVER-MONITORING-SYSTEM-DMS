@@ -5,27 +5,22 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $runtimeRoot = Join-Path $repoRoot ".runtime"
 $pidFile = Join-Path $runtimeRoot "dev-processes.json"
+. (Join-Path $PSScriptRoot 'DmsRuntime.ps1')
 
 if (-not (Test-Path -LiteralPath $pidFile -PathType Leaf)) {
     Write-Host "No DMS development PID file found; nothing was stopped."
     return
 }
 
-$entries = Get-Content -Raw -LiteralPath $pidFile | ConvertFrom-Json
+$entries = @(Read-DmsPidEntries $pidFile)
 foreach ($entry in $entries) {
-    $process = Get-Process -Id ([int]$entry.Id) -ErrorAction SilentlyContinue
+    $process = Get-DmsOwnedProcess $entry
     if (-not $process) {
-        Write-Host "$($entry.Name) is already stopped."
+        Write-Host "$($entry.Name): stale/unverified PID skipped; no unrelated process stopped."
         continue
     }
-    $recorded = [DateTime]::Parse($entry.StartedAtUtc).ToUniversalTime()
-    $actual = $process.StartTime.ToUniversalTime()
-    if ([Math]::Abs(($actual - $recorded).TotalSeconds) -gt 5) {
-        Write-Warning "Skipped PID $($entry.Id): process start time does not match the recorded DMS process."
-        continue
-    }
-    Stop-Process -Id $process.Id
+    Stop-Process -InputObject $process -Force -Confirm:$false
     Write-Host "Stopped $($entry.Name) (PID $($process.Id))."
 }
 
-Remove-Item -LiteralPath $pidFile -Force
+Archive-DmsPidFile $pidFile $runtimeRoot

@@ -1,6 +1,12 @@
 # Chạy dự án DMS trên Windows
 
-Cập nhật: 2026-11-19. Tài liệu này là runbook chuẩn cho repository hiện tại. DMS chính,
+Checkpoint mới nhất28/11: [stability follow-up](reviews/DMS-STABILITY-FOLLOWUP-2026-11-28.md). Cockpit/route recovery, frame freshness và startup diagnostics đã kiểm regression; không cần đổi `.env` hoặc cài package cho lượt này. Hai lifecycle cycles và DB SELECT1 đã PASS. Dùng `-NoExternalIntegrations` khi kiểm local để Telegram không polling/gửi tin trong tiến trình. Chỉ bật tích hợp thật khi chủ động kiểm luồng đó. Nếu startup báo identity reason code, giữ log; không tắt PID guards hoặc kill hàng loạt Python/Node.
+
+Follow-up27/11: launcher đã xử lý PATH venv có cả `/` và `\`; không cần đổi cách activate hoặc sửa `.env`. Nếu gặp dòng “exited during startup” trong log cũ dù process còn sống, xem [startup path fix](reviews/DMS-V6.3-STARTUP-PATH-FIX.md). Đã kiểm chứng start/stop hai lần với chính activated/PATH Python3.11.9.
+
+Checkpoint hiện tại: [DMS V6.3](reviews/DMS-V6.3-FINAL-STABILIZATION.md). Ngày 26/11/2026, MySQL read-only và hai chu kỳ start/stop đã PASS trên máy này; webcam, âm thanh nghe được và tích hợp ghi DB/Telegram thật chưa xác minh. XAMPP đã có MySQL chạy sẵn; không cần cài DB khác hoặc sửa `.env` để lặp lại kiểm tra.
+
+Cập nhật: 2026-11-20. Tài liệu này là runbook chuẩn cho repository hiện tại. DMS chính,
 Medical API legacy và Integrated Cockpit là ba bề mặt khác nhau; không cần bật Medical API
 để chạy DMS.
 
@@ -39,18 +45,33 @@ npm --prefix DiQuaMuaHaa\frontend\demothuattoanpro ci
 Ultralytics/PyTorch để dùng artifact `phone_yolo.onnx`. File `.pt` chỉ được phép load khi bật
 chính sách trust và cấu hình SHA-256 đúng.
 
+`Start-DmsDevelopment.ps1` ưu tiên `DiQuaMuaHaa/backend/.venv/Scripts/python.exe` nếu có.
+
+Launcher in rõ Python interpreter được chọn; có thể truyền `-PythonPath` để chọn chính xác. Thứ tự: `-PythonPath` → backend `.venv` → `python` từ PATH/venv đang activate. Không tự chuyển Python để né dependency thiếu. Ví dụ môi trường người dùng hiện có:
+
+```powershell
+$dmsPython='D:\mirofish\AI-DRIVER-MONITORING-SYSTEM-DMS\.venv\Scripts\python.exe'
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -PythonPath $dmsPython -CheckOnly
+```
+
+Nếu báo thiếu `dotenv`, cài dependency khai báo trong đúng interpreter, không dùng `pip` của Python khác: `& $dmsPython -m pip install "python-dotenv>=1.0,<2"`. Venv3.11.9 này đã được bổ sung python-dotenv1.2.4 và safetensors0.8.0 trong lượt sửa startup; không cần cài lại. Xem [startup repair](reviews/DMS-V6.3-STARTUP-REPAIR.md).
+Khi phone detection được bật, preflight cũng kiểm tra `cv2` và `onnxruntime` thay vì để UI
+âm thầm hiển thị `NO` khi detector không chạy.
+
 ## 3. Cấu hình môi trường
 
 ```powershell
-Copy-Item DiQuaMuaHaa\backend\.env.example DiQuaMuaHaa\backend\.env
-Copy-Item DiQuaMuaHaa\frontend\demothuattoanpro\.env.example `
-  DiQuaMuaHaa\frontend\demothuattoanpro\.env.local
+if (-not (Test-Path DiQuaMuaHaa\backend\.env)) {
+  Copy-Item DiQuaMuaHaa\backend\.env.example DiQuaMuaHaa\backend\.env
+}
+if (-not (Test-Path DiQuaMuaHaa\frontend\demothuattoanpro\.env.local)) {
+  Copy-Item DiQuaMuaHaa\frontend\demothuattoanpro\.env.example DiQuaMuaHaa\frontend\demothuattoanpro\.env.local
+}
 ```
 
 Điền `backend/.env` cục bộ; file này đã được ignore. Không commit token, mật khẩu, bootstrap
 secret hay database URL. Script `Start-DmsDevelopment.ps1` đọc `.env` mà không in giá trị.
-Nếu chạy `python app.py` thủ công, backend **không tự đọc `.env`**; phải set biến trong phiên
-PowerShell trước khi chạy.
+Từ V6.3, `python app.py` cũng tự đọc `.env` nằm cạnh entrypoint qua `python-dotenv`, ưu tiên biến đã có trong environment tiến trình (`override=False`). Launcher đọc cấu hình cục bộ trước khi chạy; không in giá trị secrets.
 
 Ví dụ MySQL local tối thiểu:
 
@@ -67,7 +88,10 @@ FRONTEND_URL=https://127.0.0.1:5173
 ```
 
 PostgreSQL dùng `DB_BACKEND=postgres` và bắt buộc có `DATABASE_URL`. Telegram chỉ hoạt động
-khi có cả `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` và webhook HTTPS được cấu hình đúng.
+khi có cả `TELEGRAM_BOT_TOKEN` và `TELEGRAM_WEBHOOK_SECRET`. Script development tự dùng
+`TELEGRAM_UPDATE_MODE=polling` nếu có bot token, nên local/XAMPP không cần ngrok. Polling chỉ
+dùng cho một process backend; nếu bot đang có webhook HTTPS thì poller sẽ không khởi động.
+Môi trường hosted dùng `TELEGRAM_UPDATE_MODE=webhook` và phải cấu hình webhook HTTPS đúng.
 
 Frontend development nên để `VITE_API_BASE=` và `VITE_MEDICAL_API_BASE=`: Vite proxy DMS
 qua `/api`, `/health`, `/socket.io`, và Medical qua `/api-medical`. Production bắt buộc
@@ -108,20 +132,36 @@ Không tự động chạy file `.down.sql`. Rollback có thể xóa audit/grant
 | `landmark_model.pkl` | có | landmark classifier, lazy-load |
 | `hand_model.pkl` | có | hand classifier, lazy-load |
 | `phone_yolo.onnx` | có | phone detection nếu cài ONNX Runtime |
-| `smoking_model.pkl` | không có | trả `model_unavailable`, không giả kết quả |
+| `smoking_model.pkl` + `smoking_model.json` | không dùng | landmark-only tạo false positive; runtime fail-closed đến khi có model ảnh đã kiểm chứng |
 | `road_yolo.pt` | không có | ADAS object detector `UNAVAILABLE`; lane OpenCV vẫn chạy |
 | Medical `simple_image_model.pkl` + `class_names.pkl` | không có | Medical image inference trả 503 fail-closed |
 
 `.pkl` có khả năng thực thi mã khi deserialize. Chỉ dùng artifact đã review/tin cậy. Không đổi tên
 model, CSV dataset hay migration để “dọn repo”.
 
+Smoking không thể suy ra đáng tin cậy từ 478 điểm FaceMesh vì chúng không chứa pixel của điếu
+thuốc hoặc khói. Không bật lại `DISABLE_SMOKING_DETECT=0` cho artifact landmark; cần train và
+đánh giá một detector ảnh trên mouth/hand ROI với tập test tách theo người và phiên quay.
+
+Không chạy script train thẳng vào tên artifact runtime. Landmark training mặc định tạo
+`landmark_model.candidate.pkl`, yêu cầu đủ `safe/drowsy/yawning` và manifest subject/session.
+Phone training mặc định tạo `phone_yolo.candidate.pt`, yêu cầu train/val/test cùng provenance,
+license và subject/session manifest. Chỉ promote sau benchmark độc lập.
+
 ## 6. Khởi động khuyến nghị
+
+Mở `/test3` sau khi start, đăng nhập tài khoản hợp lệ rồi bật camera. HAND GESTURE CONTROL và GAZE TRACKING thu gọn mặc định; mở panel để bật/tắt. Hand control và L2CS mặc định tắt; gaze warm-up trước rồi lấy crop mới. Gate750ms giữ nguyên; fps chọn là giới hạn tối đa. Target phone vẫn UNKNOWN nếu chưa có predictor được đánh giá độc lập.
+
+Nút **Bật / thử âm thanh** cần thao tác người dùng; AudioContext RUNNING chưa chứng minh loa thật đã phát. **DEMO VALIDATION** ghi scalar trong RAM khi chủ động Start và xuất JSON cục bộ khi bấm Export; không xuất ảnh/landmarks/identity. Làm theo [webcam acceptance](reviews/DMS-V6.3-WEBCAM-ACCEPTANCE.md) khi ngồi yên.
 
 Từ root repository:
 
 ```powershell
 # Chỉ kiểm tra phiên bản, package, config và model path; không start/migrate/install.
 powershell -ExecutionPolicy Bypass -File scripts\Start-DmsDevelopment.ps1 -CheckOnly
+
+# Khởi động cách ly Telegram để kiểm tra local; không sửa .env.
+powershell -ExecutionPolicy Bypass -File scripts\Start-DmsDevelopment.ps1 -NoExternalIntegrations
 
 # DMS backend + frontend.
 powershell -ExecutionPolicy Bypass -File scripts\Start-DmsDevelopment.ps1
@@ -131,6 +171,8 @@ powershell -ExecutionPolicy Bypass -File scripts\Start-DmsDevelopment.ps1 -Inclu
 ```
 
 Các process chạy ẩn, log và PID ở `.runtime/` (đã ignore):
+
+Launcher đợi backend health có DB available trước khi start frontend. PID cũ tự archive; không cần xóa thủ công. Port8000/5173 đã có process khác thì báo lỗi và giữ nguyên process đó. Stop xác minh PID/start-time/executable; chạy `scripts/Stop-DmsDevelopment.ps1` trước khi restart. `-NoExternalIntegrations` chặn Telegram trong process backend, không thay cấu hình lưu trên đĩa.
 
 - Frontend: `https://127.0.0.1:5173`
 - DMS backend: `http://127.0.0.1:8000`

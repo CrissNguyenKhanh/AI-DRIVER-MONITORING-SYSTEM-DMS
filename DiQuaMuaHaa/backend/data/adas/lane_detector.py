@@ -32,9 +32,10 @@ def build_lane_geometry(
         "corridor": [],
         "confidence": 0.0,
         "status": "not_detected",
+        "reason": "no_lane_evidence",
     }
     if width <= 0 or height <= 0:
-        return {**empty, "status": "invalid_geometry"}
+        return {**empty, "status": "invalid_geometry", "reason": "geometry_rejected"}
     if left is None and right is None:
         return empty
 
@@ -47,6 +48,7 @@ def build_lane_geometry(
             key: [_point(*line[0], width, height), _point(*line[1], width, height)],
             "confidence": round(min(0.3, max(0.0, confidence)), 4),
             "status": "partial",
+            "reason": "one_boundary_missing",
         }
 
     (lbx, lby), (ltx, lty) = left
@@ -66,7 +68,7 @@ def build_lane_geometry(
         and rtx <= rbx
     )
     if not valid:
-        return {**empty, "status": "invalid_geometry"}
+        return {**empty, "status": "invalid_geometry", "reason": "geometry_rejected"}
 
     left_points = [_point(lbx, lby, width, height), _point(ltx, lty, width, height)]
     right_points = [_point(rbx, rby, width, height), _point(rtx, rty, width, height)]
@@ -82,6 +84,7 @@ def build_lane_geometry(
         "corridor": [left_points[1], right_points[1], right_points[0], left_points[0]],
         "confidence": round(max(0.0, min(1.0, confidence)), 4),
         "status": "detected",
+        "reason": None,
     }
 
 
@@ -91,11 +94,15 @@ class LaneDetector:
         self._previous_left: LaneLine | None = None
         self._previous_right: LaneLine | None = None
         self._missing_frames = 0
+        self._curves = {}
+        self._previous_curves = {}
 
     def reset(self) -> None:
         self._previous_left = None
         self._previous_right = None
         self._missing_frames = 0
+        self._curves.clear()
+        self._previous_curves.clear()
 
     def _fit_side(
         self,
@@ -108,15 +115,15 @@ class LaneDetector:
         center_x = frame_width / 2
         for x1, y1, x2, y2 in segments:
             dx = x2 - x1
-            if dx == 0:
+            dy = y2 - y1
+            if dy == 0:
                 continue
-            slope = (y2 - y1) / dx
-            if abs(slope) < self.config.lane_min_abs_slope:
+            if dx != 0 and abs(dy / dx) < self.config.lane_min_abs_slope:
                 continue
             midpoint = (x1 + x2) / 2
-            if side == "left" and (slope >= 0 or midpoint >= center_x):
+            if side == "left" and midpoint >= center_x:
                 continue
-            if side == "right" and (slope <= 0 or midpoint <= center_x):
+            if side == "right" and midpoint <= center_x:
                 continue
             points.extend(((float(x1), float(y1)), (float(x2), float(y2))))
 
@@ -126,12 +133,25 @@ class LaneDetector:
         xs = np.asarray([p[0] for p in points], dtype=np.float64)
         try:
             x_from_y = np.polyfit(ys, xs, 1)
+            residual = np.abs(xs - np.polyval(x_from_y, ys))
+            keep = residual <= max(8.0, 2.5 * float(np.median(residual)))
+            if keep.sum() >= 4:
+                ys, xs = ys[keep], xs[keep]
+                x_from_y = np.polyfit(ys, xs, 1)
+            if len(np.unique(ys)) >= 6 and np.ptp(ys) > frame_height * .2:
+                candidate = np.polyfit(ys / frame_height, xs / frame_width, 2)
+                linear_error = np.mean((xs - np.polyval(x_from_y, ys)) ** 2)
+                curve_error = np.mean((xs - np.polyval(candidate, ys / frame_height) * frame_width) ** 2)
+                if curve_error < linear_error * .8 and abs(candidate[0]) < 2:
+                    x_from_y = candidate * frame_width / np.array([frame_height ** 2, frame_height, 1])
         except (TypeError, ValueError, np.linalg.LinAlgError):
             return None
-        y_bottom = float(frame_height - 1)
+        y_bottom = float(min(frame_height - 1, frame_height * self.config.lane_roi_bottom))
         y_top = float(int(frame_height * self.config.lane_roi_top))
         x_bottom = float(np.polyval(x_from_y, y_bottom))
         x_top = float(np.polyval(x_from_y, y_top))
+        self._curves[side] = tuple((float(np.polyval(x_from_y, y)), float(y))
+                                   for y in np.linspace(y_bottom, y_top, 12))
         return ((x_bottom, y_bottom), (x_top, y_top))
 
     def _smooth(self, previous: LaneLine | None, current: LaneLine | None) -> LaneLine | None:
@@ -154,23 +174,30 @@ class LaneDetector:
         if frame is None or frame.ndim != 3 or frame.shape[0] < 80 or frame.shape[1] < 120:
             return build_lane_geometry(None, None, 1, 1)
         height, width = frame.shape[:2]
+        self._curves.clear()
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
         edges = cv2.Canny(
             blurred, self.config.lane_canny_low, self.config.lane_canny_high
         )
         mask = np.zeros_like(edges)
+        bottom_y = min(height - 1, int(height * self.config.lane_roi_bottom))
         polygon = np.asarray(
             [[
-                (int(width * 0.06), height - 1),
-                (int(width * 0.41), int(height * self.config.lane_roi_top)),
-                (int(width * 0.59), int(height * self.config.lane_roi_top)),
-                (int(width * 0.94), height - 1),
+                (int(width * 0.02), bottom_y),
+                (int(width * 0.08), int(height * self.config.lane_roi_top)),
+                (int(width * 0.92), int(height * self.config.lane_roi_top)),
+                (int(width * 0.98), bottom_y),
             ]],
             dtype=np.int32,
         )
         cv2.fillPoly(mask, polygon, 255)
         roi = cv2.bitwise_and(edges, mask)
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        white = cv2.inRange(hsv, (0, 0, 130), (180, 95, 255))
+        yellow = cv2.inRange(hsv, (12, 60, 80), (42, 255, 255))
+        markings = cv2.dilate(cv2.bitwise_or(white, yellow), np.ones((5, 5), np.uint8))
+        roi = cv2.bitwise_and(roi, markings)
         lines = cv2.HoughLinesP(
             roi,
             1,
@@ -192,6 +219,20 @@ class LaneDetector:
                 left, right, width, height, confidence=0.55 + 0.4 * support
             )
             if result["status"] == "detected":
+                curves = {side: self._smooth(self._previous_curves.get(side), self._curves[side])
+                          for side in ("left", "right")}
+                if any(not (0 <= l[0] < r[0] <= width and r[0] - l[0] >= width * .04)
+                       for l, r in zip(curves["left"], curves["right"])):
+                    return {**build_lane_geometry(None, None, width, height),
+                            "status": "invalid_geometry", "reason": "curve_geometry_rejected"}
+                result["left_lane"] = [_point(*p, width, height) for p in curves["left"]]
+                result["right_lane"] = [_point(*p, width, height) for p in curves["right"]]
+                result["lane_center"] = [_point((l[0] + r[0]) / 2, l[1], width, height)
+                                          for l, r in zip(curves["left"], curves["right"])]
+                result["corridor"] = result["left_lane"][::-1] + result["right_lane"]
+                result["debug"] = {"segments": len(segments), "roi_top": self.config.lane_roi_top,
+                                   "roi_bottom": self.config.lane_roi_bottom, "method": "robust_polynomial_hough"}
+                self._previous_curves = curves
                 self._previous_left, self._previous_right = left, right
                 self._missing_frames = 0
             return result
@@ -205,6 +246,7 @@ class LaneDetector:
             result = build_lane_geometry(left, right, width, height, confidence=0.4)
             if result["status"] == "detected":
                 result["status"] = "temporarily_lost"
+                result["reason"] = "boundary_occluded_temporal_hold"
                 result["confidence"] = round(
                     max(0.2, 0.4 - self._missing_frames * 0.06), 4
                 )
@@ -225,5 +267,6 @@ class LaneDetector:
                 confidence=max(0.12, 0.38 - self._missing_frames * 0.07),
             )
             result["status"] = "temporarily_lost"
+            result["reason"] = "no_current_evidence_temporal_hold"
             return result
         return build_lane_geometry(None, None, width, height)

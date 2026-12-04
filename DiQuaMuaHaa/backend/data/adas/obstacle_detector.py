@@ -25,7 +25,20 @@ class RoadObjectDetector:
 
     def _default_loader(self, path: str) -> Any:
         from ultralytics import YOLO  # Lazy optional dependency.
+        import torch
 
+        # Old Ultralytics calls torch.load without weights_only. Keep PyTorch's
+        # restricted unpickler; allow only the known YOLOv8 graph classes.
+        from ultralytics.nn.tasks import DetectionModel
+        from ultralytics.nn.modules import Bottleneck, C2f, Concat, Conv, Detect, DFL, SPPF
+        if hasattr(torch.serialization, "safe_globals"):
+            with torch.serialization.safe_globals([
+                DetectionModel, Bottleneck, C2f, Concat, Conv, Detect, DFL, SPPF,
+                torch.nn.Sequential, torch.nn.ModuleList, torch.nn.Conv2d,
+                torch.nn.BatchNorm2d, torch.nn.SiLU, torch.nn.MaxPool2d,
+                torch.nn.Upsample,
+            ]):
+                return YOLO(path)
         return YOLO(path)
 
     def ensure_loaded(self) -> bool:
@@ -71,7 +84,7 @@ class RoadObjectDetector:
         try:
             prediction = self._model.predict(
                 source=frame,
-                conf=self.config.object_confidence,
+                conf=min(0.1, self.config.object_confidence),
                 imgsz=self.config.object_image_size,
                 verbose=False,
             )[0]
@@ -90,6 +103,8 @@ class RoadObjectDetector:
             if label not in allowed:
                 continue
             x1, y1, x2, y2 = [float(value) for value in coords]
+            if not np.isfinite([x1, y1, x2, y2, confidence]).all():
+                continue
             x1, y1 = max(0.0, x1), max(0.0, y1)
             x2, y2 = min(float(width), x2), min(float(height), y2)
             if x2 <= x1 or y2 <= y1:

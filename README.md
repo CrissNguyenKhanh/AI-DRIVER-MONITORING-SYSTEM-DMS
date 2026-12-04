@@ -4,7 +4,7 @@
 
 # AI Driver Monitoring System (DMS)  
 
-**Webcam-based behavior monitoring (phone, smoking, hand activity, drowsiness) + driver identity verification + Telegram owner approval + driving session logs (fleet demo).**
+**Webcam-based behavior monitoring (phone, hand activity, drowsiness) + driver identity verification + Telegram owner approval + driving session logs (fleet demo). Smoking is fail-closed until a validated image detector is available.**
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
@@ -84,7 +84,7 @@ flowchart LR
 | Area | Description |
 |------|-------------|
 | **Face / expression state** | Landmark or base64 frame input, classified by `landmark_model.pkl`. |
-| **Smoking detection** | Frame-based smoking classification (REST and Socket mode). |
+| **Smoking detection** | Fail-closed/unavailable: the former landmark-only classifier cannot see cigarettes or smoke. |
 | **Phone detection** | Landmark classifier and/or YOLO detection via `phone_frame` -> `phone_result`. |
 | **Hand activity** | Hand landmark extraction + gesture/state classification. |
 | **Driver identity** | Register/verify driver embeddings, owner binding, Telegram Accept/Reject decision flow. |
@@ -272,6 +272,8 @@ Open `https://127.0.0.1:5173` and accept the development certificate if prompted
 |----------|---------|
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token |
 | `TELEGRAM_WEBHOOK_SECRET` | Secret token for webhook verification |
+| `TELEGRAM_UPDATE_MODE` | `polling` for one-process local development; `webhook` for hosted deployments |
+| `TELEGRAM_POLLING_TIMEOUT_SECONDS` | Long-poll timeout in seconds (default `25`, max `50`) |
 | `DMS_ADMIN_BOOTSTRAP_SECRET` | Out-of-band secret used only to create a short-lived admin session |
 | `DMS_AUTH_SESSION_TTL_HOURS` | Driver session lifetime (default: 168 hours) |
 | `DMS_ADMIN_SESSION_TTL_HOURS` | Admin session lifetime (default: 12 hours) |
@@ -280,6 +282,7 @@ Open `https://127.0.0.1:5173` and accept the development certificate if prompted
 | `IDENTITY_SIM_THRESHOLD` | Face similarity threshold |
 | `IDENTITY_MIN_REGISTER_SAMPLES` / `IDENTITY_MIN_VERIFY_SAMPLES` | Min samples for register/verify |
 | `IDENTITY_DECISION_TIMEOUT_SEC` | Owner decision timeout |
+| `DISABLE_SMOKING_DETECT` | Keep at `1`; landmark-only smoking inference is intentionally rejected |
 | `ADAS_OBJECT_MODEL_PATH` | Optional local road-object YOLO model path |
 | `DISABLE_ADAS_OBJECT_DETECTOR` | Set to `1` to run lane-only simulation |
 | `ADAS_OBJECT_INTERVAL` | Object inference sampling interval (default: every 3 accepted frames) |
@@ -300,7 +303,7 @@ creates an account when `LEGACY_MEDICAL_ADMIN_USERNAME` and
 | `GET` | `/health` | Health + model load state |
 | `POST` | `/api/landmark/predict` | Predict from landmark vector |
 | `POST` | `/api/landmark/predict_from_frame` | Predict from base64 frame |
-| `POST` | `/api/smoking/predict_from_frame` | Smoking classifier |
+| `POST` | `/api/smoking/predict_from_frame` | Returns unavailable until an image detector is integrated |
 | `POST` | `/api/phone/predict_from_frame` | Phone classifier (landmark branch) |
 | `POST` | `/api/phone/detect_from_frame` | Phone detection variant |
 | `POST` | `/api/hand/predict` | Hand landmarks |
@@ -337,7 +340,7 @@ only in page memory and must never be placed in `.env` values exposed through `V
 | Emit | Receive | Payload |
 |------|---------|---------|
 | `phone_frame` | `phone_result` | `{ image: base64 } -> { boxes: [...] }` |
-| `smoking_frame` | `smoking_result` | frame -> smoking label/probability |
+| `smoking_frame` | `smoking_result` | Fail-closed; FaceMesh is not accepted as smoking evidence |
 
 ---
 
@@ -379,17 +382,20 @@ stateDiagram-v2
 
 ## Model Training
 
-1. Collect data with scripts in `backend/driver_training/collect/`.
-2. Train with scripts in `backend/driver_training/train/`.
-3. Place trained artifacts in `backend/driver_training/models/` with expected filenames (for example `landmark_model.pkl`, `phone_yolo.pt`).
+1. Collect licensed/provenanced data with scripts in `backend/driver_training/collect/`.
+2. Add subject/session manifests so adjacent frames cannot leak across train/validation/test.
+3. Train candidate-only artifacts with scripts in `backend/driver_training/train/`.
+4. Promote to runtime filenames only after an independent benchmark beats the baseline; the training scripts deliberately refuse to overwrite runtime artifacts.
 
 ---
 
 ## Model and Data Assets
 
 The repository currently tracks the runtime artifacts `landmark_model.pkl`,
-`hand_model.pkl`, and `phone_yolo.onnx`. It also tracks the primary landmark and
-smoking CSV files used by the training scripts. These files make a fresh clone
+`hand_model.pkl`, and `phone_yolo.onnx`. The smoking landmark CSV remains useful
+only for offline experiments; its derived classifier is deliberately excluded
+because facial geometry cannot establish that a cigarette or smoke is present.
+These files make a fresh clone
 more reproducible, but they account for most of the repository size and should
 be reviewed before publishing or changing the model supply chain.
 

@@ -1,4 +1,10 @@
 import os  # noqa: E402
+from pathlib import Path
+
+# Manual python app.py and the PowerShell launcher share the same config source.
+# Explicit process environment (e.g. isolated tests) always takes precedence.
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).resolve().with_name('.env'), override=False)
 
 # Giảm xung đột BLAS đa luồng với eventlet/gunicorn (tránh crash im lặng → 500 HTML, mất CORS)
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -14,8 +20,9 @@ if os.name != "nt":
 
     eventlet.monkey_patch()  # Must run before importing Flask/SocketIO.
 
-from data.api.api import app, socketio  # noqa: E402
+from data.api.api import app, socketio, start_telegram_update_receiver  # noqa: E402
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
-    socketio.run(app, host="0.0.0.0", port=port, debug=False, allow_unsafe_werkzeug=True)
+    start_telegram_update_receiver()
+    socketio.run(app, host=os.environ.get('DMS_BIND_HOST', '0.0.0.0'), port=port, debug=False, allow_unsafe_werkzeug=True)

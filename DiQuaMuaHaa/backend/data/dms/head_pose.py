@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -14,11 +15,15 @@ REQUIRED_POSE_INDICES = frozenset(POSE_LANDMARK_INDICES)
 FACE_MODEL_POINTS = np.array(
     [
         (0.0, 0.0, 0.0),
-        (0.0, -330.0, -65.0),
-        (-225.0, 170.0, -135.0),
-        (225.0, 170.0, -135.0),
-        (-150.0, -150.0, -125.0),
-        (150.0, -150.0, -125.0),
+        # OpenCV image-space Y grows downwards.  Keeping the common
+        # Y-up sample model here makes a frontal MediaPipe face solve to the
+        # equivalent 180-degree pitch/roll branch.  These points deliberately
+        # use camera/image-space Y so neutral faces solve close to zero.
+        (0.0, 330.0, -65.0),
+        (-225.0, -170.0, -135.0),
+        (225.0, -170.0, -135.0),
+        (-150.0, 150.0, -125.0),
+        (150.0, 150.0, -125.0),
     ],
     dtype=np.float64,
 )
@@ -30,6 +35,7 @@ class PoseEstimate:
     pitch: float
     roll: float
     confidence: float
+    reprojection_error: float | None = None
 
 
 def camera_matrix(width: int, height: int) -> np.ndarray:
@@ -45,29 +51,36 @@ class HeadPoseEstimator:
 
     def __init__(self, cv_module: Any | None = None):
         self._cv = cv_module
+        self.last_reason = "not_run"
+
+    def _fail(self, reason: str) -> None:
+        self.last_reason = reason
+        return None
 
     def estimate(
         self, points: Mapping[int, Point3D], frame_width: int, frame_height: int
     ) -> PoseEstimate | None:
         if frame_width <= 0 or frame_height <= 0:
-            return None
+            return self._fail("invalid_frame_size")
         try:
             normalized = np.array(
                 [(points[index][0], points[index][1]) for index in POSE_LANDMARK_INDICES],
                 dtype=np.float64,
             )
         except (KeyError, TypeError, ValueError, IndexError):
-            return None
+            return self._fail("landmarks_missing")
         if normalized.shape != (6, 2) or not np.isfinite(normalized).all():
-            return None
+            return self._fail("landmarks_invalid")
         if (normalized < -0.2).any() or (normalized > 1.2).any():
-            return None
+            return self._fail("landmarks_out_of_bounds")
         face_width = abs(normalized[3, 0] - normalized[2, 0])
         face_height = abs(normalized[1, 1] - (normalized[2, 1] + normalized[3, 1]) / 2.0)
         if face_width < 0.035 or face_height < 0.04:
-            return None
+            return self._fail("face_too_small")
 
         image_points = normalized * np.array([frame_width, frame_height], dtype=np.float64)
+        intrinsic_matrix = camera_matrix(frame_width, frame_height)
+        distortion = np.zeros((4, 1), dtype=np.float64)
         cv = self._cv
         if cv is None:
             import cv2 as cv  # noqa: PLC0415
@@ -75,21 +88,72 @@ class HeadPoseEstimator:
             success, rotation_vector, translation_vector = cv.solvePnP(
                 FACE_MODEL_POINTS,
                 image_points,
-                camera_matrix(frame_width, frame_height),
-                np.zeros((4, 1), dtype=np.float64),
+                intrinsic_matrix,
+                distortion,
                 flags=cv.SOLVEPNP_ITERATIVE,
             )
             if not success:
-                return None
+                return self._fail("solvepnp_failed")
+            translation = np.asarray(translation_vector, dtype=np.float64).reshape(-1)
+            if (
+                translation.size < 3
+                or not np.isfinite(translation).all()
+                or translation[2] <= 0.0
+            ):
+                return self._fail("translation_invalid")
             rotation_matrix, _ = cv.Rodrigues(rotation_vector)
             angles = cv.RQDecomp3x3(rotation_matrix)[0]
-            pitch, yaw, roll = (float(angles[0]), float(angles[1]), float(angles[2]))
+            pitch, yaw, roll = (_wrap_degrees(float(value)) for value in angles[:3])
+            projected, _ = cv.projectPoints(
+                FACE_MODEL_POINTS,
+                rotation_vector,
+                translation_vector,
+                intrinsic_matrix,
+                distortion,
+            )
+            residual = projected.reshape(-1, 2) - image_points
+            reprojection_error = float(
+                np.sqrt(np.mean(np.sum(np.square(residual), axis=1)))
+            )
         except Exception:
-            return None
-        if not all(math.isfinite(value) for value in (yaw, pitch, roll)):
-            return None
-        confidence = min(1.0, max(0.0, (face_width - 0.035) / 0.12))
-        return PoseEstimate(yaw=yaw, pitch=pitch, roll=roll, confidence=confidence)
+            return self._fail("solver_exception")
+        if not all(
+            math.isfinite(value)
+            for value in (yaw, pitch, roll, reprojection_error)
+        ):
+            return self._fail("angles_invalid")
+
+        # A six-point fit outside the observable frontal/side-face range is
+        # less trustworthy than an unavailable result.  Returning None keeps
+        # bad geometry from becoming a false driver-distraction alarm.
+        if abs(yaw) > 90.0 or abs(pitch) > 90.0 or abs(roll) > 90.0:
+            return self._fail("implausible_rotation")
+        face_width_pixels = face_width * frame_width
+        # Six generic 3-D anchor points cannot fit every real face at the old
+        # 12% limit. Keep a measured reprojection gate, but reflect poorer fits
+        # in confidence instead of turning valid FaceMesh tracking into UNKNOWN.
+        maximum_error = max(5.0, face_width_pixels * 0.20)
+        if reprojection_error > maximum_error:
+            return self._fail("reprojection_error_high")
+
+        size_confidence = min(1.0, max(0.0, (face_width - 0.035) / 0.12))
+        fit_confidence = min(1.0, max(0.0, 1.0 - reprojection_error / maximum_error))
+        confidence = size_confidence * (0.5 + 0.5 * fit_confidence)
+        self.last_reason = "ok"
+        return PoseEstimate(
+            yaw=yaw,
+            pitch=pitch,
+            roll=roll,
+            confidence=confidence,
+            reprojection_error=reprojection_error,
+        )
+
+
+def _wrap_degrees(value: float) -> float:
+    """Normalize OpenCV Euler output to one stable signed revolution."""
+
+    wrapped = (value + 180.0) % 360.0 - 180.0
+    return 0.0 if abs(wrapped) < 1e-9 else wrapped
 
 
 def classify_direction(
@@ -118,21 +182,44 @@ class HeadPoseTracker:
         pitch_threshold: float,
         exit_margin: float,
         smoothing_alpha: float,
+        neutral_calibration_samples: int = 6,
     ):
         self.yaw_threshold = yaw_threshold
         self.pitch_threshold = pitch_threshold
         self.exit_margin = exit_margin
         self.alpha = smoothing_alpha
+        self.neutral_calibration_samples = neutral_calibration_samples
         self._pose: PoseEstimate | None = None
         self.direction = "UNKNOWN"
+        self.last_reason = "estimate_unavailable"
+        self.neutral_yaw = 0.0
+        self.neutral_pitch = 0.0
+        self._neutral_samples: list[tuple[float, float]] = []
 
     def reset(self) -> None:
         self._pose = None
         self.direction = "UNKNOWN"
+        self.last_reason = "estimate_unavailable"
+        self.neutral_yaw = 0.0
+        self.neutral_pitch = 0.0
+        self._neutral_samples.clear()
 
     def update(self, estimate: PoseEstimate | None) -> tuple[PoseEstimate | None, str]:
+        self.last_reason = "ok"
+        if estimate is not None and (not all(np.isfinite(v) for v in
+                (estimate.yaw, estimate.pitch, estimate.roll, estimate.confidence))
+                or estimate.confidence < 0.2):
+            self.last_reason = "confidence_low"
+            self._pose = None
+            self.direction = "UNKNOWN"
+            return None, "UNKNOWN"
         if estimate is None:
-            self.reset()
+            self.last_reason = "estimate_unavailable"
+            # A dropped/invalid frame clears the live direction so distraction
+            # timers cannot accumulate, but keeps a completed neutral calibration.
+            # The analyzer's explicit session reset still clears calibration.
+            self._pose = None
+            self.direction = "UNKNOWN"
             return None, "UNKNOWN"
         if self._pose is None:
             smoothed = estimate
@@ -143,14 +230,44 @@ class HeadPoseTracker:
                 pitch=a * estimate.pitch + (1.0 - a) * self._pose.pitch,
                 roll=a * estimate.roll + (1.0 - a) * self._pose.roll,
                 confidence=a * estimate.confidence + (1.0 - a) * self._pose.confidence,
+                reprojection_error=estimate.reprojection_error,
             )
-        self._pose = smoothed
-        if self._inside_current_hysteresis(smoothed):
-            return smoothed, self.direction
-        self.direction = classify_direction(
-            smoothed.yaw, smoothed.pitch, self.yaw_threshold, self.pitch_threshold
+        # Calibrate only near the geometrically neutral branch. This corrects
+        # small per-camera offsets without teaching an off-road pose as forward.
+        if (
+            len(self._neutral_samples) < self.neutral_calibration_samples
+            and smoothed.confidence >= 0.2
+            and abs(smoothed.yaw) <= 10.0
+            and abs(smoothed.pitch) <= 10.0
+        ):
+            self._neutral_samples.append((smoothed.yaw, smoothed.pitch))
+            if len(self._neutral_samples) >= self.neutral_calibration_samples:
+                self.neutral_yaw = statistics.median(x[0] for x in self._neutral_samples)
+                self.neutral_pitch = statistics.median(x[1] for x in self._neutral_samples)
+        adjusted = PoseEstimate(
+            yaw=smoothed.yaw - self.neutral_yaw,
+            pitch=smoothed.pitch - self.neutral_pitch,
+            roll=smoothed.roll,
+            confidence=smoothed.confidence,
+            reprojection_error=smoothed.reprojection_error,
         )
-        return smoothed, self.direction
+        self._pose = smoothed
+        if self._inside_current_hysteresis(adjusted):
+            return adjusted, self.direction
+        self.direction = classify_direction(
+            adjusted.yaw, adjusted.pitch, self.yaw_threshold, self.pitch_threshold
+        )
+        return adjusted, self.direction
+
+    @property
+    def calibration(self) -> dict[str, float | int | bool]:
+        return {
+            "ready": len(self._neutral_samples) >= self.neutral_calibration_samples,
+            "samples": len(self._neutral_samples),
+            "required_samples": self.neutral_calibration_samples,
+            "neutral_yaw": self.neutral_yaw,
+            "neutral_pitch": self.neutral_pitch,
+        }
 
     def _inside_current_hysteresis(self, pose: PoseEstimate) -> bool:
         yaw_exit = max(0.0, self.yaw_threshold - self.exit_margin)
