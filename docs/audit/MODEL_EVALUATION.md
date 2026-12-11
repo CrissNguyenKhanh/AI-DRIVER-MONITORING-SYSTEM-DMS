@@ -79,3 +79,5 @@ Hai candidate, license code, published latency/hardware và bước evaluation n
 ## V9 checkpoint (2026-12-11)
 
 Artifact byte presence and SHA-256 are recorded in `docs/ai/MODEL_REGISTRY.md`. The V9 Phone Study adds synchronized normalized box/origin scalars but has no independent target labels or promoted predictor; target accuracy remains BLOCKED. ADAS `.pt` trust-gate tests use synthetic bytes and an injected loader, not real model inference. No current precision, recall, FAR/FRR, mAP, webcam FPS, or latency benchmark was obtained.
+
+PERCLOS V9 follow-up (2026-12-11): mark_missing() no longer assigns the previous eye state to an interval with an unobserved endpoint. Synthetic attention tests 22/22 PASS; real fatigue sensitivity, false alerts, and recovery latency remain NOT VERIFIED.

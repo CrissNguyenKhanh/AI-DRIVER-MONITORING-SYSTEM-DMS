@@ -121,6 +121,17 @@ class PerclosTests(unittest.TestCase):
         perclos.update(3.0, False)
         self.assertLess(perclos.value(3.0).observed_seconds, 1.0)
 
+    def test_missing_eye_endpoint_does_not_invent_closed_exposure(self):
+        perclos = TimestampPerclos(10.0, 0.1, 0.75)
+        perclos.update(0.0, True)
+        missing = perclos.mark_missing(0.7)
+        self.assertEqual(missing.observed_seconds, 0.0)
+        self.assertIsNone(missing.value)
+        perclos.update(0.8, True)
+        recovered = perclos.update(1.0, True)
+        self.assertAlmostEqual(recovered.observed_seconds, 0.2)
+        self.assertAlmostEqual(recovered.value, 1.0)
+
 
 class HeadPoseTests(unittest.TestCase):
     def test_solve_pnp_returns_finite_pose_for_projected_face(self):

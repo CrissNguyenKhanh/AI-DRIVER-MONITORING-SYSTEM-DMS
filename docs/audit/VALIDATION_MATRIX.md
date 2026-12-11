@@ -197,3 +197,5 @@ kết quả cuối ở bảng là của source cuối phiên, không dùng kết
 ## V9 focused checkpoint (2026-12-11)
 
 Phone/Gaze Node tests: 28/28 PASS (synthetic/unit). ADAS Python tests: 16/16 PASS (unit/in-process with synthetic loader). Full backend unittest: 207 PASS / 1 SKIP (208 total). Full frontend Node suite: 249/249 PASS. Frontend lint: exit 0, two unrelated existing hook warnings. Frontend build with `VITE_API_BASE=/`: exit 0, >500 kB Three.js chunk warning. `git diff --check`: exit 0. Browser, real webcam, ADAS real-weight inference, identity/PAD, dataset accuracy, and live remote SHA: NOT VERIFIED in this checkpoint. See `docs/ai/CURRENT_HANDOFF.md`.
+
+After the PERCLOS missing-endpoint correction, python -B -m unittest tests.test_dms_attention -v: 22/22 PASS. The earlier full backend result predates this focused edit; no repeated full suite was needed for the isolated timing seam.

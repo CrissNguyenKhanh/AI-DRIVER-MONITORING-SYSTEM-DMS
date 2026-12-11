@@ -14,5 +14,6 @@ Updated 2026-12-11. This is a focused continuation of existing audits, not a new
 
 - `health.json` was untracked before V9 and remains untouched. Source branch was created from V8 HEAD `52d8666`; local tracking ref matched HEAD, live GitHub verification failed because network access was unavailable.
 - Existing Phone Study v2 lacked paired normalized box and eye-origin scalars. V9 adds them only to opt-in exports when context, age, synchronization, frame ID, and geometry pass validation. No target predictor or runtime warning is enabled.
+- `TimestampPerclos.mark_missing()` previously accrued the last eye state up to the missing timestamp. V9 excludes that unobserved interval; valid-to-valid intervals remain time-weighted. This is a synthetic regression fix, not a measured fatigue-quality gain.
 - The local road `.pt` artifact exists. Before V9, `RoadObjectDetector.ensure_loaded()` could invoke Ultralytics on it without an explicit digest/trust gate. V9 blocks that path by default and reports the reason; simulation risk remains uncertain.
 - No independent labels, real webcam, face identity/PAD dataset, model licensing review, or current inference benchmarks were available in this checkpoint. No accuracy, false-alert, FAR/FRR, or physical-distance claim is made.

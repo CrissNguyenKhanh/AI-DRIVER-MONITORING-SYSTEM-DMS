@@ -32,7 +32,8 @@ class TimestampPerclos:
 
     def mark_missing(self, timestamp: float) -> PerclosResult:
         self._validate_timestamp(timestamp)
-        self._append_previous_interval(timestamp)
+        # A missing endpoint cannot justify carrying the last eye state into
+        # the unobserved interval, even when the gap is shorter than max_gap.
         self._last_timestamp = None
         self._last_closed = None
         return self.value(timestamp)
