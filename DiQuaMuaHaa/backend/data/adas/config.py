@@ -45,6 +45,8 @@ class ADASConfig:
     side_safe_score: float = 0.38
     object_model_path: Path = Path("road_yolo.pt")
     object_detector_enabled: bool = True
+    allow_trusted_pt_models: bool = False
+    object_model_sha256: str = ""
     tracking_max_age_s: float = 2.0
     tracking_history_size: int = 30
     depth_enabled: bool = False
@@ -84,6 +86,8 @@ def load_adas_config(base_dir: Path) -> ADASConfig:
         ),
         object_model_path=model_path.resolve(),
         object_detector_enabled=os.getenv("DISABLE_ADAS_OBJECT_DETECTOR", "0") != "1",
+        allow_trusted_pt_models=os.getenv("ALLOW_TRUSTED_LOCAL_PT_MODELS", "0") == "1",
+        object_model_sha256=os.getenv("ADAS_OBJECT_MODEL_SHA256", "").strip().lower(),
         tracking_max_age_s=_env_float("ADAS_TRACK_MAX_AGE_S", 2.0, 0.25, 10.0),
         depth_enabled=os.getenv("ADAS_DEPTH_ENABLED", "0") == "1",
         depth_model_path=(base_dir / os.getenv(

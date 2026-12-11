@@ -4,6 +4,7 @@ const tokenPattern=/^[pr]-[a-f0-9]{32}$/;
 export const validParticipantToken=value=>typeof value==='string' && /^p-[a-f0-9]{32}$/.test(value);
 export function studyToken(prefix){return `${prefix}-${crypto.randomUUID().replaceAll('-','')}`;}
 const finite=value=>Number.isFinite(value) ? value : null;
+const unit=value=>Number.isFinite(value) && value>=0 && value<=1 ? value : null;
 const known=(value,allowed)=>allowed.includes(value) ? value : 'UNKNOWN';
 
 /** Explicit opt-in, RAM only, scalar allowlist. Task/scenario is never a ground-truth label. */
@@ -36,6 +37,10 @@ export class PhoneStudyRecorder {
     if(!Number.isFinite(now) || now<this.started || now-this.started>600000 || this.rows.length>=1200){this.stop('LIMIT_OR_CLOCK');return;}
     if(this.rows.length && now-this.started-this.rows.at(-1).t_ms<500)return;
     const g=runtime.l2csGaze || {},p=runtime.phone || {},a=runtime.phoneAttention || {},sync=g.synchronization || {};
+    const geometry=sync.targetGeometry || {},box=geometry.phoneBox || {},origin=geometry.gazeOrigin || {};
+    const geometryValid=Number.isSafeInteger(geometry.phoneFrameId) && geometry.phoneFrameId>0 &&
+      [box.x1,box.y1,box.x2,box.y2,origin.x,origin.y].every(v=>unit(v)!==null) &&
+      box.x2>box.x1 && box.y2>box.y1;
     this.rows.push({sample_index:this.rows.length,t_ms:Math.round(now-this.started),
       scenario:known(scenario,PHONE_STUDY_SCENARIOS),face:known(runtime.faceState?.state,['FACE_DETECTED','NO_FACE','FACE_PARTIAL','FACE_UNRELIABLE']),
       phone_prediction:known(p.status,['PHONE_DETECTED','NO_PHONE','LOW_CONFIDENCE','MODEL_UNAVAILABLE','STREAM_ERROR','AWAITING_FRAME']),
@@ -46,6 +51,10 @@ export class PhoneStudyRecorder {
       reference_zone:known(g.zone?.zone,['REFERENCE_FORWARD','REFERENCE_LEFT','REFERENCE_RIGHT','REFERENCE_UP','REFERENCE_DOWN']),
       gaze_inference_ms:finite(g.inference_ms),gaze_request_hz:finite(g.requestFps),gaze_accepted_hz:finite(g.fps),
       gaze_age_ms:finite(sync.gazeAgeMs),phone_age_ms:finite(sync.phoneAgeMs),sync_gap_ms:finite(sync.gapMs),
+      paired_phone_frame_id:geometryValid ? geometry.phoneFrameId : null,
+      phone_box_x1:geometryValid ? box.x1 : null,phone_box_y1:geometryValid ? box.y1 : null,
+      phone_box_x2:geometryValid ? box.x2 : null,phone_box_y2:geometryValid ? box.y2 : null,
+      gaze_origin_x:geometryValid ? origin.x : null,gaze_origin_y:geometryValid ? origin.y : null,
       gaze_requested:finite(g.performance?.requested),gaze_accepted:finite(g.performance?.accepted),
       gaze_stale_drops:finite(g.performance?.stale),gaze_errors:finite(g.performance?.errors),
       fusion:known(g.fusion?.state,['PHONE_NOT_DETECTED','PHONE_VISIBLE','GAZE_FORWARD','GAZE_DOWN','GAZE_TARGET_UNKNOWN'])});

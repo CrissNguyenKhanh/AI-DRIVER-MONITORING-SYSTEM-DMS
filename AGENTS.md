@@ -1,5 +1,7 @@
 # DMS repository instructions
 
+At the beginning of each new task, read docs/ai/CURRENT_HANDOFF.md first, then docs/ai/PROJECT_MEMORY.md only when needed. Read source files relevant to the current task, not the entire repository. At the end of each completed milestone, update CURRENT_HANDOFF.md and NEXT_TASKS.md. Preserve other agents' work and do not repeat completed audits.
+
 The active development worktree is `D:\mirofish\dms-master-v3`. Read `docs/RUN_PROJECT.md` for setup and `docs/audit/VALIDATION_MATRIX.md` for current verification limits. The original sibling repository owns the common `.git`; do not move or remove it as workspace cleanup.
 
 ## Scope and preservation

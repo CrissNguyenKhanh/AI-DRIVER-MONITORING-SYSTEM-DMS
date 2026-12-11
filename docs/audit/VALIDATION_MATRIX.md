@@ -193,3 +193,7 @@ Evidence riêng ở `.runtime/dms-v5/`: baseline/final logs, model-probe JSON,
 protected hashes và source snapshots. Không đăng private logs hoặc secrets.
 Các test thất bại do fixture trong quá trình phát triển đã được sửa và chạy lại;
 kết quả cuối ở bảng là của source cuối phiên, không dùng kết quả cũ thay kiểm thử mới.
+
+## V9 focused checkpoint (2026-12-11)
+
+Phone/Gaze Node tests: 28/28 PASS (synthetic/unit). ADAS Python tests: 16/16 PASS (unit/in-process with synthetic loader). Full backend unittest: 207 PASS / 1 SKIP (208 total). Full frontend Node suite: 249/249 PASS. Frontend lint: exit 0, two unrelated existing hook warnings. Frontend build with `VITE_API_BASE=/`: exit 0, >500 kB Three.js chunk warning. `git diff --check`: exit 0. Browser, real webcam, ADAS real-weight inference, identity/PAD, dataset accuracy, and live remote SHA: NOT VERIFIED in this checkpoint. See `docs/ai/CURRENT_HANDOFF.md`.

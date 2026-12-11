@@ -81,3 +81,7 @@ Không schema/data/biometric migration; model cũ và `.env` giữ nguyên. Gaze
 Rollback hẹp: tắt L2CS và hand control bằng UI, hoặc đặt `DMS_GAZE_ENABLED=0` cho tiến trình backend. Snapshot source V6.1 trước V6.2 nằm `.runtime/dms-v6.2/before` (161 files), protected manifest31files. Trước restore phải snapshot các thay đổi mới của người dùng rồi diff/chỉ hoàn tác phần V6.2; không reset worktree hoặc chép đè nguyên thư mục. Không cần xóa checkpoint hay dữ liệu. Nếu rollback hand REST pipeline cũ sẽ tái tạo backend Hands graph; tránh giới thiệu lại duplicate inference.
 
 Live acceptance còn cần MySQL demo kết nối được (hiện2003), rồi webcam/audio/identity/Telegram/history. Không bỏ auth/grants hoặc ép gaze target CONFIRMED để demo khi chưa có adapter benchmark.
+
+## V9 compatibility and rollback (2026-12-11)
+
+No DB/schema/model artifact migration. Phone Study v2 has optional scalar fields; existing evaluator ignores extra keys. ADAS `.pt` loading now requires `ALLOW_TRUSTED_LOCAL_PT_MODELS=1` and a reviewed matching `ADAS_OBJECT_MODEL_SHA256`; an unconfigured installation reports unavailable object detection and `UNCERTAIN` risk. Review provenance/license before enabling. Pre-edit source copies are in ignored `.runtime/v9-phone-geometry-snapshot/` and `.runtime/v9-adas-trust-snapshot/`. Roll back only selected V9 hunks after diffing current files; preserve unrelated changes and do not reset the worktree.

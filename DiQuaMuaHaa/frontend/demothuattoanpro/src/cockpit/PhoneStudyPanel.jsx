@@ -35,6 +35,7 @@ export default function PhoneStudyPanel({runtime,enabled=true}){
     <button className="button-secondary" disabled={recording} onClick={()=>setParticipant(studyToken('p'))}>Tạo mã người tham gia</button>
     <small>Dùng lại cùng mã ngẫu nhiên cho các phiên của cùng người để tách train/validation/test đúng. Không nhập tên thật; mã và góc vẫn là dữ liệu cần giữ riêng.</small>
     <label>Tình huống kiểm thử<select aria-label="Phone study scenario" value={scenario} onChange={e=>setScenario(e.target.value)}>{PHONE_STUDY_SCENARIOS.map(s=><option key={s}>{s}</option>)}</select></label>
+    <small>Khi đồng ý, dữ liệu xuất còn có tọa độ chuẩn hóa của hộp điện thoại và vị trí giữa hai mắt nếu hai nguồn cùng ngữ cảnh, đồng bộ. Đây là số đo chẩn đoán, không chứng minh đang nhìn điện thoại.</small>
     <button className="button-secondary" disabled={!enabled || recording || !consent || !stationary || !validParticipantToken(participant) || !runtime.videoRef.current?.srcObject} onClick={begin}>Start phone study</button>
     <button className="button-secondary" disabled={!recording} onClick={stop}>Stop phone study</button>
     <button className="button-secondary" disabled={recording || !count} onClick={()=>download(JSON.stringify(recorder.current.export(),null,2),'application/json','dms-phone-study.json')}>Export phone study</button>

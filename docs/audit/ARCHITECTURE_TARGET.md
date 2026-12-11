@@ -90,3 +90,7 @@ Giới hạn: legacy `is_owner` còn trong API tương thích; V6 diễn giải 
 `DriverGazeEstimator` là relative iris geometry có hiệu chuẩn trong RAM, không phải target model. `PhoneAttentionAnalyzer` tách object visibility, relative gaze và qualified target evidence theo camera/driver/stream/frame/time. Production không có target adapter được đánh giá nên chặn phone warning khi chỉ có YOLO/nhìn xuống; giữ general distraction riêng. Chỉ `phoneAttention.warning` được dùng cho phone audio/history/bridge. Backend serializer ghi rõ visibility-only, không tự suy gaze.
 
 Không đổi mô hình, identity profile, schema hoặc auth/grants. Positive target adapter chỉ tồn tại trong test fixture. Details/evidence: [V6.1 report](../reviews/DMS-V6.1-AI-VISION-FIX-PROGRESS.md).
+
+## V9 focused seam (2026-12-11)
+
+`pairedTargetGeometry` in the frontend synchronization module emits only bounded, synchronized diagnostic box/origin coordinates to the opt-in Phone Study. It does not feed `PhoneTargetAssociationAdapter` or grant phone confirmation. `RoadObjectDetector` checks local trust plus a pinned SHA-256 before invoking the `.pt` loader. See `docs/ai/AI_SYSTEM_BASELINE.md` and `docs/ai/ADAS_MODEL_STATUS.md`.

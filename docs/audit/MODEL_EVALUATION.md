@@ -75,3 +75,7 @@ Giữ nguyên tất cả artifacts; manifest V6.1 31/31 file bảo vệ không �
 Phone attention positive tests chỉ xác minh thời gian/binding/reset/cooldown bằng synthetic target adapter. Live không có adapter được benchmark; vì vậy phone visible/looking down không được tự thành warning. 31 browser checks dùng fake graph/API/camera và vẽ canvas thật, không đo accuracy gaze.
 
 Hai candidate, license code, published latency/hardware và bước evaluation nằm trong [V6.1 report](../reviews/DMS-V6.1-AI-VISION-FIX-PROGRESS.md). Chưa có latency/precision/recall/FPS webcam thật hoặc dữ liệu đủ để promote model. Cần target labels theo head/phone/driver và thời gian; tách người/phiên, đo false phone warnings mỗi giờ, calibration failures/UNKNOWN rate, target precision/recall và end-to-end latency trước khi tích hợp.
+
+## V9 checkpoint (2026-12-11)
+
+Artifact byte presence and SHA-256 are recorded in `docs/ai/MODEL_REGISTRY.md`. The V9 Phone Study adds synchronized normalized box/origin scalars but has no independent target labels or promoted predictor; target accuracy remains BLOCKED. ADAS `.pt` trust-gate tests use synthetic bytes and an injected loader, not real model inference. No current precision, recall, FAR/FRR, mAP, webcam FPS, or latency benchmark was obtained.

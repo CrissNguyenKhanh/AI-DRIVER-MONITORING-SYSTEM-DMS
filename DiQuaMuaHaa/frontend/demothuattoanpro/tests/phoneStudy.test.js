@@ -24,6 +24,22 @@ test('phone study scalar allowlist excludes identity, face images and secrets; c
   assert.ok(!JSON.stringify(data).includes(secret));assert.ok(!JSON.stringify(data).includes(config.context));
   recorder.clear();assert.equal(recorder.rows.length,0);assert.equal(recorder.meta,null);assert.equal(recorder.reason,'CLEARED');assert.throws(()=>recorder.export());
 });
+test('study exports only bounded paired geometry scalars when supplied',()=>{
+  const recorder=new PhoneStudyRecorder();recorder.start(config);
+  recorder.sample(1500,'LOOK_PHONE',{l2csGaze:{synchronization:{targetGeometry:{
+    phoneFrameId:7,phoneBox:{x1:.2,y1:.3,x2:.4,y2:.6,secret:'PRIVATE'},
+    gazeOrigin:{x:.5,y:.2,identity:'PRIVATE'}}}}},config.context);
+  recorder.stop();const row=recorder.export().samples[0];
+  assert.deepEqual([row.phone_box_x1,row.phone_box_y1,row.phone_box_x2,row.phone_box_y2,row.gaze_origin_x,row.gaze_origin_y],
+    [.2,.3,.4,.6,.5,.2]);
+  assert.equal(row.paired_phone_frame_id,7);
+  assert.equal(row.target_prediction,'UNKNOWN');
+  assert.ok(!JSON.stringify(row).includes('PRIVATE'));
+  const bad=new PhoneStudyRecorder();bad.start(config);
+  bad.sample(1500,'ROAD',{l2csGaze:{synchronization:{targetGeometry:{phoneFrameId:8,
+    phoneBox:{x1:.8,y1:.2,x2:.4,y2:.6},gazeOrigin:{x:.5,y:.2}}}}},config.context);
+  bad.stop();assert.equal(bad.export().samples[0].phone_box_x1,null);
+});
 test('phone study is bounded by duration, sample count and backward clock',()=>{
   for(const time of [999,601001,Infinity]){
     const recorder=new PhoneStudyRecorder();recorder.start(config);recorder.sample(time,'ROAD',{},config.context);assert.equal(recorder.running,false);

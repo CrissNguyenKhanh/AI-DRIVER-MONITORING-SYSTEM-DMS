@@ -3,7 +3,7 @@ import { dmsAuthHeaders } from "../utils/authApi.js";
 import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
 import { createVisionRequest } from "./visionRequest.js";
 import { captureGazeCrop, GazeSmoother, GazeCalibration, PhoneGazeFusion, unknownGaze } from "./l2csGaze.js";
-import { referenceGazeZone } from "./phoneSynchronization.js";
+import { pairedTargetGeometry, referenceGazeZone } from "./phoneSynchronization.js";
 import { createVideoFrameGate } from "./faceTracking.js";
 import { DeadlineAwareInferenceController } from "./edgeRuntime.js";
 
@@ -81,7 +81,8 @@ export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,pho
       const sorted=stats.latencies.toSorted((a,b)=>a-b),count=sorted.length;
       setTelemetry({...gazeRef.current,calibration:state,fps:accepted.current.length/3,requestFps:sent.length/3,
         zone:referenceGazeZone(gazeRef.current,state,bound,now),synchronization:{gapMs:syncGap,matchedHistory:Boolean(matched),
-          gazeAgeMs:gazeRef.current.valid ? now-gazeRef.current.timestampMs : null,phoneAgeMs:Number.isFinite(selected?.capturedAt) ? now-selected.capturedAt : null},
+          gazeAgeMs:gazeRef.current.valid ? now-gazeRef.current.timestampMs : null,phoneAgeMs:Number.isFinite(selected?.capturedAt) ? now-selected.capturedAt : null,
+          targetGeometry:pairedTargetGeometry(selected,gazeRef.current,bound,now)},
         performance:{...stats,latencies:undefined,medianMs:count?sorted[Math.floor(count/2)]:null,p95Ms:count?sorted[Math.ceil(count*.95)-1]:null,
           scheduler:scheduler.snapshot(settings.adaptive)},
         fusion:gate.update({phone:selected,gaze:gazeRef.current,context:bound,face,pose:metricsRef.current?.head_pose,calibration:state,now})});

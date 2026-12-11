@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PhoneObservationHistory,referenceGazeZone} from '../src/dms/phoneSynchronization.js';
+import {PhoneObservationHistory,pairedTargetGeometry,referenceGazeZone} from '../src/dms/phoneSynchronization.js';
 import {PhoneGazeFusion,captureGazeCrop} from '../src/dms/l2csGaze.js';
 const context={cameraId:'camera',streamId:'stream',driverId:'driver',sessionId:1};
 const gaze={valid:true,timestampMs:1000,context:JSON.stringify(context),direction:'DOWN',yaw:0,pitch:-20};
@@ -25,6 +25,23 @@ test('history rejects expired, future, invalid, out-of-order and cross-camera/se
   history.push({...phone(1500,4),available:false});assert.equal(history.rows.length,0);
   for(let i=0;i<30;i++)history.push(phone(2000+i*10,i+1));assert.ok(history.rows.length<=8);
   history.push({...phone(2500,40),cameraId:'new'});assert.equal(history.rows.length,1);
+});
+test('study geometry requires a single synchronized valid box and eye origin without confirming a target',()=>{
+  const observation={...phone(1000),boxes:[{x1:.3,y1:.4,x2:.5,y2:.7}]};
+  const eyes={...gaze,origin:{x:.45,y:.35}};
+  const result=pairedTargetGeometry(observation,eyes,context,1100);
+  assert.deepEqual(result,{phoneFrameId:1,phoneBox:{x1:.3,y1:.4,x2:.5,y2:.7},gazeOrigin:{x:.45,y:.35}});
+  assert.equal('confirmed' in result,false);
+  for(const [p,g,c,n] of [
+    [{...observation,boxes:[...observation.boxes,...observation.boxes]},eyes,context,1100],
+    [{...observation,boxes:[{x1:.7,y1:.4,x2:.5,y2:.7}]},eyes,context,1100],
+    [{...observation,available:false},eyes,context,1100],
+    [{...observation,sessionId:2},eyes,context,1100],
+    [observation,{...eyes,origin:{x:1.2,y:.35}},context,1100],
+    [observation,{...eyes,timestampMs:1400},context,1400],
+    [observation,eyes,context,1800],
+    [observation,eyes,{...context,sessionId:2},1100],
+  ])assert.equal(pairedTargetGeometry(p,g,c,n),null);
 });
 test('reference zones abstain without separated calibration, at overlaps and outside references; no PHONE zone',()=>{
   const refs={FORWARD:{yaw:0,pitch:0,spread:1},LEFT:{yaw:25,pitch:0,spread:1},RIGHT:{yaw:-25,pitch:0,spread:1},

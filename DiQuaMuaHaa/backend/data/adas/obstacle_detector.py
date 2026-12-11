@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 from pathlib import Path
+import re
 from typing import Any, Callable
 
 import numpy as np
@@ -22,6 +25,33 @@ class RoadObjectDetector:
         self._model: Any | None = None
         self._load_attempted = False
         self._load_error = False
+        self._trust_error: str | None = None
+
+    def _verify_local_artifact(self) -> bool:
+        # PyTorch .pt files can execute code during deserialization. Require an
+        # explicit local trust decision and a pinned digest before any loader runs.
+        if self.model_path.suffix.lower() != ".pt":
+            self._trust_error = "unsupported_artifact_format"
+            return False
+        if not self.config.allow_trusted_pt_models:
+            self._trust_error = "trust_not_granted"
+            return False
+        expected = self.config.object_model_sha256
+        if re.fullmatch(r"[0-9a-f]{64}", expected) is None:
+            self._trust_error = "sha256_required"
+            return False
+        digest = hashlib.sha256()
+        try:
+            with self.model_path.open("rb") as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        except OSError:
+            self._trust_error = "artifact_unreadable"
+            return False
+        if not hmac.compare_digest(digest.hexdigest(), expected):
+            self._trust_error = "sha256_mismatch"
+            return False
+        return True
 
     def _default_loader(self, path: str) -> Any:
         from ultralytics import YOLO  # Lazy optional dependency.
@@ -49,6 +79,8 @@ class RoadObjectDetector:
         self._load_attempted = True
         if not self.model_path.is_file():
             return False
+        if not self._verify_local_artifact():
+            return False
         try:
             loader = self._model_loader or self._default_loader
             self._model = loader(str(self.model_path))
@@ -64,6 +96,12 @@ class RoadObjectDetector:
             reason = "disabled"
         elif not present:
             reason = "model_missing"
+        elif self._trust_error:
+            reason = self._trust_error
+        elif not self.config.allow_trusted_pt_models:
+            reason = "trust_not_granted"
+        elif re.fullmatch(r"[0-9a-f]{64}", self.config.object_model_sha256) is None:
+            reason = "sha256_required"
         elif self._load_error:
             reason = "load_failed"
         elif self._model is None:

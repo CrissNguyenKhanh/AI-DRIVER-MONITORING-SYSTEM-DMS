@@ -25,6 +25,23 @@ export class PhoneObservationHistory {
   }
 }
 
+/** Diagnostic geometry only. A synchronized 2D box and eye origin do not establish fixation. */
+export function pairedTargetGeometry(phone,gaze,context,now){
+  if(!context?.sessionId || !Number.isFinite(now) || phone?.available!==true ||
+    phone.sourceStatus!=="PHONE_DETECTED" || !Number.isSafeInteger(phone.frameId) || phone.frameId<=0 ||
+    gaze?.valid!==true || gaze.context!==JSON.stringify(context) ||
+    !["cameraId","streamId","sessionId"].every(key=>phone[key]===context[key]) ||
+    String(phone.driverId)!==String(context.driverId) ||
+    ![phone.capturedAt,gaze.timestampMs].every(t=>Number.isFinite(t) && t<=now && now-t<=750) ||
+    Math.abs(phone.capturedAt-gaze.timestampMs)>300 || phone.boxes?.length!==1)return null;
+  const box=phone.boxes[0],origin=gaze.origin;
+  if(!box || !origin || ![box.x1,box.y1,box.x2,box.y2,origin.x,origin.y]
+    .every(value=>Number.isFinite(value) && value>=0 && value<=1) ||
+    box.x2<=box.x1 || box.y2<=box.y1)return null;
+  return {phoneFrameId:phone.frameId,phoneBox:{x1:box.x1,y1:box.y1,x2:box.x2,y2:box.y2},
+    gazeOrigin:{x:origin.x,y:origin.y}};
+}
+
 /** Personal reference zones are diagnostic only: overlapping/remote references abstain. */
 export function referenceGazeZone(gaze,calibration,context,now){
   const unknown=reason=>({zone:'UNKNOWN',validated:false,reason});
