@@ -1,4 +1,11 @@
-# SafeDrive AI V10.5 — current handoff
+# SafeDrive AI — current handoff
+
+## V14 hand control milestone (2026-12-15, Asia/Bangkok)
+
+- Started from a clean `feat/safedrive-ai-v9-evidence` worktree at `b1657f0`. The original sibling owns shared Git metadata; no unrelated work was changed.
+- Confirmed a label-boundary bug: `GestureController` resolved legacy `open` and V1 `Open_Palm` to the same `open_menu` action but restarted dwell when the raw label changed. `handReadiness` reported `AWAITING_OPEN` for `Open_Palm`. Dwell now uses the resolved action and readiness accepts both labels. Camera, authenticated active session, Engineering, stationary Demo, model, confidence, and one-hand gates remain in force.
+- Synthetic regression: focused Hand/Phone/contracts 26 PASS; frontend full 317 PASS, lint 0 errors/2 existing warnings, production build PASS. Backend baseline 288 total (287 PASS, 1 optional SKIP); startup `-NoExternalIntegrations -CheckOnly` PASS with a read-only MySQL probe. These checks do not establish real webcam Hand accuracy or panel activation.
+- V14 Phone, gaze/head, attention UNKNOWN and cockpit layout audit continues below this milestone. No model training, enrollment, Telegram message, database write or real camera capture was performed.
 
 ## Artifact and MySQL follow-up (2026-12-13, Asia/Bangkok)
 

@@ -1,3 +1,5 @@
+import { resolveHandAction } from "../dms/handControl.js";
+
 /** Explains the existing safety gates; this never enables a control. */
 export function handReadiness({ cameraOn, sessionId, status, prefs, stationaryDemo, hand }) {
   if (!cameraOn) return { code: "CAMERA_OFF", message: "Camera chưa bật." };
@@ -14,7 +16,7 @@ export function handReadiness({ cameraOn, sessionId, status, prefs, stationaryDe
   if (hand.hands?.length !== 1) return { code: "TWO_HANDS", message: "Chỉ một bàn tay được điều khiển." };
   if (hand.classifierState === "unavailable") return { code: "CLASSIFIER_UNAVAILABLE", message: "Hand classifier không khả dụng; kiểm tra backend/model." };
   if (hand.menuOpen) return { code: "READY", message: "Màn hình ảo sẵn sàng: di chuyển ngón trỏ, giữ rồi pinch." };
-  if (hand.gesture?.label !== "open") return { code: "AWAITING_OPEN", message: "Giơ bàn tay mở (open) để hiện màn hình ảo." };
+  if (resolveHandAction(hand.gesture?.label) !== "open_menu") return { code: "AWAITING_OPEN", message: "Giơ bàn tay mở để hiện màn hình ảo." };
   if (!Number.isFinite(hand.gesture.prob) || hand.gesture.prob < hand.settings.minConfidence)
     return { code: "LOW_CONFIDENCE", message: "Gesture open chưa đủ confidence." };
   const progress = Math.min(100, Math.round(100 * (hand.durationMs || 0) / hand.settings.debounceMs));

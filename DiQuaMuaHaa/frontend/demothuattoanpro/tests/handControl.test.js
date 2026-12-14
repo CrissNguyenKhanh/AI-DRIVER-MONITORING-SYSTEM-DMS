@@ -22,6 +22,13 @@ test("holding one gesture triggers one action after debounce, never one per fram
   for(let t=0;t<5000;t+=250){const r=c.update(input(t));if(r.action)actions.push(r.action);}
   assert.deepEqual(actions,["open_menu"]);
 });
+test("legacy open and V1 Open_Palm share one continuous dwell",()=>{
+  const c=new GestureController();
+  assert.equal(c.update(input(0,"open")).action,null);
+  assert.equal(c.update(input(250,"Open_Palm")).action,null);
+  assert.equal(c.update(input(500,"open")).action,null);
+  assert.equal(c.update(input(750,"Open_Palm")).action,"open_menu");
+});
 test("low-confidence or disabled controls never act",()=>{
   for(const changes of [{enabled:false},{classification:{label:"open",prob:.5,timestampMs:1000,context:"camera"}}]){
     const c=new GestureController();c.update(input(0));assert.equal(c.update(input(1000,"open",changes)).action,null);

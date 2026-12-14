@@ -22,5 +22,6 @@ test("hand gate explains every condition without bypassing it", () => {
   ];
   for (const [change,code] of cases) assert.equal(handReadiness({...ready,...change}).code,code);
   assert.equal(handReadiness(ready).code,"OPEN_PROGRESS");
+  assert.equal(handReadiness({...ready,hand:{...ready.hand,gesture:{label:"Open_Palm",prob:.9}}}).code,"OPEN_PROGRESS");
   assert.equal(handReadiness({...ready,hand:{...ready.hand,menuOpen:true}}).code,"READY");
 });

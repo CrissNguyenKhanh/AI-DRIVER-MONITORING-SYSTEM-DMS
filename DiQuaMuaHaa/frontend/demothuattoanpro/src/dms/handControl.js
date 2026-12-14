@@ -75,7 +75,9 @@ export class GestureController {
       return {action:null,reason:!enabled ? "controls_disabled" : "gesture_unqualified",durationMs:0};
     }
     if(this.last!==null && stamp<=this.last) return {action:null,reason:"duplicate_or_old_sample",durationMs:0};
-    if(label!==this.label || this.last!==null && stamp-this.last>750){this.label=label;this.since=stamp;this.fired=false;}
+    // Legacy and V1 classifiers can name the same safe demo action differently.
+    // A label alias must not restart an otherwise continuous open-palm dwell.
+    if(resolvedAction!==this.label || this.last!==null && stamp-this.last>750){this.label=resolvedAction;this.since=stamp;this.fired=false;}
     this.last=stamp;
     const durationMs=stamp-this.since;
     if(this.fired || durationMs<debounceMs || now<this.cooldownUntil) return {action:null,reason:"debounce_or_cooldown",durationMs};

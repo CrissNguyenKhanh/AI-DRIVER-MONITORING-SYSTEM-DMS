@@ -1,5 +1,14 @@
 # SafeDrive AI V10.5 — next tasks
 
+## V14 live webcam audit — 2026-12-15
+
+| Priority | Status | Next task | Evidence needed |
+| --- | --- | --- | --- |
+| P0 | SYNTHETIC FIX | Hand `open`/`Open_Palm` dwell and readiness consistency; retain session and stationary gates. | 26 focused and 317 full frontend tests PASS; real webcam gesture/panel behavior NOT VERIFIED. |
+| P0 | IN PROGRESS | Check Phone raw versus confirmed presentation, UNKNOWN handling, iris calibration and 3D/camera layout. | Focused tests, responsive browser smoke if available, stationary operator walkthrough. |
+| P0 | BLOCKED | Determine the actual cause of persistent Driver Status UNKNOWN and unstable eye/yawn on the reported camera. | Consented live observation with face/model/transport reason, frame age, EAR/MAR/PnP values and a local authenticated session; do not force NORMAL. |
+| P1 | BLOCKED | Evaluate phone false positives, eye/yawn accuracy and gaze/head reliability on independently labeled participant/session-disjoint recordings. | Provenance, consent, labels and prespecified false-alert criteria; no retraining in V14. |
+
 ## Artifact audit follow-up (2026-12-13)
 
 | Priority | Status | Task | Dependency |
