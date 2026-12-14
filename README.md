@@ -21,11 +21,43 @@ This README focuses on the DMS runtime plus its separate, visualization-only **A
 
 Operational and audit documentation:
 
+- [SafeDrive AI V13 Final Integration Report](docs/SAFEDRIVE_V13_FINAL_INTEGRATION_REPORT.md) · [Phone V2 Evaluation](docs/ai/PHONE_V2_FINAL_EVALUATION.md) · [AI Model Promotion Matrix](docs/ai/AI_MODEL_PROMOTION_MATRIX.md)
+- [V13 6-Model Performance & 10-Min Soak Report](docs/reviews/V13_PERFORMANCE_REPORT.md) · [V13 Regression Report](docs/reviews/V13_REGRESSION_REPORT.md) · [Live Webcam Validation Checklist](docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md)
+- [SafeDrive AI V12 Finalization Report](docs/SAFEDRIVE_V12_FINALIZATION_REPORT.md) · [SafeDrive AI V11 Final Implementation Report](docs/SAFEDRIVE_FINAL_IMPLEMENTATION_REPORT.md)
+- [System Baseline Audit](docs/audit/SAFEDRIVE_SYSTEM_BASELINE.md)
+- [Central AI Model Registry](docs/ai/AI_MODEL_REGISTRY.md) · [AI Model Inventory](docs/ai/AI_MODEL_INVENTORY.md) · [Hybrid Fusion Architecture](docs/ai/HYBRID_FUSION_ARCHITECTURE.md)
+- [AI Model Evaluation & Parity Report](docs/ai/AI_EVALUATION_REPORT.md) · [Phone Stage 2 Integration Guide](docs/ai/PHONE_STAGE2_INTEGRATION_GUIDE.md)
+- [UI/UX Guide & Stationary Webcam Checklist](docs/product/SAFEDRIVE_UI_UX_GUIDE.md)
 - [Windows setup and runbook](docs/RUN_PROJECT.md)
 - [Actual system/runtime flows](docs/SYSTEM_RUNTIME_FLOW.md)
 - [Repository cleanup evidence](docs/REPOSITORY_CLEANUP_REPORT.md)
 - [Current feature/test/readiness status](docs/PROJECT_STATUS.md)
 - [Detailed 2026-11-19 project audit](docs/project-audit/FULL_PROJECT_AUDIT_2026-11-19.md)
+
+### SafeDrive AI V13 Platform Highlights
+
+- **Central AI Model Registry (`GET /api/dms/models/registry`)**: Tracks all 14 DMS/ADAS models with relative paths, SHA-256 pins, 8 runtime states, 6-stage promotion gates, latency mean/P95, error counters, and fallbacks.
+- **Yawning BlazeFace Recovery**: Official Google MediaPipe Tasks `blaze_face_short_range.tflite` (`sha256 b4578f35...`) recovered and verified end-to-end (`15/15` real faces, `2,376` runs in 10-minute soak); `YAWNING_CNN_ENABLED=0` default, MAR remains authoritative.
+- **Phone V2 Export, Provenance Guard & Hard-Negative Evaluation**: Reusable `scripts/Export-PhoneYoloOnnx.py`, exported parity-verified `phone_v2_stage1.onnx` (`960×960` shadow), cryptographic Stage 1 duplicate guard protecting `phone_v2_stage2`, and 200-image mouse/wallet FP comparison (`phone_yolo.onnx` remains active visibility baseline).
+- **Bounded Async Inference Pipeline (`GET /api/dms/pipeline/metrics`)**: Capacity-1 latest-frame async workers with honest `execution_mode` (`async_worker` vs `inline_direct`), monotonic timestamps, staleness rejection, session isolation, and **600-second (10-minute) 6-model concurrent soak PASS** (`0` errors, `+13.78 MiB` RSS delta).
+- **Hardened Hand Control, Calibration Isolation & Desktop Polish**: Server-verified stationary context (`POST /api/dms/hand/context`), schema-v2 calibration isolation by BOTH `driverId` and `sessionId`, AI Engineering Test Center Phone model selector, and 3-resolution (`1366×768`, `1440×900`, `1920×1080`) browser layout PASS.
+
+### Quick Verification Commands
+
+```powershell
+# Preflight (D:\python\python.exe + MySQL read-only probe)
+powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly
+
+# Backend (287 tests: 286 PASS, 1 SKIP)
+cd DiQuaMuaHaa\backend
+D:\python\python.exe -B -m unittest discover -s tests -q
+
+# Frontend (314 tests, ESLint 0 errors, Vite build)
+cd ..\frontend\demothuattoanpro
+node --test tests/*.test.js
+npm.cmd run lint
+$env:VITE_API_BASE="/"; npm.cmd run build
+```
 
 ---
 
@@ -415,6 +447,33 @@ dataset directories, and ad-hoc training outputs remain excluded by
   described as spoof-resistant or used alone to authorize a protected driving session.
 - Browser camera routes require an explicit Start action, never request microphone
   access, and release their tracks when stopped or unmounted.
+
+---
+
+## SafeDrive AI Platform Upgrades (V11 / V12)
+
+- **Central AI Model Registry & Async Pipeline:** 14 models tracked via `GET /api/dms/models/registry` and `GET /api/dms/pipeline/metrics` (relative paths, SHA-256 pins, live inference telemetry, bounded capacity-1 latest-frame async worker).
+- **AI Engineering Test Center:** Authenticated Engineering Mode workspace (`Trung tâm AI` / `POST /api/dms/test-center/probe`) for isolated testing of Eye State CNN, Yawning CNN, Gaze L2CS-Net, Head Pose SolvePnP, Hand Gesture Recognition, and Phone Detection side-by-side against baseline EAR/MAR/SolvePnP — strictly `alert_authorized: false`.
+- **Hybrid Risk Fusion, Calibration Wizard, Virtual Hand Screen & 3D Head:** Single-pass multi-channel risk state machine (`hybrid_fusion.py`), quality-gated 5-step Adaptive Calibration with scalar-only session persistence, unified legacy + MediaPipe Virtual Hand Controls (`PARKED_DEMO` / `SIMULATION` only), and procedural Three.js 3D Driver Head with offscreen pause.
+- **Startup & Verification Commands (Windows + XAMPP MySQL):**
+  ```powershell
+  # Read-only preflight (MySQL + Python environment)
+  powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly
+
+  # Start Backend (:8000) + Frontend (:5173)
+  powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations
+
+  # Run concurrent full-pipeline A-F benchmark (synthetic fixture replay)
+  python scripts/Benchmark-FullPipelineV12.py --config-seconds 6 --soak-seconds 45
+
+  # Compare Phone ONNX models on independent holdout hard negatives
+  python scripts/Evaluate-PhoneModels.py --model DiQuaMuaHaa/backend/driver_training/models/phone_yolo.onnx --negatives-dir <HOLDOUT_DIR> --dataset-role independent_holdout
+  ```
+- **Key Reports & Checklists:**
+  - `docs/SAFEDRIVE_V12_FINALIZATION_REPORT.md`
+  - `docs/reviews/V12_FULL_PIPELINE_BENCHMARK.md`
+  - `docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md`
+  - `docs/SAFEDRIVE_FINAL_IMPLEMENTATION_REPORT.md`
 
 ---
 
