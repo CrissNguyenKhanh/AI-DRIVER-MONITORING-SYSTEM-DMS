@@ -1713,7 +1713,9 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       };
       phoneObservationsRef.current.push(phoneDetectionRef.current);
       setPhoneTelemetry({
-        status: tracked.available ? data.status : status,
+        // Present the same temporally confirmed state used by the live phone icon.
+        // A single raw positive frame is only TRACKING, not PHONE_DETECTED.
+        status,
         confidence: rawProb,
         inferenceMs: data?.inference_ms ?? null,
         receivedAt: now,
