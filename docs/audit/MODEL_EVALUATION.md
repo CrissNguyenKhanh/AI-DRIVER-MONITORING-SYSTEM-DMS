@@ -1,5 +1,23 @@
 # DMS — bằng chứng model và giới hạn
 
+## Recursive artifact and detector provenance audit — 13/12/2026
+
+The [full 14-file inventory](AI_ARTIFACT_AUDIT_2026-12-13.md) records size/SHA-256 for both models, checkpoints, metadata and evaluations. Both current ONNX files passed checker and CPU forward on generated tensors. The exact training BlazeFace detector and its hash/source remain absent; two identical MediaPipe package assets are only unverified candidates. No checkpoint was deserialized or real webcam/independent subject evaluation performed. The read-only MySQL preflight now passes with XAMPP running, reversing the earlier availability failure without changing configuration.
+
+
+## Yawning Classification V1 intake — 13/12/2026
+
+The local ONNX hash, graph contract and genuine CPU forward on synthetic input passed. The supplied offline confusion matrix `[[160,3],[1,182]]` totals 346 and gives 342/346 accuracy; its 1,447-entry preprocessing manifest matches 882/219/346 split counts and has disjoint pHash group IDs (175/49/58, reported threshold 4). This is **not** evidence of person/session/recording independence or real webcam accuracy. Subject independence, consent/license/provenance, PyTorch agreement, speech/smile/singing/eating false-event rates and calibrated confidence remain unverified. The exact BlazeFace asset named in metadata is absent, so live face ROI inference is unavailable. The training checkpoint was not deserialized. Local Windows ORT crop-only latency on 100 generated RGB calls after 10 warmups: mean 3.897 ms, P50 3.460 ms, P95 6.568 ms; no full-pipeline or concurrent-resource profile. [Full report](../../YAWNING_V1_INTEGRATION_REPORT.md).
+
+## Model-first intake plan — 12/12/2026
+
+The owner deferred overall webcam/system validation. Current-source triage and a versioned registry proposal are in [AI_MODEL_REGISTRY_PROPOSAL.md](../ai/AI_MODEL_REGISTRY_PROPOSAL.md). No new cohort, independent quality score, model training or promotion is available from this strategy update. Yawning and head pose remain algorithm-first; existing phone ONNX and L2CS are reuse-first; hand retains pretrained landmarks with a legacy classifier requiring trust/compatibility review. Eye State V1 webcam and hybrid validation remain PENDING and the CNN flags remain OFF.
+
+## Eye State V1 candidate — 12/12/2026
+
+Five supplied files are inventoried in [the integration report](../../EYE_STATE_V1_INTEGRATION_REPORT.md). The ONNX file SHA-256 matches metadata; ONNX checker and one actual ONNX Runtime CPU forward on a generated image passed. Local synthetic-crop inference (10 warmups, 100 calls) measured mean 1.687 ms, P50 1.406 ms, P95 3.382 ms; this excludes FaceMesh, crop/transport, concurrent models and full-pipeline latency. The supplied test report gives 217/218 correct on an offline test set, but subject/session independence, license/consent and PyTorch/ONNX agreement lack independent evidence here. No checkpoint was deserialized, no training or promotion performed. Real webcam, matched labeled EAR-only/CNN+EAR comparison, false-alert rate and live CPU/RAM/FPS: **NOT VERIFIED**. Both runtime flags remain OFF by default.
+
+
 ## Tiếp nối Phone Study trên Codex Cloud — 28/11/2026
 
 Benchmark CPU với L2CS safetensors đúng revision/hash và Phone ONNX trong repo. Python 3.11.18, PyTorch 2.15.0+cpu, ONNX Runtime 1.19.2, một thread inference. Mỗi nhánh chạy 12 forward trên input RGB tổng hợp.
@@ -81,3 +99,28 @@ Hai candidate, license code, published latency/hardware và bước evaluation n
 Artifact byte presence and SHA-256 are recorded in `docs/ai/MODEL_REGISTRY.md`. The V9 Phone Study adds synchronized normalized box/origin scalars but has no independent target labels or promoted predictor; target accuracy remains BLOCKED. ADAS `.pt` trust-gate tests use synthetic bytes and an injected loader, not real model inference. No current precision, recall, FAR/FRR, mAP, webcam FPS, or latency benchmark was obtained.
 
 PERCLOS V9 follow-up (2026-12-11): mark_missing() no longer assigns the previous eye state to an interval with an unobserved endpoint. Synthetic attention tests 22/22 PASS; real fatigue sensitivity, false alerts, and recovery latency remain NOT VERIFIED.
+
+## V9 Milestone 2 — attention evaluation readiness (2026-12-11)
+
+PERCLOS now requires both observed seconds and at least 50% observed coverage of the effective window (configurable `DMS_PERCLOS_MIN_COVERAGE`; a conservative availability gate, not a measured optimum). Missing eyes remain neither open nor closed; sparse closed intervals after a long camera gap cannot yield meaningful `HIGH_PERCLOS`. Confirmed yawns interrupted by missing mouth/face require an observed close before a new yawn alert can arm. Synthetic tests establish these timing contracts, not real fatigue sensitivity.
+
+The offline evaluator and independent-label schema are in [ATTENTION_EVALUATION_SCHEMA.md](../ai/ATTENTION_EVALUATION_SCHEMA.md). It reports eye-closure, yawn, and head-distraction confusion/precision/recall/F1; UNKNOWN coverage; observed alert onset/recovery latency; and false-alert runs per labeled negative hour. Synthetic fixture output is explicitly `SYNTHETIC_FIXTURE_ONLY`, with `accuracy_validated=false` and `promotion_allowed=false`. **REAL_DATA_VALIDATION_BLOCKED**: no consented, adjudicated, person/session-disjoint video labels were supplied, so real precision/recall/F1, false-alert rates, PERCLOS calibration and webcam latency remain unavailable.
+
+| Possible upgrade | Required input/output and evidence before candidate | Decision |
+| --- | --- | --- |
+| Eye-state CNN | Consented eye crops with independently labeled OPEN/PARTIAL/CLOSED/UNOBSERVABLE across glasses, light and pose; grouped holdout, confusion/coverage and Windows CPU latency against EAR. | No candidate; current landmark failure rate is unmeasured. |
+| Lightweight temporal classifier | Timestamped EAR/MAR/pose quality with missing-data masks; outputs event states and UNKNOWN. Compare onset/recovery and false-alert rate to current logic on identical grouped videos. | No candidate; deterministic timing defects were addressed first. |
+| Landmark MLP | Versioned feature contract and balanced independently labeled classes; grouped holdout plus compatibility and latency checks. | Legacy artifact remains separate; existing data do not justify promotion. |
+| Learned multi-signal attention | Independent simultaneous-event labels, calibrated outputs, abstention behavior, group-disjoint comparison and end-to-end latency. | No candidate; current labels and acceptance gate are absent. |
+
+## V9 exam-ready intelligence sprint (2026-12-11)
+
+The new client-side feature engine aggregates backend EAR/PERCLOS/blink/MAR/head outputs with fresh context-bound phone, L2CS gaze and hand scalars. Its transparent `DriverStateFusion` gives source-coded states and abstains on missing coverage. It does not replace backend safety alerts. The backend EAR tracker now rejects unstable calibration and sustained high-side baseline drift, exposing quality and withholding invalid eye exposure from PERCLOS. These are implementation and synthetic-regression results, not measured detection accuracy.
+
+`scripts/Evaluate-DriverState.py` and `scripts/Train-DriverStateCandidate.py` define grouped, consented independent evaluation and an offline Temporal Random Forest candidate. [Driver state contract](../ai/DRIVER_STATE_CONTRACT.md) specifies the feature/label schema and demo. Synthetic evaluator tests 4/4 and frontend fusion tests 6/6 passed; no real dataset was supplied, so **real precision/recall/F1, false-alert rate, feature importance, global-versus-personalized comparison and candidate artifact remain NOT VERIFIED/BLOCKED**. The scripts report `accuracy_validated=false` and `promotion_allowed=false`; no candidate can affect runtime alerts.
+
+## V10 diagnostic evaluation checkpoint (2026-12-12)
+
+`driverInsights.js` adds a robust session-reference anomaly candidate, observation-quality fields and an observed PERCLOS trend. These are deterministic rules, not a trained One-Class SVM, fatigue forecast or validated event decision. The offline `scripts/Evaluate-DriverInsights.py` accepts scalar windows with independent anomaly truth, explicit consent/source/observer tokens and participant/session/recording-disjoint groups. It separates recorded labeled video, feature sequences, synthetic fixtures and explicit demo scenarios; mixed sources cannot share one metric. Synthetic/demo rows require `--allow-synthetic`; evaluator-contract tests passed 6/6 and its report keeps `accuracy_validated=false`, `promotion_allowed=false`. The evaluator rejects future feature timestamps crossing the decision window and leaves `future_prediction_metrics`/calibration null. It reports both false-positive windows and contiguous false-alert runs per labeled negative hour; neither is a real alert rate until independently labeled real observations are reviewed.
+
+No real V10 dataset, independent action/anomaly/fatigue labels, model version, runtime hardware profile or trusted new artifact was supplied. Consequently real precision/recall/F1, false alerts per hour, fatigue lead time, calibration, webcam latency/FPS/CPU/RAM and comparative model performance are **NOT VERIFIED**. Scenario Lab 2.0 has 16 explicitly synthetic cases and replay-only processing time; neither is real model inference or accuracy. V10 did not train, download, deserialize or promote any candidate. Before evaluating a future-fatigue predictor, predefine a horizon, place every feature cutoff before its labeled future interval, use disjoint participants/sessions/recordings and compare to the unchanged rule baseline on the same holdout.

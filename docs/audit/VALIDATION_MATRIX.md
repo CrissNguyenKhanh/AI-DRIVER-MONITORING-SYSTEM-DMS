@@ -1,5 +1,41 @@
 # DMS — validation matrix
 
+## Yawning V1 shadow integration — 13/12/2026
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Eight supplied files SHA-256, metadata/report counts, ONNX checker and CPU forward | PASS | Ninth declared file `blaze_face_short_range.tflite` MISSING; no actual ROI runtime. |
+| Backend focused / full | Yawning 9 PASS; full 256 total (255 PASS, 1 optional SKIP) | Synthetic images/geometry and mocked auth/ROI where noted; no detection accuracy. |
+| Frontend full / lint / build | 306 PASS / exit 0 with 2 prior warnings / PASS | Node tests and production bundle, no browser/webcam. |
+| Shadow fallback, stale/multiple-face/occlusion, candidate event dedup | PASS in unit/in-process route tests | MAR production signals unchanged; no real false-alert measurement. |
+| Local Windows ONNX crop latency | mean 3.897, P50 3.460, P95 6.568 ms for 100 calls after 10 warmups | Generated crop, Python 3.10.11/ORT 1.23.2; not full pipeline or concurrent CPU/RAM/FPS. |
+| Startup `-NoExternalIntegrations -CheckOnly` | **FAILED** at read-only MySQL probe, OperationalError 2003 | Existing service unavailable. No DB/config write or external message. |
+| Real BlazeFace ROI, stationary webcam, independent new-driver quality | **NOT VERIFIED / BLOCKED** | Exact detector asset/hash, consented operator and independent labels required. |
+
+See [integration report](../../YAWNING_V1_INTEGRATION_REPORT.md). Private output: ignored `.runtime/yawning-v1/`. Eye State model bytes remain unchanged; both CNNs remain OFF by default. No production-ready claim.
+
+## Model-first sequencing decision — 12/12/2026
+
+Overall webcam/system testing is deferred until the selected AI components are ready. This scheduling change does not convert pending evidence to PASS. Eye State V1 webcam validation and EAR/CNN Hybrid AI validation remain **PENDING**; production readiness is **NO**. Existing automated results below are historical checkpoint results. [Registry proposal](../ai/AI_MODEL_REGISTRY_PROPOSAL.md) records the five-component triage and future artifact gates.
+
+After restoring the interrupted runtime draft, current automated regression was repeated: backend 247 total (246 PASS/1 SKIP), frontend 304 PASS, lint and build PASS, development `-NoExternalIntegrations -CheckOnly` PASS. No camera or full-system runtime acceptance was performed.
+
+## Eye State V1 integration — 12/12/2026
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Five artifacts, ONNX hash/graph contract, real CPU forward | PASS | Local files; generated RGB image, not eye accuracy. |
+| Backend full / frontend full | 247 total, 246 PASS/1 optional SKIP; 304 PASS | Synthetic/mock/in-process, no real webcam. |
+| Lint / production build / startup preflight | PASS / PASS / PASS | Two existing unrelated hook warnings, existing chunk warning; preflight read-only DB. |
+| Candidate hybrid fallback and alert isolation | 36 focused backend PASS | CNN diagnostic never mutates EAR/PERCLOS decision. |
+| Actual ONNX through authenticated attention route | PASS | Generated JPEG; auth and baseline attention mocked, legacy alert state unchanged. |
+| Local per-eye inference | mean 1.687 ms, P50 1.406 ms, P95 3.382 ms | 100 generated-crop CPU calls, no FaceMesh/full-pipeline/concurrency. |
+| Stationary webcam, glasses/light/pose/occlusion and full laptop profile | **NOT VERIFIED / PENDING** | Requires physical operator and consent; viewer prepared but camera unopened. |
+| Independent new-driver accuracy, EAR-only comparison, false-alert rate | **BLOCKED** | No reviewed group-disjoint labeled cohort/provenance. |
+
+See [full report](../../EYE_STATE_V1_INTEGRATION_REPORT.md); private command output is ignored under `.runtime/eye-state-v1/`.
+
+
 ## Ghép Windows và Cloud · 29/11/2026
 
 - **IMPLEMENTED.** Đối chiếu ZIP Windows `2fd5dda` với nội dung mốc Cloud `f2feb8c`. Giữ phần đăng nhập, đồng bộ đóng phiên và báo cáo Cloud. Ghép scheduler L2CS, bảng khả năng trình duyệt và vị trí Debug AI sau footer từ Windows. Trang cá nhân chỉ có mã tham chiếu ảnh trong ZIP, nên giữ phiên bản Cloud hiện tại.
@@ -199,3 +235,50 @@ kết quả cuối ở bảng là của source cuối phiên, không dùng kết
 Phone/Gaze Node tests: 28/28 PASS (synthetic/unit). ADAS Python tests: 16/16 PASS (unit/in-process with synthetic loader). Full backend unittest: 207 PASS / 1 SKIP (208 total). Full frontend Node suite: 249/249 PASS. Frontend lint: exit 0, two unrelated existing hook warnings. Frontend build with `VITE_API_BASE=/`: exit 0, >500 kB Three.js chunk warning. `git diff --check`: exit 0. Browser, real webcam, ADAS real-weight inference, identity/PAD, dataset accuracy, and live remote SHA: NOT VERIFIED in this checkpoint. See `docs/ai/CURRENT_HANDOFF.md`.
 
 After the PERCLOS missing-endpoint correction, python -B -m unittest tests.test_dms_attention -v: 22/22 PASS. The earlier full backend result predates this focused edit; no repeated full suite was needed for the isolated timing seam.
+
+## V9 Milestone 2 targeted verification (2026-12-11)
+
+| Check executed | Result | Limit |
+| --- | --- | --- |
+| `python -B -m unittest tests.test_dms_attention tests.test_dms_attention_evaluation -q` | 34/34 PASS | Synthetic geometry, timing and independent-label evaluator contract only. |
+| `python -B -m unittest discover -s tests -p test_dms_v5.py -q` | 19/19 PASS | Existing V5 eye/yawn/pose compatibility; updated occluded-yawn rearm expectation. |
+| `python -B -m unittest discover -s tests -q` | 221 total: 220 PASS / 1 SKIP | Backend integration checkpoint; medical fail-closed log is from an expected negative test. No live DB/Telegram/webcam evidence. |
+| `python -B scripts/Evaluate-DmsAttention.py ... --allow-synthetic-fixture` | Exit 0; `SYNTHETIC_FIXTURE_ONLY` | Numeric fixture values are tool checks, not model accuracy. |
+| Real labeled video, webcam, audio, CPU latency | **NOT VERIFIED** | `REAL_DATA_VALIDATION_BLOCKED`; no consented independent holdout or stationary webcam test. |
+
+## V9 exam-ready intelligence sprint (2026-12-11)
+
+| Check executed | Result | Limit |
+| --- | --- | --- |
+| `node --test tests/driverStateFusion.test.js` | 6/6 PASS | Synthetic state, coverage, context, phone/hand diagnostics and recovery only. |
+| `python -B -m unittest tests.test_driver_state_evaluation -v` | 4/4 PASS | Synthetic schema, independent-group guards and evaluator calculations; no real labels. |
+| `python -B -m unittest discover -s tests -q` | 228 total: 227 PASS / 1 optional SKIP | Backend integration, including eye baseline quality; no live capture. |
+| `node --test tests/*.test.js` | 267/267 PASS | Frontend integration mocks/unit, not a browser or real webcam. |
+| `npm.cmd run lint`; `VITE_API_BASE=/ npm.cmd run build` | PASS; two existing unrelated hook warnings and a >500 kB chunk warning | Build is not inference accuracy. |
+| `Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly` | PASS; read-only MySQL probe PASS | No service startup, DB write, Telegram send or hardware capture. |
+| Real labeled driver-state/phone-target evaluation, model training and Windows webcam profile | **BLOCKED / NOT VERIFIED** | No consented independent participant/recording holdout or user-operated camera acceptance. |
+
+## V9.5 Driver Copilot checkpoint (2026-12-12)
+
+| Check executed | Result | Limit |
+| --- | --- | --- |
+| `node --test tests/*.test.js` | 282/282 PASS | Synthetic/module tests, including action false triggers, stream reset, invalid timestamps, calibration, gaze zones, Scenario Lab, lifecycle dedup and model health. No real video. |
+| `python -B -m unittest discover -s tests -v` | 231 total: 230 PASS / 1 optional SKIP | Offline evaluator/action trainer guards and existing backend contracts; no real training. |
+| `npm.cmd run lint` | Exit 0; two pre-existing unrelated React Hook warnings | No new lint errors. |
+| `VITE_API_BASE=/ npm.cmd run build` | PASS; existing >500 kB Three.js chunk warning | Source compiles; visual browser/webcam behavior not tested. |
+| `git diff --check` | Exit 0 | Existing line-ending conversion warnings only. |
+| Real action/state model training, webcam, CPU/RAM/FPS, independent accuracy | **BLOCKED / NOT VERIFIED** | No consented independent real train/validation/test corpus or user-operated hardware capture. |
+
+## V10 continuation checkpoint (2026-12-12)
+
+| Check executed | Result | Limit |
+| --- | --- | --- |
+| `node --test tests/driverInsights.test.js tests/personalBaseline.test.js tests/driverStateFusion.test.js` | 13/13 PASS | Scalar quality, anomaly/trend and state contracts, synthetic only. |
+| `node --test tests/scenarioLab.test.js tests/driverInsights.test.js` | 11/11 PASS | Sixteen fixtures, supplied labels, isolated warning and replay timing; no real inference. |
+| `python -B -m unittest discover -s tests -p test_driver_insight_evaluation.py -v` | 3/3 PASS | Synthetic opt-in, grouped split and future-feature leakage guards. |
+| `node --test tests/*.test.js` | 288/288 PASS | Frontend unit/mock integration, not browser or real webcam. |
+| `python -B -m unittest discover -s tests -q` | 234 total: 233 PASS / 1 optional SKIP | Backend integration; expected negative-test medical warning/error appears in output. No live DB/Telegram/webcam. |
+| `npm.cmd run lint`; `VITE_API_BASE=/ npm.cmd run build` | Lint exit 0, two existing unrelated hook warnings; build PASS, existing >500 kB Three.js warning | Compilation and lint do not establish detection accuracy or hardware latency. |
+| Real independent metrics, future fatigue prediction, Windows webcam/CPU/RAM/FPS | **NOT VERIFIED / BLOCKED** | No consented real labels or user-operated stationary hardware session. |
+
+Continuation after evaluator/continuity hardening (2026-12-12): insight evaluator 6/6 PASS; Scenario/insight 12/12 PASS; Model Health 1/1 PASS; full frontend 289/289 PASS; full backend 237 total (236 PASS, 1 optional SKIP); lint exit 0 with the same two unrelated hook warnings; frontend build PASS with the same >500 kB Three.js warning. The backend medical fail-closed negative test emits an expected error log. No webcam, real dataset or hardware benchmark was run.

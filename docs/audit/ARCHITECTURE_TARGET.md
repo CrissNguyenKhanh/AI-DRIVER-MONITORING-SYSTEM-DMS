@@ -94,3 +94,21 @@ Không đổi mô hình, identity profile, schema hoặc auth/grants. Positive t
 ## V9 focused seam (2026-12-11)
 
 `pairedTargetGeometry` in the frontend synchronization module emits only bounded, synchronized diagnostic box/origin coordinates to the opt-in Phone Study. It does not feed `PhoneTargetAssociationAdapter` or grant phone confirmation. `RoadObjectDetector` checks local trust plus a pinned SHA-256 before invoking the `.pt` loader. See `docs/ai/AI_SYSTEM_BASELINE.md` and `docs/ai/ADAS_MODEL_STATUS.md`.
+
+## V9 M2 fail-closed seams (2026-12-11)
+
+The compact authenticated `/api/dms/attention` contract owns eye/mouth/head observations and timestamped temporal state. Missing eye intervals carry no open/closed exposure; PERCLOS is unavailable until both minimum observed seconds and window coverage are met. Missing face returns `UNKNOWN` and clears live closure/distraction durations; a confirmed yawn keeps its rearm guard until an observed close. Additive `perclos_coverage` exposes measurement availability without claiming calibrated probability. Eye, yawn and head evidence remains separate in `active_signals`; head `DOWN` is distraction, never phone fixation.
+
+The Phone Study scalar exporter and its grouped evaluator remain diagnostic. Neither can set production phone target confirmation without a reviewed predictor and independent labels. ADAS object perception is a separate road-video domain: trust/hash refusal or inference failure remains unavailable and risk `UNCERTAIN`. The offline attention evaluator reads separate telemetry and observer labels and cannot train, promote, authorize a driver, or send an alert. No DB, biometric, UI or model artifact migration is part of M2.
+
+## V9 driver intelligence seam (2026-12-11)
+
+`TemporalFeatureEngine` reads scalar attention, phone, calibrated-reference L2CS and hand observations into a bounded per-driver/session/camera/stream window. It does not infer models, own media, or persist identity data. `DriverStateFusion` maps fresh backend signal codes and eye/head coverage to descriptive states with reason/timeline fields. The Cockpit consumes these as technical explanations only; the existing backend attention and phone target gates remain authoritative for alerts. Offline grouped evaluator/trainer scripts are separate and never loaded by runtime. See `docs/ai/DRIVER_STATE_CONTRACT.md`.
+
+## V9.5 Driver Copilot seam (2026-12-12)
+
+The temporal scalar adapter now exposes 2/10/30-second summaries while retaining its 5-second fusion decision window. Separate `DriverActionRecognizer` and `GazeZoneTracker` take fresh same-context source data and emit candidate-only geometric action/reference-zone diagnostics. `PersonalBaseline` requires an explicit session calibration request and cannot alter backend thresholds. `ScenarioLab` replays isolated synthetic fixtures through these modules and a simulated alert lifecycle; it never calls production alert, audio, Telegram or vehicle-control paths. `modelHealthFromFeatures` maps fresh availability to registry contracts without inventing version or latency. The Cockpit only presents these diagnostics. Offline state/action RF and histogram boosting trainers remain disconnected and require independent grouped real data. No DB, biometric artifact or existing alert contract changes.
+
+## V10 diagnostic seam (2026-12-12)
+
+`DriverInsightTracker` consumes only the existing temporal feature, fusion and explicit session baseline outputs. It owns bounded in-memory PERCLOS samples and state transitions; quality and anomaly calculations are pure scalar adapters. The Cockpit receives `driverIntelligence.insights` for technical presentation, while backend attention and phone target logic retain all production alert decisions. Scenario Lab reuses the same tracker with 16 synthetic fixtures; replay timing is scoped to rule execution. `Evaluate-DriverInsights.py` is offline and cannot import runtime models, persist biometric data or promote artifacts. This avoids duplicate camera acquisition or inference and keeps missing data as UNKNOWN.
