@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, CheckCircle2, Cpu, Eye, Hand, Play, RefreshCw, ShieldAlert, Smartphone, Smile, Compass } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Activity, AlertTriangle, Camera, CheckCircle2, Cpu, Eye, Hand, Play, Radio, RefreshCw, ShieldAlert, Smartphone, Smile, Square, Compass } from "lucide-react";
 import { dmsAuthHeaders } from "../utils/authApi.js";
 import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
 import { captureEyeCrops } from "../dms/eyeCrops.js";
@@ -112,7 +112,14 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
   const [registry, setRegistry] = useState(null);
   const [pipeline, setPipeline] = useState(null);
   const [phoneModelChoice, setPhoneModelChoice] = useState("v1_onnx");
+  const [liveAutoMode, setLiveAutoMode] = useState(false);
+  const [batchRunning, setBatchRunning] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const runProbeRef = useRef(null);
+  const enabledMapRef = useRef(enabledMap);
+  useEffect(() => {
+    enabledMapRef.current = enabledMap;
+  }, [enabledMap]);
 
   const refreshMetadata = useCallback(async () => {
     setLoadError("");
@@ -226,35 +233,106 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
     }
   }
 
-  async function runAllFixtures() {
-    for (const item of AI_TEST_MODELS) {
-      if (enabledMap[item.key]) {
-        // Sequential execution prevents competing CPU threads during single-laptop inspection.
-        await runProbe(item.key, "fixture");
+  runProbeRef.current = runProbe;
+
+  async function runAllEnabled(preferredMode = "fixture") {
+    if (batchRunning) return;
+    setBatchRunning(true);
+    try {
+      for (const item of AI_TEST_MODELS) {
+        if (enabledMapRef.current[item.key]) {
+          // Sequential execution prevents competing CPU threads during single-laptop inspection.
+          await runProbeRef.current(item.key, preferredMode);
+        }
       }
+    } finally {
+      setBatchRunning(false);
     }
   }
+
+  useEffect(() => {
+    if (!cameraOn && liveAutoMode) {
+      setLiveAutoMode(false);
+    }
+  }, [cameraOn, liveAutoMode]);
+
+  useEffect(() => {
+    if (!liveAutoMode || !cameraOn) return undefined;
+    let cancelled = false;
+    let timerId = null;
+
+    const cycle = async () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        timerId = setTimeout(cycle, 2000);
+        return;
+      }
+      for (const item of AI_TEST_MODELS) {
+        if (cancelled) return;
+        if (enabledMapRef.current[item.key] && runProbeRef.current) {
+          await runProbeRef.current(item.key, "live");
+        }
+      }
+      if (!cancelled) {
+        timerId = setTimeout(cycle, 2000);
+      }
+    };
+
+    void cycle();
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [liveAutoMode, cameraOn]);
 
   return (
     <section className="cockpit-card ai-test-center" data-testid="ai-engineering-test-center" aria-label="AI Engineering Test Center">
       <header className="aitc-header">
         <div>
-          <span className="hud-eyebrow">ENGINEERING MODE · AUTHENTICATED DIAGNOSTIC SANDBOX</span>
+          <span className="hud-eyebrow">ENGINEERING MODE · AUTHENTICATED LIVE AI TEST SANDBOX</span>
           <h2>AI Engineering Test Center</h2>
           <p>
-            Kiểm thử độc lập từng mô hình AI và đối chiếu với baseline EAR/MAR/SolvePnP.
-            Chế độ kiểm thử <strong>không</strong> tạo authentication bypass và <strong>không</strong> cấp quyền phát cảnh báo an toàn chính thức.
+            Kiểm thử độc lập hoặc liên tục bằng webcam trực tiếp từng mô hình AI (không cần sửa <code>.env</code>) và đối chiếu với baseline EAR/MAR/SolvePnP.
+            Chế độ kiểm thử <strong>không</strong> tạo authentication bypass, <strong>không</strong> lưu ảnh webcam thô và <strong>không</strong> cấp quyền phát cảnh báo chính thức.
           </p>
         </div>
         <div className="aitc-head-actions">
           <span className="hud-pill is-warn">
             <ShieldAlert size={14} aria-hidden="true" /> ALERT AUTHORITY: LOCKED (SHADOW ONLY)
           </span>
+          <span className="hud-pill">RAW WEBCAM STORAGE: OFF</span>
           <button type="button" className="button-secondary" onClick={() => void refreshMetadata()}>
             <RefreshCw size={15} aria-hidden="true" /> Đồng bộ Registry
           </button>
-          <button type="button" className="button-primary" onClick={() => void runAllFixtures()}>
-            <Play size={15} aria-hidden="true" /> Chạy kiểm thử toàn bộ (Fixture)
+          <button
+            type="button"
+            className="button-secondary"
+            disabled={batchRunning}
+            onClick={() => void runAllEnabled("fixture")}
+          >
+            <Play size={15} aria-hidden="true" /> Chạy toàn bộ (Fixture)
+          </button>
+          <button
+            type="button"
+            className="button-primary"
+            disabled={!cameraOn || batchRunning}
+            title={!cameraOn ? "Bật camera để kiểm thử toàn bộ model bằng khung hình trực tiếp" : "Chạy 1 lượt kiểm thử toàn bộ model đang bật bằng khung hình camera thật"}
+            onClick={() => void runAllEnabled("live")}
+            data-testid="aitc-run-all-live"
+          >
+            <Camera size={15} aria-hidden="true" /> Chạy toàn bộ (Live Frame)
+          </button>
+          <button
+            type="button"
+            className={liveAutoMode ? "button-danger" : "button-secondary"}
+            disabled={!cameraOn}
+            aria-pressed={liveAutoMode}
+            data-testid="aitc-live-auto-toggle"
+            title={!cameraOn ? "Bật camera để bật Live AI Test Mode" : "Tự động kiểm thử các model đang bật mỗi 2 giây bằng khung hình camera thật"}
+            onClick={() => setLiveAutoMode((prev) => !prev)}
+          >
+            {liveAutoMode ? <Square size={14} aria-hidden="true" /> : <Radio size={14} aria-hidden="true" />}
+            {liveAutoMode ? " Dừng Live Test" : " Live Auto-Probe (2s)"}
           </button>
         </div>
       </header>
@@ -333,8 +411,10 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
               <dl className="aitc-metrics">
                 <div><dt>Latency</dt><dd>{formatMs(data?.latency_ms ?? regEntry?.mean_latency_ms)}</dd></div>
                 <div><dt>Confidence</dt><dd>{formatPct(data?.confidence)}</dd></div>
-                <div><dt>Frequency / Mode</dt><dd>{pipeEntry ? `${pipeEntry.effective_hz} Hz · ${pipeEntry.execution_mode || "idle"}` : `${regEntry?.inference_count ?? 0} runs`}</dd></div>
+                <div><dt>Frequency / Mode</dt><dd>{Number.isFinite(data?.effective_hz) ? `${data.effective_hz} Hz · ${data.execution_mode || "idle"}` : pipeEntry ? `${pipeEntry.effective_hz} Hz · ${pipeEntry.execution_mode || "idle"}` : `${regEntry?.inference_count ?? 0} runs`}</dd></div>
+                <div><dt>Last Inference</dt><dd>{probe?.ranAt || (regEntry?.last_inference_time_ms ? new Date(regEntry.last_inference_time_ms).toLocaleTimeString() : "—")}</dd></div>
                 <div><dt>Fallback</dt><dd>{data?.fallback_status || regEntry?.fallback_strategy || "FAIL_CLOSED"}</dd></div>
+                <div><dt>Reason Codes</dt><dd>{Array.isArray(data?.reason_codes) ? data.reason_codes.join(" · ") : (regEntry?.alert_activation_reason || "shadow_only")}</dd></div>
               </dl>
 
               {item.key === "phone" && (

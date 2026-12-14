@@ -305,6 +305,20 @@ def _probe_response(
 ) -> dict[str, Any]:
     reg = get_model_registry()
     snap = reg.snapshot(model_id) if reg.get_descriptor(model_id) else {}
+    pipe_channels = get_async_pipeline().metrics().get("channels", {})
+    chan_metrics = pipe_channels.get(model_key, {})
+    reason_codes: list[str] = []
+    if error_reason:
+        reason_codes.append(str(error_reason))
+    for container in (shadow_result, processed_prediction):
+        if isinstance(container, dict):
+            if isinstance(container.get("reason_codes"), list):
+                reason_codes.extend(str(x) for x in container["reason_codes"] if x)
+            elif container.get("reason") and str(container.get("reason")) != "ok":
+                reason_codes.append(str(container["reason"]))
+    if not reason_codes:
+        reason_codes.append("ok")
+    reason_codes.append("alert_authority_locked_shadow_only")
     return {
         "schema_version": 1,
         "model_id": model_id,
@@ -315,6 +329,10 @@ def _probe_response(
         "promotion_gate": snap.get("promotion_gate", "ARTIFACT_AVAILABLE"),
         "alert_authorized": False,
         "test_mode": True,
+        "raw_frame_stored": False,
+        "inference_timestamp_ms": int(time.time() * 1000),
+        "effective_hz": chan_metrics.get("effective_hz"),
+        "execution_mode": chan_metrics.get("execution_mode", "idle"),
         "input_source": input_source,
         "input_summary": input_summary,
         "raw_prediction": raw_prediction,
@@ -324,6 +342,7 @@ def _probe_response(
         "confidence": round(float(confidence), 4) if isinstance(confidence, (int, float)) and math.isfinite(confidence) else None,
         "latency_ms": round(float(latency_ms), 3) if isinstance(latency_ms, (int, float)) and math.isfinite(latency_ms) else None,
         "fallback_status": fallback_status,
+        "reason_codes": sorted(set(reason_codes)),
         "error_reason": error_reason,
     }
 
@@ -836,7 +855,15 @@ def register_vision_routes(api):
                 input_summary={"frame_size": [frame_w, frame_h], "landmark_count": len(pts)},
                 raw_prediction=raw_pose,
                 processed_prediction={"direction": direction, "candidates": candidates, "reason": "ok" if estimate else estimator.last_reason},
-                baseline_comparison={"live_direction": baseline.get("direction") or direction, "thresholds": {"yaw_deg": 20.0, "pitch_deg": 15.0, "roll_deg": 20.0}},
+                baseline_comparison={
+                    "live_direction": baseline.get("direction") or direction,
+                    "thresholds": {
+                        "yaw_deg": api.DMS_ATTENTION_CONFIG.yaw_threshold_degrees,
+                        "pitch_deg": api.DMS_ATTENTION_CONFIG.pitch_threshold_degrees,
+                        "roll_deg": api.DMS_ATTENTION_CONFIG.roll_tilt_threshold_degrees,
+                        "distraction_seconds": api.DMS_ATTENTION_CONFIG.distraction_seconds,
+                    },
+                },
                 shadow_result={"direction": direction, "candidates": candidates},
                 confidence=estimate.confidence if estimate is not None else None,
                 latency_ms=elapsed_ms,

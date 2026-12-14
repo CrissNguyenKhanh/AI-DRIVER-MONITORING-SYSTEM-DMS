@@ -241,6 +241,24 @@ class SafeDriveV13Tests(unittest.TestCase):
         finally:
             pipe.shutdown()
 
+    def test_v14_probe_exposes_reason_codes_no_raw_storage_and_real_thresholds(self):
+        with patch.object(api, "_authenticate_request", return_value=self.driver):
+            resp = self.client.post(
+                "/api/dms/test-center/probe",
+                json={"model": "head_pose", "mode": "fixture"},
+                headers={"Authorization": "Bearer test-token"},
+            )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertFalse(body["alert_authorized"])
+        self.assertFalse(body["raw_frame_stored"])
+        self.assertIn("alert_authority_locked_shadow_only", body["reason_codes"])
+        self.assertIsInstance(body["inference_timestamp_ms"], int)
+        thresholds = body["baseline_comparison"]["thresholds"]
+        self.assertEqual(thresholds["yaw_deg"], api.DMS_ATTENTION_CONFIG.yaw_threshold_degrees)
+        self.assertEqual(thresholds["pitch_deg"], api.DMS_ATTENTION_CONFIG.pitch_threshold_degrees)
+        self.assertEqual(thresholds["roll_deg"], api.DMS_ATTENTION_CONFIG.roll_tilt_threshold_degrees)
+
 
 if __name__ == "__main__":
     unittest.main()

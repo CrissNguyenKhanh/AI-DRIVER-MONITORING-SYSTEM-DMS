@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   clearCalibrationProfile,
   loadCalibrationProfile,
@@ -56,4 +58,16 @@ test("V13 3D Head presentation rejects stale observation and reports NO FACE whe
     now: 2500, // 1500ms stale (> 750ms)
   });
   assert.equal(stale.valid, false);
+});
+
+test("V14 AI Engineering Test Center exposes live auto-probe, no-raw-storage guard, and reason codes", () => {
+  const src = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../src/cockpit/AIEngineeringTestCenter.jsx"),
+    "utf8",
+  );
+  assert.match(src, /aitc-run-all-live/);
+  assert.match(src, /aitc-live-auto-toggle/);
+  assert.match(src, /RAW WEBCAM STORAGE: OFF/);
+  assert.match(src, /Last Inference/);
+  assert.match(src, /Reason Codes/);
 });
