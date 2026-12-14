@@ -1,0 +1,9 @@
+{
+    "pitch_down_deg": 20,
+    "pitch_up_deg": -20,
+    "yaw_side_deg": 30,
+    "roll_tilt_deg": 20,
+    "sustained_duration_sec": 2.0,
+    "ema_alpha": 0.35,
+    "calibration_min_samples": 30
+}

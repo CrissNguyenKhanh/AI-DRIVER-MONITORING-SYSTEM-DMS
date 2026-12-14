@@ -1,0 +1,57 @@
+{
+    "name": "SafeDrive Gaze V1",
+    "architecture": "L2CS-Net ResNet50",
+    "version": "1.0.0",
+    "source_repository": "https://github.com/Ahmednull/L2CS-Net",
+    "source_commit": "a4d8f7fa5436a2b2b9f088471623b552a85811bd",
+    "checkpoint_source": "HuggingFace tianfxc/l2cs",
+    "checkpoint_sha256": "8a7f3480d868dd48261e1d59f915b0ef0bb33ea12ea00938fb2168f212080665",
+    "official_checkpoint_hash_verified": false,
+    "input": {
+        "name": "face_image",
+        "shape": [
+            1,
+            3,
+            448,
+            448
+        ],
+        "dtype": "float32",
+        "layout": "NCHW",
+        "color": "RGB"
+    },
+    "output": {
+        "names": [
+            "gaze_logits_0",
+            "gaze_logits_1"
+        ],
+        "num_bins": 90,
+        "angle_contract_verified": false
+    },
+    "onnx_sha256": "4d057f1d4c635a7707dc2adc4963c60337027e6e5845414d015e92843a5a5862",
+    "benchmark": {
+        "hardware": "Kaggle CPU",
+        "threads": 2,
+        "input_size": [
+            448,
+            448
+        ],
+        "batch_size": 1,
+        "mean_latency_ms": 262.04748203335083,
+        "p95_latency_ms": 272.06489494993775,
+        "theoretical_fps": 3.8161023042103865
+    },
+    "validation": {
+        "strict_weights_loading": true,
+        "cpu_inference": true,
+        "onnx_parity": true,
+        "max_logits_difference": 8.58306884765625e-06,
+        "preprocessing_verified": false,
+        "webcam_verified": false,
+        "calibration_verified": false,
+        "production_ready": false
+    },
+    "integration": {
+        "feature_flag": "GAZE_CNN_ENABLED",
+        "enabled_by_default": false
+    }
+}

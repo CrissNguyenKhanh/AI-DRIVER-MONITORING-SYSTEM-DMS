@@ -1,0 +1,45 @@
+{
+    "name": "SafeDrive Hand Gesture V1",
+    "version": "1.0.0",
+    "architecture": "MediaPipe Gesture Recognizer + Geometric Rules",
+    "source": "Google MediaPipe pretrained model",
+    "model_file": "gesture_recognizer.task",
+    "model_sha256": "97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482",
+    "landmarks": 21,
+    "gesture_classes": [
+        "None",
+        "Closed_Fist",
+        "Open_Palm",
+        "Pointing_Up",
+        "Thumb_Down",
+        "Thumb_Up",
+        "Victory",
+        "ILoveYou"
+    ],
+    "mediapipe_version": "1.4.0",
+    "supported_dynamic_gestures": [
+        "PINCH_CLICK",
+        "PINCH_RELEASE",
+        "SWIPE_LEFT",
+        "SWIPE_RIGHT"
+    ],
+    "validation": {
+        "reference_source_compile": true,
+        "real_hand_accuracy_verified": false,
+        "webcam_verified": false,
+        "production_ready": false
+    },
+    "benchmark": {
+        "hardware": "Kaggle CPU",
+        "input_size": [
+            640,
+            480
+        ],
+        "iterations": 100,
+        "benchmark_type": "no_hand_image",
+        "mean_latency_ms": 21.131487700009757,
+        "p95_latency_ms": 21.697434049968933,
+        "theoretical_fps": 47.32274481552656
+    },
+    "enabled_by_default": false
+}

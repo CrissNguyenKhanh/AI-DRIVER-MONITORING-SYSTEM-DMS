@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "model_id": "phone_v2_stage1",
+  "version": "2.0.0-stage1",
+  "architecture": "yolo11s",
+  "format": "ONNX",
+  "opset": 17,
+  "checkpoint_sha256": "67494fd89a2a7a48810b6513dfc4137b57ff2001e5d80dff557bec59e550f58d",
+  "checkpoint_stripped_optimizer": true,
+  "sha256": "e90360d5cbb87bf592f33f3182ed9b25529abdb8c6a93928d3008a8907172f03",
+  "onnx_bytes": 38105128,
+  "input": {
+    "name": "images",
+    "shape": [
+      1,
+      3,
+      960,
+      960
+    ],
+    "dtype": "float32",
+    "color": "RGB",
+    "layout": "NCHW",
+    "scale": "0_to_1",
+    "letterbox_pad_rgb": [
+      114,
+      114,
+      114
+    ],
+    "imgsz": 960
+  },
+  "output": {
+    "name": "output0",
+    "shape": [
+      1,
+      5,
+      18900
+    ],
+    "dtype": "float32",
+    "layout": "1x5xN_xywh_conf",
+    "classes": [
+      "cell phone"
+    ]
+  },
+  "class_names": {
+    "0": "cell phone"
+  },
+  "preprocessing": {
+    "resize": "letterbox_aspect_preserving",
+    "pad_value": 114,
+    "color": "RGB",
+    "scale": "0_to_1",
+    "layout": "NCHW"
+  },
+  "postprocessing": {
+    "box_format": "cxcywh_pixels_in_letterbox",
+    "nms": "cv2.dnn.NMSBoxes",
+    "default_conf_threshold": 0.45,
+    "default_iou_threshold": 0.5,
+    "single_class": true
+  },
+  "training_configuration": {
+    "stage": 1,
+    "epochs": 20,
+    "imgsz": 960,
+    "optimizer": "AdamW",
+    "ultralytics_version": "8.4.236",
+    "checkpoint_date": "2026-12-14T08:10:43.510758+00:00",
+    "run_name": "phone_v2_stage1"
+  },
+  "evaluation": {
+    "validation_last_epoch_reported": {
+      "epoch": "20",
+      "time": "3259.87",
+      "train/box_loss": "1.06473",
+      "train/cls_loss": "0.85378",
+      "train/dfl_loss": "1.07439",
+      "metrics/precision(B)": "0.73503",
+      "metrics/recall(B)": "0.5793",
+      "metrics/mAP50(B)": "0.62851",
+      "metrics/mAP50-95(B)": "0.42577",
+      "val/box_loss": "1.17937",
+      "val/cls_loss": "1.10649",
+      "val/dfl_loss": "1.14447",
+      "lr/pg0": "2.975e-05",
+      "lr/pg1": "2.975e-05",
+      "lr/pg2": "2.975e-05"
+    },
+    "driver_independent_verified": false,
+    "independent_holdout_evaluated": false,
+    "hard_negatives_evaluated": true
+  },
+  "parity": {
+    "onnx_checker": "PASS",
+    "images_tested": 8,
+    "max_abs_tensor_diff": 0.0079346,
+    "max_box_count_diff": 0,
+    "samples": [
+      {
+        "image": "train_20261214_163719_263225_mouse_0001.jpg",
+        "max_abs_diff": 0.0045776,
+        "mean_abs_diff": 2.716e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0002.jpg",
+        "max_abs_diff": 0.0035706,
+        "mean_abs_diff": 2.553e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0003.jpg",
+        "max_abs_diff": 0.0079346,
+        "mean_abs_diff": 2.663e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0004.jpg",
+        "max_abs_diff": 0.0045166,
+        "mean_abs_diff": 2.681e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0005.jpg",
+        "max_abs_diff": 0.002533,
+        "mean_abs_diff": 2.799e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0006.jpg",
+        "max_abs_diff": 0.0040283,
+        "mean_abs_diff": 2.797e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0007.jpg",
+        "max_abs_diff": 0.0062866,
+        "mean_abs_diff": 2.725e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      },
+      {
+        "image": "train_20261214_163719_263225_mouse_0008.jpg",
+        "max_abs_diff": 0.0062866,
+        "mean_abs_diff": 2.725e-05,
+        "pt_boxes": 1,
+        "ort_boxes": 1
+      }
+    ]
+  },
+  "benchmark_cpu": {
+    "provider": "CPUExecutionProvider",
+    "threads": 2,
+    "imgsz": 960,
+    "mean_latency_ms": 811.42,
+    "p95_latency_ms": 1061.5
+  },
+  "dataset_provenance": {
+    "source_yaml": "/kaggle/working/SafeDrive_Phone_V2/dataset/data.yaml",
+    "driver_independent_verified": false
+  },
+  "known_limitations": [
+    "Visibility detector only; bounding box alone never establishes gaze fixation or distraction.",
+    "Subject/driver-independent holdout and live webcam validation remain pending."
+  ],
+  "promotion_gate": "TECHNICAL_VALIDATED",
+  "alert_authorized": false,
+  "name": "SafeDrive Phone V2 STAGE1",
+  "stage": 1,
+  "onnx_sha256": "e90360d5cbb87bf592f33f3182ed9b25529abdb8c6a93928d3008a8907172f03",
+  "validation": {
+    "onnx_checker_passed": true,
+    "pytorch_onnx_parity_verified": true,
+    "independent_holdout_verified": false,
+    "webcam_verified": false,
+    "production_ready": false
+  }
+}

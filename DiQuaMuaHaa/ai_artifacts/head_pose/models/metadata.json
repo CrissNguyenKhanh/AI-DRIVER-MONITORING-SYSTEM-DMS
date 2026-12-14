@@ -1,0 +1,59 @@
+{
+    "name": "SafeDrive Head Pose V1",
+    "version": "1.0.0",
+    "method": "MediaPipe Landmarks + OpenCV SolvePnP",
+    "face_model_3d": [
+        [
+            0.0,
+            0.0,
+            0.0
+        ],
+        [
+            0.0,
+            330.0,
+            -65.0
+        ],
+        [
+            -225.0,
+            -170.0,
+            -135.0
+        ],
+        [
+            225.0,
+            -170.0,
+            -135.0
+        ],
+        [
+            -150.0,
+            150.0,
+            -125.0
+        ],
+        [
+            150.0,
+            150.0,
+            -125.0
+        ]
+    ],
+    "landmark_ids": [
+        1,
+        152,
+        33,
+        263,
+        61,
+        291
+    ],
+    "config": {
+        "pitch_down_deg": 20,
+        "pitch_up_deg": -20,
+        "yaw_side_deg": 30,
+        "roll_tilt_deg": 20,
+        "sustained_duration_sec": 2.0,
+        "ema_alpha": 0.35,
+        "calibration_min_samples": 30
+    },
+    "synthetic_tests_passed": true,
+    "webcam_verified": false,
+    "camera_intrinsics_calibrated": false,
+    "angle_direction_verified": false,
+    "production_ready": false
+}

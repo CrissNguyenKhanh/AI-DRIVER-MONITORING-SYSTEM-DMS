@@ -1,0 +1,81 @@
+{
+    "name": "SafeDrive Yawning V1",
+    "version": "1.0.0",
+    "architecture": "MobileNetV3 Small",
+    "dataset_version": "v2",
+    "format": "ONNX",
+    "opset": 17,
+    "input": {
+        "name": "image",
+        "width": 224,
+        "height": 224,
+        "channels": 3,
+        "color": "RGB",
+        "layout": "NCHW",
+        "dtype": "float32",
+        "scale": "0_to_1",
+        "resize_mode": "aspect_ratio_pad",
+        "resampling": "LANCZOS",
+        "padding_color": [
+            0,
+            0,
+            0
+        ],
+        "mean": [
+            0.485,
+            0.456,
+            0.406
+        ],
+        "std": [
+            0.229,
+            0.224,
+            0.225
+        ]
+    },
+    "face_roi": {
+        "detector": "MediaPipe BlazeFace Short Range",
+        "detector_asset": "blaze_face_short_range.tflite",
+        "min_detection_confidence": 0.5,
+        "margin": 0.2,
+        "multiple_faces_policy": "reject",
+        "clip_to_image_bounds": true
+    },
+    "output": {
+        "name": "logits",
+        "activation": "softmax",
+        "class_to_idx": {
+            "no_yawn": 0,
+            "yawn": 1
+        }
+    },
+    "evaluation": {
+        "test_images": 346,
+        "accuracy": 0.9884393063583815,
+        "precision": 0.9887863018297801,
+        "recall": 0.9880653055751114,
+        "f1": 0.9883923778851315,
+        "yawn_recall": 0.994535519125683,
+        "onnx_accuracy": 0.9884393063583815,
+        "pytorch_onnx_agreement": 1.0
+    },
+    "benchmark": {
+        "hardware": "Kaggle CPU",
+        "batch_size": 1,
+        "threads": 2,
+        "mean_latency_ms": 1.660464332002448,
+        "p95_latency_ms": 1.8927882500634041,
+        "theoretical_fps": 602.2411808111791
+    },
+    "sha256": "ff7d357509e476906db763705f70c66c54ea672d3aaeaa023d1d7aeadf6772e6",
+    "integration": {
+        "fusion": "CNN + MAR + Temporal Analysis",
+        "feature_flag": "YAWNING_CNN_ENABLED",
+        "enabled_by_default": false
+    },
+    "validation": {
+        "subject_independent_verified": false,
+        "webcam_verified": false,
+        "temporal_yawning_verified": false,
+        "production_ready": false
+    }
+}

@@ -1,0 +1,7 @@
+{
+    "hardware": "Kaggle CPU",
+    "iterations": 500,
+    "mean_latency_ms": 0.12030336999805513,
+    "p95_latency_ms": 0.17791400000533025,
+    "includes_face_landmark_detection": false
+}
