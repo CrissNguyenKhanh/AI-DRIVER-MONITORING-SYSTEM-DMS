@@ -47,6 +47,39 @@ test("attention requests retain camera geometry, auth and the backend result", a
   assert.equal(item.metrics.at(-1).attention_state, "YAWNING");
 });
 
+test("opt-in eye crops travel only with a fresh face sample", async (t) => {
+  let cropCalls = 0;
+  const item = fixture(t, { getEyeCrops: (_video, sample) => {
+    cropCalls += 1;
+    assert.equal(sample.face_detected, true);
+    return { left: "local-left", right: "local-right" };
+  } });
+  await item.transport.start();
+  assert.equal(cropCalls, 1);
+  assert.deepEqual(JSON.parse(item.requests[0].body).eye_crops,
+    { left: "local-left", right: "local-right" });
+  const missing = fixture(t, { getObservation: () => ({ landmarks: [], timestampMs: 1000 }),
+    getEyeCrops: () => { throw new Error("no-face must not request crops"); } });
+  await missing.transport.start();
+  assert.equal(Object.hasOwn(JSON.parse(missing.requests[0].body), "eye_crops"), false);
+});
+
+test("opt-in yawning frame is sent only with a fresh face observation", async (t) => {
+  let captures = 0;
+  const item = fixture(t, { getYawningFrame: (_video, sample) => {
+    captures += 1;
+    assert.equal(sample.face_detected, true);
+    return "synthetic-frame";
+  } });
+  await item.transport.start();
+  assert.equal(captures, 1);
+  assert.equal(JSON.parse(item.requests[0].body).yawning_frame, "synthetic-frame");
+  const missing = fixture(t, { getObservation: () => ({ landmarks: [], timestampMs: 1000 }),
+    getYawningFrame: () => { throw new Error("no face must not capture frame"); } });
+  await missing.transport.start();
+  assert.equal(Object.hasOwn(JSON.parse(missing.requests[0].body), "yawning_frame"), false);
+});
+
 test("an expired response cannot restore a stale NORMAL state", async (t) => {
   let clock = 1000;
   const item = fixture(t, { now: () => clock, fetchImpl: async () => {
@@ -93,4 +126,24 @@ test("revoked auth stops polling without trusting a response body", async (t) =>
   await item.transport.start();
   assert.equal(invalidations, 1);
   assert.deepEqual(item.metrics, []);
+});
+
+test("late result from previous camera context is rejected and next request resets analyzer", async (t) => {
+  let bound="camera-A", clock=1000, completeFirst, count=0;
+  const item=fixture(t,{intervalMs:5,now:()=>clock,getContext:()=>bound,
+    getObservation:()=>({landmarks:face(),timestampMs:clock}),
+    fetchImpl:(_url,options)=>{
+      item.requests.push(options);
+      if(++count===1)return new Promise(resolve=>{completeFirst=resolve;});
+      return Promise.resolve({ok:true,status:200,json:async()=>({attention_state:"YAWNING"})});
+    }});
+  const pending=item.transport.start();
+  bound="camera-B";clock=1100;
+  completeFirst({ok:true,status:200,json:async()=>({attention_state:"NORMAL"})});
+  await pending;
+  assert.equal(item.metrics.at(-1).reason,"attention_context_changed");
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(JSON.parse(item.requests[1].body).reset,true);
+  assert.equal(item.metrics.at(-1).attention_state,"YAWNING");
+  assert.equal(item.metrics.at(-1).transport.context_key,"camera-B");
 });
