@@ -20,23 +20,26 @@ export const INNER_MOUTH = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,3
 
 /** Draw only current observations, independent of React's render cadence. */
 export function drawVision(ctx, { width, height, videoWidth, videoHeight, fit, mirrored = true,
-  observation, metrics = {}, phone = {}, gaze = {}, hands = {}, now, mode = "full", boxes = true, showGaze = true, showHands = true }) {
+  observation, metrics = {}, phone = {}, gaze = {}, hands = {}, now, mode = "full", boxes = true, showGaze = true, showHands = true,
+  showFaceBox = false, showHandBoxes = true, showEyes = true, showMouth = true, showPoseAxes = true, virtualPointer = null }) {
   ctx.clearRect(0, 0, width, height);
   phone ||= {}; gaze ||= {};
   const transform = videoTransform({ width, height, videoWidth, videoHeight, fit, mirrored });
-  if (!transform) return { points: 0, boxes: 0 };
+  if (!transform) return { points: 0, boxes: 0, handPoints: 0, faceBox: false, handBoxes: 0 };
   const fresh = stamp => Number.isFinite(stamp) && stamp <= now && now - stamp <= 750;
   const lm = observation?.state === "FACE_DETECTED" && fresh(observation.timestampMs) ? observation.landmarks : [];
   let points = 0, boxCount = 0;
-  let handPoints = 0;
+  let handPoints = 0, handBoxes = 0, faceBoxDrawn = false;
   if(showHands && hands?.state==="HAND_DETECTED" && fresh(hands.timestampMs)) for(const hand of hands.hands || []) {
     const ps=hand.landmarks.map(p=>transform.point(p));
     ctx.strokeStyle="#a48bff"; ctx.lineWidth=1.6; ctx.beginPath();
     for(const [a,b] of HAND_EDGES){if(ps[a] && ps[b]){ctx.moveTo(ps[a].x,ps[a].y);ctx.lineTo(ps[b].x,ps[b].y);}}
     ctx.stroke();ctx.fillStyle="#d2c2ff";ctx.beginPath();
     for(const p of ps){if(p){ctx.moveTo(p.x+2,p.y);ctx.arc(p.x,p.y,2,0,Math.PI*2);handPoints++;}}ctx.fill();
-    const xs=ps.filter(Boolean).map(p=>p.x),ys=ps.filter(Boolean).map(p=>p.y);
-    if(xs.length){ctx.strokeRect(Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));}
+    if(showHandBoxes){
+      const xs=ps.filter(Boolean).map(p=>p.x),ys=ps.filter(Boolean).map(p=>p.y);
+      if(xs.length){ctx.strokeStyle="#9078f5";ctx.lineWidth=1.2;ctx.strokeRect(Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));handBoxes++;}
+    }
   }
   const at = index => transform.point(lm?.[index]);
   function line(indices, color, closed = true) {
@@ -46,6 +49,17 @@ export function drawVision(ctx, { width, height, videoWidth, videoHeight, fit, m
     if (closed) ctx.closePath(); ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke();
   }
   if (lm?.length >= 468 && mode !== "hide") {
+    if (showFaceBox) {
+      const fpts = FACE_CONTOUR.map(at).filter(Boolean);
+      if (fpts.length >= 4) {
+        const xs = fpts.map(p => p.x), ys = fpts.map(p => p.y);
+        const minX = Math.min(...xs) - 6, minY = Math.min(...ys) - 6;
+        const maxX = Math.max(...xs) + 6, maxY = Math.max(...ys) + 6;
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.4;
+        ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+        faceBoxDrawn = true;
+      }
+    }
     if (mode === "full") {
       line(FACE_CONTOUR, "#42c7d9");
       ctx.fillStyle = "rgba(82,226,230,.8)"; ctx.beginPath();
@@ -53,14 +67,14 @@ export function drawVision(ctx, { width, height, videoWidth, videoHeight, fit, m
         ctx.moveTo(p.x + 1, p.y); ctx.arc(p.x, p.y, 1, 0, Math.PI * 2); points++; }
       ctx.fill(); line([168,6,197,195,5,4,1,19,94], "#e5dba5", false);
     }
-    if (["full", "eyes"].includes(mode)) {
+    if ((mode === "eyes") || (mode === "full" && showEyes)) {
       line(LEFT_EYE, "#58e4ce"); line(RIGHT_EYE, "#58e4ce");
       for (const indices of [[469,470,471,472],[474,475,476,477]]) line(indices, "#f1db86");
       for (const i of [468,473]) { const p = at(i); if (p) { ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fillStyle="#f1db86"; ctx.fill(); } }
     }
-    if (["full", "mouth"].includes(mode)) { line(MOUTH, "#8fbcff"); line(INNER_MOUTH, "#8fbcff"); }
+    if ((mode === "mouth") || (mode === "full" && showMouth)) { line(MOUTH, "#8fbcff"); line(INNER_MOUTH, "#8fbcff"); }
     const pose = metrics.head_pose;
-    if (["full", "pose"].includes(mode) && metrics.direction !== "UNKNOWN" && pose?.reason === "ok" &&
+    if (((mode === "pose") || (mode === "full" && showPoseAxes)) && metrics.direction !== "UNKNOWN" && pose?.reason === "ok" &&
         pose.confidence >= .5 && [pose.pitch,pose.yaw,pose.roll].every(Number.isFinite)) {
       const origin = at(1), r = Math.PI/180, y=pose.yaw*r, p=pose.pitch*r, z=pose.roll*r;
       // Project Rz * Ry * Rx unit axes into image coordinates. Visualization, not a gaze ray.
@@ -82,5 +96,18 @@ export function drawVision(ctx, { width, height, videoWidth, videoHeight, fit, m
     if(!a||!b) continue;
     ctx.strokeStyle="#6fbfdf"; ctx.lineWidth=1.5; ctx.strokeRect(Math.min(a.x,b.x),a.y,Math.abs(b.x-a.x),b.y-a.y); boxCount++;
   }
-  return { points, boxes: boxCount, handPoints };
+  // Optional virtual hand pointer & gesture activation progress ring (demo/sim only).
+  if (virtualPointer?.active && virtualPointer.pointer && Number.isFinite(virtualPointer.pointer.x) && Number.isFinite(virtualPointer.pointer.y)) {
+    const px = virtualPointer.pointer.x * width, py = virtualPointer.pointer.y * height;
+    const progress = Math.max(0, Math.min(1, Number(virtualPointer.progress) || 0));
+    ctx.beginPath(); ctx.arc(px, py, 14, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(148,163,184,0.35)"; ctx.lineWidth = 2.2; ctx.stroke();
+    if (progress > 0) {
+      ctx.beginPath(); ctx.arc(px, py, 14, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+      ctx.strokeStyle = virtualPointer.pinchActive ? "#22d3ee" : "#82e4d2"; ctx.lineWidth = 2.6; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(px, py, virtualPointer.pinchActive ? 5.5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = virtualPointer.pinchActive ? "#22d3ee" : "#e2f8f4"; ctx.fill();
+  }
+  return { points, boxes: boxCount, handPoints, faceBox: faceBoxDrawn, handBoxes };
 }
