@@ -88,6 +88,32 @@ class IdentityV5Tests(unittest.TestCase):
 
 
 class EyeYawnPoseV5Tests(unittest.TestCase):
+    def test_eye_baseline_rejects_unstable_calibration_and_recovers(self):
+        tracker = EyeStateTracker(.21, .23, calibration_samples=4)
+        for value in (.30, .30, .60, .60):
+            state = tracker.update(value)
+        self.assertEqual(state, "UNKNOWN")
+        self.assertEqual(tracker.calibration_quality, "INVALID_VARIANCE")
+        self.assertFalse(tracker.calibration_ready)
+        for _ in range(4):
+            state = tracker.update(.30)
+        self.assertEqual(state, "OPEN")
+        self.assertEqual(tracker.calibration_quality, "READY")
+
+    def test_sustained_high_eye_baseline_drift_requires_recalibration(self):
+        tracker = EyeStateTracker(.21, .23, calibration_samples=4)
+        for _ in range(4):
+            tracker.update(.30)
+        for _ in range(4):
+            state = tracker.update(.50)
+        self.assertEqual(state, "UNKNOWN")
+        self.assertEqual(tracker.calibration_quality, "INVALID_DRIFT_RECALIBRATE")
+        self.assertIsNone(tracker.open_baseline)
+        self.assertEqual(tracker.update(.30), "UNKNOWN")
+        for _ in range(3):
+            state = tracker.update(.30)
+        self.assertEqual(state, "OPEN")
+
     def test_eye_calibration_resists_one_extreme_open_sample(self):
         tracker = EyeStateTracker(.21, .23)
         for value in (.30, .30, .90, .30, .30, .30, .30, .30):
@@ -123,7 +149,10 @@ class EyeYawnPoseV5Tests(unittest.TestCase):
         yawn.update(.50, 8)
         self.assertEqual(yawn.update(.50, 10).state, "YAWNING")
         self.assertEqual(yawn.update(None, 10.1).state, "UNKNOWN")
-        self.assertEqual(yawn.update(.50, 10.2).state, "MOUTH_OPEN")
+        self.assertEqual(yawn.update(.50, 10.2).state, "COOLDOWN")
+        self.assertEqual(yawn.update(.50, 15).state, "MOUTH_OPEN")
+        self.assertEqual(yawn.update(.10, 15.1).state, "CLOSED")
+        self.assertEqual(yawn.update(.50, 15.2).state, "MOUTH_OPEN")
 
     def test_short_speech_and_wide_smile_geometry_do_not_confirm_yawn(self):
         yawn = AttentionAnalyzer(DMSAttentionConfig()).yawn_tracker

@@ -58,7 +58,16 @@ from data.auth import (
 from data.adas import ADASPipeline, load_adas_config
 from data.adas.frame_codec import decode_frame as decode_adas_frame
 from data.dms import AttentionRegistry, load_dms_attention_config
+from data.dms.async_pipeline import get_async_pipeline
 from data.dms.attention import parse_landmark_payload
+from data.dms.model_registry import get_model_registry
+from data.dms.eye_state_cnn import (
+    EyeStateModel, HybridEyeEvidence, ModelContractError, decode_eye_crop,
+)
+from data.dms.yawning_cnn import (
+    BlazeFaceRoi, HybridYawningEvidence, RECOVERED_BLAZEFACE_SHA256,
+    YawningContractError, YawningModel, decode_yawning_frame,
+)
 from data.verification import (
     IDENTITY_INITIAL_ENROLL,
     IDENTITY_REPLACE,
@@ -174,6 +183,220 @@ adas_pipeline = ADASPipeline(ADAS_CONFIG)
 _adas_processing_lock = Lock()
 DMS_ATTENTION_CONFIG = load_dms_attention_config()
 dms_attention_registry = AttentionRegistry(DMS_ATTENTION_CONFIG)
+EYE_STATE_CNN_ENABLED = os.getenv("EYE_STATE_CNN_ENABLED", "0") == "1"
+_eye_artifacts = BASE_DIR.parent / "ai_artifacts" / "models"
+EYE_STATE_CNN_MODEL_PATH = Path(os.getenv(
+    "EYE_STATE_CNN_MODEL_PATH", str(_eye_artifacts / "eye_state_v1.onnx")
+))
+EYE_STATE_CNN_METADATA_PATH = Path(os.getenv(
+    "EYE_STATE_CNN_METADATA_PATH", str(EYE_STATE_CNN_MODEL_PATH.with_name("metadata.json"))
+))
+EYE_STATE_CNN_SHA256 = os.getenv("EYE_STATE_CNN_SHA256", "").strip().lower()
+_eye_cnn_lock = Lock()
+_eye_cnn_model = None
+_eye_cnn_load_failed = False
+_eye_cnn_trackers: dict[str, tuple[HybridEyeEvidence, float]] = {}
+YAWNING_CNN_ENABLED = os.getenv("YAWNING_CNN_ENABLED", "0") == "1"
+_yawning_artifacts = BASE_DIR.parent / "ai_artifacts" / "yawning" / "models"
+YAWNING_CNN_MODEL_PATH = _yawning_artifacts / "yawning_v1.onnx"
+YAWNING_CNN_METADATA_PATH = _yawning_artifacts / "metadata.json"
+YAWNING_CNN_DETECTOR_PATH = _yawning_artifacts / "blaze_face_short_range.tflite"
+YAWNING_CNN_SHA256 = "ff7d357509e476906db763705f70c66c54ea672d3aaeaa023d1d7aeadf6772e6"
+YAWNING_CNN_DETECTOR_SHA256 = os.getenv("YAWNING_CNN_DETECTOR_SHA256", RECOVERED_BLAZEFACE_SHA256).strip().lower()
+_yawning_cnn_lock = Lock()
+_yawning_cnn_model = None
+_yawning_cnn_detector = None
+_yawning_cnn_load_failed = False
+_yawning_cnn_trackers: dict[str, tuple[HybridYawningEvidence, float, float, dict]] = {}
+
+
+def _yawning_cnn_evidence(key: str, payload: dict, attention: dict, timestamp_seconds: float) -> dict:
+    """Bounded shadow evidence. Never modifies MAR attention or alert signals."""
+    global _yawning_cnn_model, _yawning_cnn_detector, _yawning_cnn_load_failed
+    unknown = {"state": "UNKNOWN", "yawn_probability": None,
+               "no_yawn_probability": None, "confidence": None, "inference_ms": None}
+    with _yawning_cnn_lock:
+        now = time.monotonic()
+        for old_key, (_, touched, _, _) in list(_yawning_cnn_trackers.items()):
+            if now - touched > 90:
+                _yawning_cnn_trackers.pop(old_key, None)
+        if payload.get("reset") or not payload.get("face_detected"):
+            _yawning_cnn_trackers.pop(key, None)
+        if not payload.get("face_detected"):
+            return {"status": "UNAVAILABLE", "reason": "FACE_NOT_DETECTED", "roi_status": "NO_FACE",
+                    "cnn": unknown, "hybrid": None, "alert_authorized": False}
+        if not YAWNING_CNN_DETECTOR_PATH.is_file():
+            _yawning_cnn_trackers.pop(key, None)
+            get_model_registry().update_status(
+                "yawning_v1", "DEGRADED", reason="BLAZEFACE_ASSET_MISSING"
+            )
+            return {"status": "UNAVAILABLE", "reason": "BLAZEFACE_ASSET_MISSING",
+                    "roi_status": "UNAVAILABLE", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+        if not YAWNING_CNN_DETECTOR_SHA256:
+            _yawning_cnn_trackers.pop(key, None)
+            get_model_registry().update_status(
+                "yawning_v1", "DEGRADED", reason="BLAZEFACE_SHA256_PIN_MISSING"
+            )
+            return {"status": "UNAVAILABLE", "reason": "BLAZEFACE_SHA256_PIN_MISSING",
+                    "roi_status": "UNAVAILABLE", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+        raw = payload.get("yawning_frame")
+        if raw is None:
+            previous = _yawning_cnn_trackers.get(key)
+            if previous and 0 <= timestamp_seconds - previous[2] <= 0.75:
+                return {**previous[3], "status": "HELD",
+                        "observation_age_ms": round((timestamp_seconds - previous[2]) * 1000)}
+            return {"status": "UNAVAILABLE", "reason": "FRAME_NOT_SCHEDULED",
+                    "roi_status": "UNKNOWN", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+        try:
+            frame = decode_yawning_frame(raw)
+        except YawningContractError:
+            _yawning_cnn_trackers.pop(key, None)
+            return {"status": "UNAVAILABLE", "reason": "INVALID_FRAME",
+                    "roi_status": "INVALID", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+        if _yawning_cnn_model is None and not _yawning_cnn_load_failed:
+            try:
+                _yawning_cnn_model = YawningModel.load(
+                    YAWNING_CNN_MODEL_PATH, YAWNING_CNN_METADATA_PATH,
+                    pinned_sha256=YAWNING_CNN_SHA256)
+                _yawning_cnn_detector = BlazeFaceRoi(
+                    YAWNING_CNN_DETECTOR_PATH, YAWNING_CNN_DETECTOR_SHA256)
+                get_model_registry().update_status(
+                    "yawning_v1",
+                    "SHADOW",
+                    warmup_status="WARMED",
+                    provider="onnxruntime_cpu",
+                    sha256_verified=True,
+                )
+            except Exception as exc:
+                _yawning_cnn_load_failed = True
+                get_model_registry().update_status(
+                    "yawning_v1", "ERROR", reason=type(exc).__name__
+                )
+        if _yawning_cnn_model is None or _yawning_cnn_detector is None:
+            _yawning_cnn_trackers.pop(key, None)
+            return {"status": "UNAVAILABLE", "reason": "MODEL_UNAVAILABLE",
+                    "roi_status": "UNAVAILABLE", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+        try:
+            face, roi_status = _yawning_cnn_detector.detect(frame)
+            cnn = _yawning_cnn_model.predict(face) if face is not None else unknown
+            if face is not None:
+                get_model_registry().record_inference(
+                    "yawning_v1", cnn.get("inference_ms"), ok=True
+                )
+                get_async_pipeline().record_direct(
+                    "yawning", latency_ms=cnn.get("inference_ms"), ok=True
+                )
+            previous = _yawning_cnn_trackers.get(key)
+            tracker = previous[0] if previous else HybridYawningEvidence()
+            hybrid = tracker.update(timestamp_seconds, cnn if face is not None else None,
+                                    attention["mouth"], attention["head_pose"], roi_status)
+            result = {"status": "ACTIVE" if face is not None else "UNAVAILABLE",
+                      "version": _yawning_cnn_model.version,
+                      "reason": hybrid["reason"], "roi_status": roi_status,
+                      "cnn": cnn, "mar_state": attention["mouth"]["state"],
+                      "mar": attention["mouth"]["mar"], "hybrid": hybrid,
+                      "alert_authorized": False}
+            if len(_yawning_cnn_trackers) >= 128 and key not in _yawning_cnn_trackers:
+                _yawning_cnn_trackers.pop(next(iter(_yawning_cnn_trackers)))
+            _yawning_cnn_trackers[key] = (tracker, now, timestamp_seconds, result)
+            return result
+        except Exception as exc:
+            _yawning_cnn_trackers.pop(key, None)
+            get_model_registry().record_inference(
+                "yawning_v1", None, ok=False, error=type(exc).__name__
+            )
+            get_async_pipeline().record_direct("yawning", latency_ms=None, ok=False)
+            return {"status": "ERROR", "reason": "INFERENCE_FAILED",
+                    "roi_status": "UNKNOWN", "cnn": unknown, "hybrid": None,
+                    "alert_authorized": False}
+
+
+def _clear_eye_cnn_tracker(key: str) -> None:
+    with _eye_cnn_lock:
+        _eye_cnn_trackers.pop(key, None)
+
+
+def _eye_cnn_evidence(key: str, payload: dict, attention: dict, timestamp_seconds: float) -> dict:
+    """Optional diagnostic branch; all failures remain UNKNOWN and never alter attention."""
+    global _eye_cnn_model, _eye_cnn_load_failed
+    unknown = {"state": "UNKNOWN", "closed_probability": None,
+               "open_probability": None, "inference_ms": None}
+    crops = payload.get("eye_crops")
+    if not payload.get("face_detected") or not isinstance(crops, dict):
+        _clear_eye_cnn_tracker(key)
+        return {"status": "FALLBACK", "reason": "EYE_CROPS_MISSING",
+                "left": unknown, "right": unknown, "hybrid": None}
+    if not EYE_STATE_CNN_SHA256:
+        _clear_eye_cnn_tracker(key)
+        return {"status": "FALLBACK", "reason": "SHA256_PIN_MISSING",
+                "left": unknown, "right": unknown, "hybrid": None}
+    try:
+        left_image = decode_eye_crop(crops.get("left"))
+        right_image = decode_eye_crop(crops.get("right"))
+    except ModelContractError:
+        _clear_eye_cnn_tracker(key)
+        return {"status": "FALLBACK", "reason": "EYE_CROPS_INVALID",
+                "left": unknown, "right": unknown, "hybrid": None}
+    with _eye_cnn_lock:
+        if _eye_cnn_model is None and not _eye_cnn_load_failed:
+            try:
+                _eye_cnn_model = EyeStateModel.load(
+                    EYE_STATE_CNN_MODEL_PATH, EYE_STATE_CNN_METADATA_PATH,
+                    pinned_sha256=EYE_STATE_CNN_SHA256,
+                )
+                get_model_registry().update_status(
+                    "eye_state_v1",
+                    "SHADOW",
+                    warmup_status="WARMED",
+                    provider="onnxruntime_cpu",
+                    sha256_verified=True,
+                )
+            except Exception as exc:
+                # Optional diagnostic inference must not turn attention into HTTP 500.
+                _eye_cnn_load_failed = True
+                get_model_registry().update_status(
+                    "eye_state_v1", "ERROR", reason=type(exc).__name__
+                )
+        model = _eye_cnn_model
+    if model is None:
+        _clear_eye_cnn_tracker(key)
+        return {"status": "FALLBACK", "reason": "MODEL_UNAVAILABLE",
+                "left": unknown, "right": unknown, "hybrid": None}
+    try:
+        left = model.predict(left_image)
+        right = model.predict(right_image)
+        eye_ms = [v for v in (left.get("inference_ms"), right.get("inference_ms")) if isinstance(v, (int, float))]
+        total_eye_ms = float(sum(eye_ms)) if eye_ms else None
+        get_model_registry().record_inference("eye_state_v1", total_eye_ms, ok=True)
+        get_async_pipeline().record_direct("eye_state", latency_ms=total_eye_ms, ok=True)
+        with _eye_cnn_lock:
+            if payload.get("reset"):
+                _eye_cnn_trackers.pop(key, None)
+            for old_key, (_, touched) in list(_eye_cnn_trackers.items()):
+                if time.monotonic() - touched > 90:
+                    _eye_cnn_trackers.pop(old_key, None)
+            if key not in _eye_cnn_trackers:
+                if len(_eye_cnn_trackers) >= 128:
+                    _eye_cnn_trackers.pop(next(iter(_eye_cnn_trackers)))
+                _eye_cnn_trackers[key] = (HybridEyeEvidence(), time.monotonic())
+            tracker, _ = _eye_cnn_trackers[key]
+            hybrid = tracker.update(timestamp_seconds, left, right,
+                                    attention["eye_state"],
+                                    attention["eye_calibration_ready"])
+            _eye_cnn_trackers[key] = (tracker, time.monotonic())
+        return {"status": "ACTIVE", "version": model.version, "reason": None, "left": left,
+                "right": right, "hybrid": hybrid}
+    except Exception as exc:
+        _clear_eye_cnn_tracker(key)
+        get_model_registry().record_inference("eye_state_v1", None, ok=False, error=type(exc).__name__)
+        get_async_pipeline().record_direct("eye_state", latency_ms=None, ok=False)
+        return {"status": "ERROR", "reason": "INFERENCE_FAILED",
+                "left": unknown, "right": unknown, "hybrid": None}
 
 
 artifact: Dict[str, Any] | None = None
@@ -1312,6 +1535,27 @@ def _ensure_yolo_loaded() -> None:
             cv2 = _cv2
         load_phone_yolo_model()
         _yolo_loaded = True
+        reg = get_model_registry()
+        if phone_yolo_onnx is not None:
+            reg.update_status(
+                "phone_yolo_v1_onnx",
+                "SHADOW",
+                warmup_status="WARMED",
+                provider="onnxruntime_cpu",
+            )
+        elif phone_yolo_model is not None:
+            reg.update_status(
+                "phone_yolo_v1_onnx",
+                "SHADOW",
+                warmup_status="WARMED",
+                provider="ultralytics_pt",
+            )
+        elif not DISABLE_PHONE_YOLO:
+            reg.update_status(
+                "phone_yolo_v1_onnx",
+                "ERROR",
+                reason=phone_yolo_error or "model_unavailable",
+            )
 
 
 def _yolo_available() -> bool:
@@ -1797,9 +2041,12 @@ def health() -> Any:
         ),
     }
     models["road_object_detector"] = adas_pipeline.obstacle_detector.status()
+    from data.dms.model_registry import get_model_registry  # noqa: PLC0415
+    registry_summary = get_model_registry().snapshot()["summary"]
     return jsonify({"service": "dms", "status": "ok" if available else "degraded",
                     "database": {"available": available, "backend": DB_BACKEND},
-                    "models": models}), 200 if available else 503
+                    "models": models,
+                    "model_registry_summary": registry_summary}), 200 if available else 503
 
 
 def _parse_landmarks(payload: Dict[str, Any]) -> List[float]:
@@ -2298,6 +2545,11 @@ def _ensure_hand_classifier_loaded():
             joblib = hand_joblib
             load_hand_model()
             _hand_classifier_load_attempted = True
+            reg = get_model_registry()
+            if hand_model is not None and hand_idx_to_label:
+                reg.update_status("hand_mlp_legacy", "SHADOW", warmup_status="WARMED", provider="sklearn_pickle")
+            else:
+                reg.update_status("hand_mlp_legacy", "ERROR", reason="model_unavailable")
     return hand_model is not None and bool(hand_idx_to_label)
 
 
@@ -2347,12 +2599,18 @@ def predict_hand() -> Any:
     x = np.asarray(vec, dtype=np.float32).reshape(1, -1)
 
     try:
+        started_hand = time.perf_counter()
         pred_idx = int(hand_model.predict(x)[0])
         if hasattr(hand_model, "predict_proba"):
             proba = hand_model.predict_proba(x)[0]
         else:
             proba = None
+        hand_ms = (time.perf_counter() - started_hand) * 1000.0
+        get_model_registry().record_inference("hand_mlp_legacy", hand_ms, ok=True)
+        get_async_pipeline().record_direct("hand_gesture", latency_ms=hand_ms, ok=True)
     except Exception as exc:
+        get_model_registry().record_inference("hand_mlp_legacy", None, ok=False, error=type(exc).__name__)
+        get_async_pipeline().record_direct("hand_gesture", latency_ms=None, ok=False)
         return _api_error()
 
     label = hand_idx_to_label.get(pred_idx, str(pred_idx))
@@ -2542,6 +2800,13 @@ def dms_attention() -> Any:
     principal: Principal = g.auth_principal
     owner = principal.driver_id or principal.role
     key = f"{principal.role}:{owner}:{stream_id}"
+    raw_frame_id = payload.get("frame_id")
+    frame_id = (
+        int(raw_frame_id)
+        if isinstance(raw_frame_id, int) and not isinstance(raw_frame_id, bool) and raw_frame_id >= 0
+        else None
+    )
+    started_attention = time.perf_counter()
     try:
         result = dms_attention_registry.analyze(
             key,
@@ -2551,9 +2816,44 @@ def dms_attention() -> Any:
             frame_height,
             face_detected=face_detected,
             reset=bool(payload.get("reset")),
+            run_fusion=False,
         )
     except ValueError:
         return jsonify({"error": "invalid attention sample"}), 400
+    attention_ms = (time.perf_counter() - started_attention) * 1000.0
+    pose_ok = isinstance(result.get("head_pose"), dict) and result["head_pose"].get("reason") == "ok"
+    get_model_registry().record_inference("head_pose_pnp_v1", attention_ms, ok=pose_ok or not face_detected)
+    get_async_pipeline().record_direct(
+        "head_pose",
+        latency_ms=attention_ms,
+        ok=pose_ok or not face_detected,
+        session_id=principal.session_id,
+        stream_id=stream_id,
+    )
+    if EYE_STATE_CNN_ENABLED:
+        # Additive telemetry only. Legacy EAR/PERCLOS attention remains authoritative.
+        result["eye_cnn"] = _eye_cnn_evidence(
+            key, payload, result, timestamp_ms / 1000.0
+        )
+    if YAWNING_CNN_ENABLED:
+        result["yawning_cnn"] = _yawning_cnn_evidence(
+            key, payload, result, timestamp_ms / 1000.0
+        )
+    gaze_ctx = payload.get("gaze") if isinstance(payload.get("gaze"), dict) else None
+    phone_ctx = payload.get("phone") if isinstance(payload.get("phone"), dict) else None
+    hand_ctx = payload.get("hand") if isinstance(payload.get("hand"), dict) else None
+    result["hybrid_fusion"] = dms_attention_registry.evaluate_fusion(
+        key,
+        now_ms=timestamp_ms,
+        session_id=principal.session_id or f"{principal.role}:{owner}",
+        frame_id=frame_id,
+        attention=result,
+        eye_cnn=result.get("eye_cnn"),
+        yawning_cnn=result.get("yawning_cnn"),
+        gaze=gaze_ctx,
+        phone=phone_ctx,
+        hand=hand_ctx,
+    )
     return jsonify({"schema_version": 1, **result})
 
 
@@ -4700,6 +5000,13 @@ def handle_phone_frame(data):
         started = time.perf_counter()
         boxes = _phone_detect_boxes(img)
         inference_ms = (time.perf_counter() - started) * 1000.0
+        get_model_registry().record_inference("phone_yolo_v1_onnx", inference_ms, ok=True)
+        get_async_pipeline().record_direct(
+            "phone",
+            latency_ms=inference_ms,
+            ok=True,
+            stream_id=str(stream_id) if isinstance(stream_id, str) else None,
+        )
         best_probability = max((box["prob"] for box in boxes), default=0.0)
         if not boxes:
             status = "NO_PHONE"
@@ -4718,7 +5025,9 @@ def handle_phone_frame(data):
                 inference_ms=inference_ms,
             ),
         )
-    except Exception:
+    except Exception as exc:
+        get_model_registry().record_inference("phone_yolo_v1_onnx", None, ok=False, error=type(exc).__name__)
+        get_async_pipeline().record_direct("phone", latency_ms=None, ok=False)
         app.logger.exception("Phone inference failed")
         emit(
             "phone_result",
