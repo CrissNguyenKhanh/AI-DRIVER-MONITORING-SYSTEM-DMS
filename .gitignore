@@ -41,6 +41,7 @@ DiQuaMuaHaa/ai_artifacts/head_pose/evaluations/*.png
 # Phone_V2_Stage2 currently holds Stage 1 duplicate reports/training; keep out of Git until authentic Stage 2 arrives
 DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/reports/
 DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/training/
+DiQuaMuaHaa/ai_artifacts/hand_gesture/reference_source/
 # Local runtime, caches, and temporary diagnostic outputs
 .runtime/
 health.json
