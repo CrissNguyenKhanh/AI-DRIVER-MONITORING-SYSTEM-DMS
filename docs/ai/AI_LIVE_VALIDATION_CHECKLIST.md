@@ -1,117 +1,179 @@
-# SafeDrive AI V12 — Physical Webcam & Live AI Validation Checklist
+# SafeDrive AI V14 — Physical Webcam & Live AI Validation Checklist
 
-> **Current Status:** `LIVE WEBCAM TEST: PENDING` | `AUTHENTICATED BIOMETRIC E2E: PENDING`
-> Complete every item below on a Windows laptop with a physical webcam and live MySQL before promoting any shadow AI model to `LIVE_VALIDATED` or `APPROVED_FOR_ACTIVATION`.
-
----
-
-## 0. Startup & Preflight (Windows + XAMPP MySQL)
-
-- [ ] Confirm XAMPP MySQL is listening on `127.0.0.1:3306` (`netstat -ano | findstr 3306`).
-- [ ] Run preflight (no DB changes, no package installs):
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly
-  ```
-  Expected: `Database read-only probe: PASS (mysql)` and `Preflight passed.`
-- [ ] Start backend + frontend:
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations
-  ```
-- [ ] Confirm `GET /health` returns `"status": "ok"` and `"database": {"available": true, "backend": "mysql"}`.
+> **Verification Status:** `PHYSICAL WEBCAM VALIDATION: PENDING` | `AUTHENTICATED BIOMETRIC E2E: PENDING` | `PHONE V2 STAGE 2 CHECKPOINT: BLOCKED_STAGE1_DUPLICATE_IN_DIR`
+> Complete every stationary laptop check below on real hardware with live MySQL before promoting any shadow AI model to `LIVE_VALIDATED` or `APPROVED_FOR_ACTIVATION`.
 
 ---
 
-## 1. Authentication, Enrollment & Face Identity (No Auth Bypass)
+## 0. Model Operating Levels & Unambiguous Promotion Gate Order
 
-- [ ] Open `/dms/admin/enrollment`, authenticate with configured `DMS_ADMIN_BOOTSTRAP_SECRET`, and issue a one-time enrollment code for `Driver_001`.
-- [ ] Open `/test3`, sign in with `Driver_001` + one-time code, verify session persists across browser refresh (`/api/auth/me`).
-- [ ] Enable camera, confirm single-face enrollment / returning-driver verification works cleanly.
-- [ ] Verify wrong face / no face / multiple faces fail closed (`UNKNOWN` / session paused — never `NORMAL`).
-- [ ] Verify Logout revokes session and returns cleanly to login gate.
+Never conflate enabling diagnostic/shadow inference with granting production safety-alert authority:
 
----
+| Level | Description | Alert Authority (`alert_authorized`) | How Activated |
+|---|---|---:|---|
+| **1. Disabled** | Model is not loaded at startup (`load_status: DISABLED`). | `false` | Default for unvalidated shadow models (`*_ENABLED=0`). |
+| **2. Engineering Probe** | On-demand or bounded 2-second Live Auto-Probe inside `AI Engineering Test Center` (`POST /api/dms/test-center/probe`). Zero `.env` edits, zero raw image storage. | `false` (hardcoded) | Engineering Mode UI toggle + authenticated DMS session. |
+| **3. Shadow Inference** | Runs asynchronously alongside geometric baseline to record live latency, agreement, and diagnostics (`load_status: SHADOW`). | `false` | Explicit `.env` shadow opt-in (e.g., `YAWNING_CNN_ENABLED=1`, `EYE_STATE_CNN_ENABLED=1`) — **never** authorizes alerts on its own! |
+| **4. Active Baseline** | Current production geometric/visibility path (`EAR/PERCLOS`, `MAR`, `SolvePnP`, `phone_yolo.onnx` visibility-only). | Geometric baseline only | Default runtime policy. |
+| **5. Approved Alert Authority** | Promoted ML model authorized to participate in official driver alerts. | `true` (only after gate 6) | Requires completing ALL 6 gates in strict order below. |
 
-## 2. Adaptive Driver Calibration Wizard (`Calibration` view)
-
-- [ ] Start Calibration while seated straight with good lighting; verify all 5 steps advance with real quality feedback.
-- [ ] Verify calibration is **BLOCKED** if driver intentionally closes eyes (`DROWSY`) or looks away (`DISTRACTED`).
-- [ ] Verify **Timeout**, **Retry**, **Cancel**, and **Recalibrate** buttons work as expected.
-- [ ] Confirm scalar profile persists across tab navigation/reload within session (`sessionStorage`) and contains ZERO raw images or face embeddings.
-
----
-
-## 3. Realtime Overlays & 3D Driver Head (User Mode vs Engineering Mode)
-
-- [ ] In **User Mode (`driving`)**: verify clean cockpit without debug clutter or overlay checkboxes blocking the camera.
-- [ ] Switch to **Engineering Mode (`engineering`)**: toggle each overlay individually — `Face box`, `Full Face Mesh / Eyes / Mouth / Pose`, `Phone boxes`, `Iris gaze`, `L2CS gaze`, `Hand landmarks`, `Hand boxes`, `Virtual pointer`, `3D head`.
-- [ ] Verify mirrored preview alignment: turning head left/right and raising hand left/right align 1:1 with canvas overlays and 3D Head orientation (no inverted yaw/pitch/roll!).
-- [ ] Resize window across `1366×768`, `1440×900`, `1920×1080` while camera runs — verify overlays do NOT drift or clip.
-- [ ] Cover camera / step out of frame — verify 3D Head shows `NO FACE` / `UNKNOWN` and does NOT retain stale rotation.
+**Strict 6-Stage Promotion Gate Sequence (No Contradiction):**
+1. `ARTIFACT_AVAILABLE` — Valid file + SHA-256 + metadata schema (provenance verified).
+2. `TECHNICAL_VALIDATED` — ONNX/Task checker PASS + PyTorch↔ONNX parity PASS + preprocessing verified.
+3. `INTEGRATED_SHADOW` — Wired into `CentralModelRegistry`, `AsyncInferencePipeline`, and `AI Engineering Test Center` with `alert_authorized: false`. *(Current level for Eye CNN, Yawning CNN, L2CS Gaze ONNX, Hand Gesture Task, Phone V1, and Phone V2 Stage 1.)*
+4. `OFFLINE_EVALUATED` — Independent driver-disjoint positive + hard-negative holdout passes thresholds (FP rate `<= 5.0%`, no recall regression, latency within CPU budget).
+5. `LIVE_VALIDATED` — This physical laptop webcam checklist signed off across all required scenarios.
+6. `APPROVED_FOR_ACTIVATION` — Explicit operator release approval enabling alert participation.
 
 ---
 
-## 4. AI Engineering Test Center (`Trung tâm AI` / `AI Test Center`)
+## 1. Startup, Shutdown & Operating Modes (Windows + XAMPP MySQL)
 
-- [ ] Open **Trung tâm AI** in Engineering Mode; click **Chạy kiểm thử toàn bộ (Fixture)** and confirm all 6 cards return `alert_authorized: false`.
-- [ ] With camera ON, run **Test Live Frame** on each model:
-  - [ ] **Eye State CNN**: compare open eyes vs closed eyes against EAR/PERCLOS.
-  - [ ] **Yawning CNN**: confirm preprocessing pipeline stages report `224×224 RGB NCHW` and confirm whether BlazeFace asset is installed or still reporting `BLAZEFACE_ASSET_MISSING`.
-  - [ ] **Gaze L2CS-Net**: look straight, left, right, down; confirm decoded `yaw_deg`/`pitch_deg` signs match camera geometry.
-  - [ ] **Head Pose SolvePnP**: verify `Yaw/Pitch/Roll` and `reprojection_error_px`.
-  - [ ] **Hand Gesture Recognition**: test `Open_Palm`, `Closed_Fist`, `Pointing_Up`, `Thumb_Up`, `Thumb_Down`, `Victory` on real hand.
-  - [ ] **Phone Detection + Association**: test real phone AND hard-negative objects (wallet, mouse, remote) and inspect false positives.
+Use the real repository scripts (do **NOT** mutate MySQL or install packages inside another repository's venv):
 
----
+| Mode | Command | Telegram / External Integrations | Exact Local URLs & Ports |
+|---|---|---|---|
+| **Preflight Check Only** | `powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly` | Off (read-only MySQL probe) | Checks `D:\python\python.exe`, `MySQL :3306` |
+| **Local Demo Mode (Recommended for Webcam Validation)** | `powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations` | **Disabled** (`DMS_DISABLE_EXTERNAL_INTEGRATIONS=1`; Telegram polling/messages off) | Frontend: `https://127.0.0.1:5173`<br>DMS Backend: `http://127.0.0.1:8000` |
+| **Full External Integrations Mode** | `powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1` | **Enabled** (Telegram polling/webhook active if `TELEGRAM_BOT_TOKEN` configured in `backend/.env`) | Frontend: `https://127.0.0.1:5173`<br>DMS Backend: `http://127.0.0.1:8000` |
+| **Safe Shutdown** | `powershell -ExecutionPolicy Bypass -File scripts/Stop-DmsDevelopment.ps1` | Cleanly stops ONLY owned PIDs recorded in `.runtime/dev-processes.json` | Releases ports `8000` and `5173` |
 
-## 5. Drowsiness & Yawning Live Behavioral Checks
-
-- [ ] Normal blinks (< 0.4s): **0 false warnings**.
-- [ ] Prolonged eye closure (>= 2.0s): triggers `DROWSY` warning + audio alert; opening eyes recovers cleanly after hysteresis hold.
-- [ ] Normal talking / brief mouth opening: **0 false yawn warnings**.
-- [ ] Prolonged genuine yawn (>= 1.5s): triggers `YAWNING` once (no duplicate spam during same yawn); repeated yawns increment `yawn_count_window`.
-- [ ] Head nodding down repeatedly: increments `nod_count` and sets `head_nodding` candidate.
+- [ ] Confirm XAMPP MySQL is listening on `127.0.0.1:3306` and `-CheckOnly` prints `Database read-only probe: PASS (mysql)`.
+- [ ] Start local demo mode and confirm `http://127.0.0.1:8000/health` returns `"status": "ok"` and `"database": {"available": true, "backend": "mysql"}`.
+- [ ] Open `https://127.0.0.1:5173/test3` in Chrome/Edge (accept local dev TLS certificate if prompted).
 
 ---
 
-## 6. Phone + Gaze + Hand Intelligence (10 Scenarios)
+## 2. Authentication, Returning Driver & Session Lifecycle (No Auth Bypass)
 
-- [ ] Phone resting on desk while looking straight -> `PHONE_DETECTED_IDLE` (NO warning!).
-- [ ] Holding phone while looking straight -> `PHONE_POSSIBLY_HELD` (NO warning!).
-- [ ] Looking down at phone continuously (>= 2.5s) -> `SUSTAINED_PHONE_DISTRACTION_CANDIDATE` (shadow diagnostic; verify reason codes).
-- [ ] Wallet / mouse / TV remote held up -> check false positive rate and verify `EVIDENCE_INSUFFICIENT` guard.
+Check existing verified-driver flow **FIRST** — do **NOT** unnecessarily create a new `Driver_001` or trigger face replacement if the driver already has a verified profile in MySQL:
 
----
-
-## 7. Virtual Hand Control Screen (`PARKED_DEMO` / `SIMULATION` Only)
-
-- [ ] Verify Virtual Controls remain **locked** in Driving mode and without `Xe dừng yên (Demo)` checked.
-- [ ] In Engineering Mode + `Xe dừng yên (Demo)` + active verified session:
-  - [ ] Hold `Open_Palm` -> panel opens (never opens on brief accidental wave).
-  - [ ] Move index finger -> virtual pointer tracks smoothly both on Virtual Hand Screen and camera canvas reticle.
-  - [ ] Hover + Pinch -> activates Maps/Music/Phone demo once, enforces cooldown and release-required before next click.
-  - [ ] Swipe Left / Right & Keyboard `ArrowLeft`/`ArrowRight`/`Enter`/`Escape` -> navigates destinations cleanly.
-  - [ ] Show two hands -> pauses safely (`TWO HANDS · CONTROL PAUSED`).
-  - [ ] Remove hand -> transitions to `HAND LOST` and closes cleanly after timeout.
-  - [ ] Trigger an active drowsiness alert -> verify single gesture CANNOT dismiss required safety alert.
+- [ ] **Returning Verified Driver:** If your driver ID is already enrolled in MySQL, sign in with your existing session or returning-driver flow and verify face matching grants the monitoring session cleanly.
+- [ ] **New Enrollment (Only if Driver ID Not Yet Enrolled):** Open `https://127.0.0.1:5173/dms/admin/enrollment`, authenticate with configured `DMS_ADMIN_BOOTSTRAP_SECRET`, issue a one-time enrollment code, sign in on `/test5` or `/test3`, and complete single-face registration.
+- [ ] **Telegram Approval (Full Mode Only):** If testing face replacement or owner approval, run without `-NoExternalIntegrations` and confirm Telegram Accept/Reject flow works end-to-end.
+- [ ] **Fail-Closed Identity Guards:** Confirm no face, wrong face, or multiple faces fail closed (`UNKNOWN` / session paused — never `NORMAL`).
+- [ ] **Session Refresh, Timeout & Logout:** Refresh browser (`/api/auth/me` restores session), verify camera permission retry/recovery, test session timeout behavior, and confirm Logout revokes the token and clears session-scoped calibration.
 
 ---
 
-## 8. Pending Blocker Recovery Procedures
+## 3. Adaptive Calibration Wizard (Driver + Session Isolation)
 
-### A. Yawning BlazeFace ROI Asset (`blaze_face_short_range.tflite`)
-1. Export/download the exact `blaze_face_short_range.tflite` used in the Kaggle Yawning V1 training notebook (do NOT substitute MediaPipe's unverified bundled `face_detection_short_range.tflite` without proving preprocessing parity).
-2. Place at `DiQuaMuaHaa/ai_artifacts/yawning/models/blaze_face_short_range.tflite`.
-3. Compute SHA-256 (`Get-FileHash -Algorithm SHA256`) and set `YAWNING_CNN_DETECTOR_SHA256=<sha256>` + `YAWNING_CNN_ENABLED=1` in `DiQuaMuaHaa/backend/.env`.
-4. Verify in `AI Test Center -> Yawning CNN` that `BLAZEFACE_ASSET_MISSING` clears and run multi-subject webcam validation (talking vs real yawns).
+- [ ] Complete all 5 steps while seated upright in normal lighting; confirm quality gates advance cleanly.
+- [ ] Confirm calibration **blocks** recording samples when eyes are closed (`DROWSY`) or head is turned (`DISTRACTED`).
+- [ ] Verify **Timeout**, **Retry**, **Cancel**, and **Recalibrate** controls behave cleanly.
+- [ ] Confirm `sessionStorage` stores scalar-only values keyed by BOTH `driverId` and `sessionId` (zero raw face images/embeddings) and does **NOT** leak across different drivers or new sessions.
 
-### B. Phone V2 Stage 2 Promotion Gate (`phone_v2_stage2.onnx`)
-1. Copy finished Kaggle ONNX + `metadata.json` to `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/`.
-2. Evaluate on an **independent holdout hard-negative dataset** (NEVER the 200 training hard negatives in `hard_negatives/train/`):
+---
+
+## 4. Recovered Yawning BlazeFace Status (V13–V14 Truthful Baseline)
+
+> [!NOTE]
+> **DO NOT re-download `blaze_face_short_range.tflite` if the hash below already matches.**
+> - **Artifact Path:** `DiQuaMuaHaa/ai_artifacts/yawning/models/blaze_face_short_range.tflite` (`229,746 bytes`)
+> - **Source:** Official Google MediaPipe Tasks FaceDetector (`float16/1`)
+> - **Recovered SHA-256:** `b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f`
+> - **Provenance Note:** `training_hash_archived = false` (the original Kaggle notebook detector hash was not archived, so bit-exact training detector identity cannot be proven without the original file).
+> - **Verified Technical Evidence:** `15/15` real human-face ROI detections `VALID` + **`2,376` real BlazeFace + Yawning V1 ONNX executions** during the 600s replay soak (`0` errors).
+> - **Authority Policy:** **MAR (`mouth_metrics.py`) remains the authoritative baseline.** Setting `YAWNING_CNN_ENABLED=1` enables **shadow inference ONLY** — it does **NOT** grant production alert authority. Physical webcam validation remains **PENDING**.
+
+---
+
+## 5. AI Engineering Test Center — Live AI Test Mode (No `.env` Edits Required)
+
+- [ ] Switch to **Engineering Mode** (`engineering`), open **AI Engineering Test Center**, and confirm banner shows:
+  - `ALERT AUTHORITY: LOCKED (SHADOW ONLY)`
+  - `RAW WEBCAM STORAGE: OFF`
+  - `Yawning BlazeFace ROI: READY (Official MediaPipe Tasks float16/1)`
+  - `Phone V2 Stage 2 Provenance Guard: STAGE 1 DUPLICATE BLOCKED` (until authentic 30-epoch Stage 2 is supplied).
+- [ ] Toggle individual model checkboxes ON/OFF and confirm disabled models are skipped cleanly.
+- [ ] Click **Chạy toàn bộ (Live Frame)** with camera ON — confirm all 6 cards show real `Status`, `Latency`, `Confidence`, `Frequency / Mode`, `Last Inference`, `Fallback`, `Reason Codes`, and `Alerts: OFF`.
+- [ ] Toggle **Live Auto-Probe (2s)** ON for 10 seconds, then click **Dừng Live Test** (and verify turning camera OFF automatically stops Live Auto-Probe).
+- [ ] On the Phone card, switch `Phone ONNX target` across `v1_onnx`, `v2_stage1`, and `v2_stage2` — confirm `v1_onnx` and `v2_stage1` run cleanly and `v2_stage2` fails closed cleanly with fallback `PHONE_YOLO_V1_ONNX` without crashing.
+
+---
+
+## 6. Drowsiness & Yawning Live Behavioral Matrix (12 Scenarios — Exact `config.py` Thresholds)
+
+**Active Runtime Thresholds (`DiQuaMuaHaa/backend/data/dms/config.py`):**
+`EAR closed = 0.21` | `EAR open = 0.23` | `eye_closed_ratio = 0.65` | `prolonged_closure_seconds = 2.0s` | `partial_closure_seconds = 4.0s` | `PERCLOS >= 0.40` (window `30.0s`, min obs `3.0s`, min coverage `0.50`) | `yawn_minimum_mar = 0.30` | `yawn_baseline_open_ratio = 2.4×` | `yawn_minimum_duration_seconds = 1.5s` | `yawn_cooldown_seconds = 4.0s` | `yawn_repeat_threshold = 2` within `120.0s` | `yaw >= 20.0°` | `pitch >= 15.0°` | `roll >= 20.0°` | `distraction_seconds = 2.0s`.
+
+| # | Scenario (Stationary Laptop) | Expected Baseline & CNN Signals | Expected Alert / Recovery Behavior | Status | Actual Observation |
+|---|---|---|---|---|---|
+| 1 | Look straight, eyes open | `EAR > 0.23`, Eye CNN `OPEN`, `MAR < 0.22`, pose `FORWARD` | `NORMAL`, 0 alerts | `PENDING` | |
+| 2 | Normal blink (`< 0.4s`) | Brief EAR dip (`< 2.0s`), blink counter increments | **0 false drowsiness alerts** | `PENDING` | |
+| 3 | Prolonged eye closure (`>= 2.0s`) | `EAR <= 0.21` (or `<= 0.65×` baseline) for `>= 2.0s`; Eye CNN `CLOSED` (shadow) | Triggers `DROWSY` + audio once; no spam | `PENDING` | |
+| 4 | Open eyes & recover | `EAR >= 0.23` sustained past hysteresis | Recovers cleanly from `DROWSY` to `NORMAL` | `PENDING` | |
+| 5 | Normal talking (`5–10s`) | Transient MAR oscillations `< 1.5s` | **0 false yawn alerts** (speech rejected) | `PENDING` | |
+| 6 | Short open mouth (`~0.8s`) | `MAR >= 0.30` for `< 1.5s` | **0 false yawn alerts** | `PENDING` | |
+| 7 | Prolonged genuine yawn (`>= 1.5s`) | `MAR >= 0.30` & `>= 2.4×` baseline for `>= 1.5s`; Yawning CNN `YAWN` (shadow) | Triggers **single** `YAWNING` event (deduplicated + `4.0s` cooldown); distinct from `DROWSY` | `PENDING` | |
+| 8 | Repeated yawns (`>= 2` in `120s`) | `yawn_count_window >= 2` | Escalates fatigue/yawn evidence cleanly | `PENDING` | |
+| 9 | Hand covering mouth during yawn | Mouth landmarks degraded/occluded; MAR/Yawn CNN uncertainty | Fails safely (`UNKNOWN` / degraded), no phantom lock | `PENDING` | |
+| 10 | Head down (`pitch >= 15°` for `>= 2.0s`) | Head pose `DOWN` (`head_down` candidate); distinguishes from closed eyes | `DISTRACTED` (not falsely misclassified as eye closure alone) | `PENDING` | |
+| 11 | Repeated head nodding | Sequential pitch dips | Increments `nod_count` & sets `head_nodding` candidate | `PENDING` | |
+| 12 | Lost face landmarks (cover lens / step away) | `face_detected = false` | Transitions to `UNKNOWN` / `NO FACE` — **never** `NORMAL` or fake `CLOSED` | `PENDING` | |
+
+---
+
+## 7. Phone + Gaze + Hand Intelligence — Complete 10-Scenario Matrix
+
+> Client-reported confidence is **never** authoritative; phone visibility alone **never** proves distraction (`fixation_3d_verified: false`, `alert_authorized: false`). Sustained threshold from `PhoneGazeHandIntelligence`: `2.0s` (`phone_loss_grace_ms = 400 ms`, `max_sync_gap_ms = 1000 ms`, `min_phone_confidence = 0.45`).
+
+| # | Scenario | Expected Detector Result | Expected Fusion State (`PhoneGazeHandIntelligence`) | Expected Alert Behavior | Required Evidence | Min Duration (Config) | Recovery Condition | Status | Actual Observation |
+|---|---|---|---|---|---|---:|---|---|---|
+| 1 | No phone, looking straight | `NO_PHONE` | `NO_PHONE` | None (`NORMAL`) | Fresh face + forward pose/gaze | `0s` | N/A | `PENDING` | |
+| 2 | Phone resting on desk | `PHONE_DETECTED` (no hand overlap) | `PHONE_DETECTED_IDLE` | **NO distraction warning** | Phone box + `FORWARD` gaze/pose | `0s` | Phone leaves frame → `NO_PHONE` | `PENDING` | |
+| 3 | Phone on dashboard/stand mount | `PHONE_DETECTED` (stationary, no hand) | `PHONE_DETECTED_IDLE` | **NO distraction warning** | Phone box + `FORWARD` gaze/pose | `0s` | Phone leaves frame → `NO_PHONE` | `PENDING` | |
+| 4 | Holding phone while looking straight | `PHONE_DETECTED` + hand proximity | `PHONE_POSSIBLY_HELD` | **NO distraction warning** (usage unconfirmed) | Phone box + hand box overlap/dist `<0.22` + `FORWARD` gaze/pose | `0s` | Put phone down or look forward → `NO_PHONE` / `IDLE` | `PENDING` | |
+| 5 | Looking down at phone continuously | `PHONE_DETECTED` + hand + `DOWN` gaze/pose | `POSSIBLE_PHONE_INTERACTION` → `SUSTAINED_PHONE_DISTRACTION_CANDIDATE` | Shadow diagnostic candidate + `reason_codes`; official alert stays OFF until Stage 2 & live validation | Synced `DOWN` gaze (`gap <= 1000ms`) or `DOWN` pose + hand + phone conf `>= 0.45` | **`>= 2.0s`** | Look `FORWARD` → resets timer immediately | `PENDING` | |
+| 6 | Phone brought near ear with hand | `PHONE_DETECTED` + hand + face proximity (`<0.28`) | `POSSIBLE_PHONE_INTERACTION` → `SUSTAINED_PHONE_DISTRACTION_CANDIDATE` | Shadow diagnostic (`phone_near_ear`, `hand_proximity`) | Phone + hand + face proximity | **`>= 2.0s`** | Lower phone away from face → resets | `PENDING` | |
+| 7 | Holding wallet (hard negative) | `NO_PHONE` or low-conf rejected (`<0.45`) | `NO_PHONE` or `EVIDENCE_INSUFFICIENT` | **0 false warnings** | Record V1 vs Stage 1 FP behavior | `0s` | Remove object | `PENDING` | |
+| 8 | Holding computer mouse or TV remote | `NO_PHONE` or low-conf rejected (`<0.45`) | `NO_PHONE` or `EVIDENCE_INSUFFICIENT` | **0 false warnings** (note: V1 has `2%` mouse FP `@0.60`, Stage 1 has `68%`) | Record V1 vs Stage 1 FP behavior | `0s` | Remove object | `PENDING` | |
+| 9 | Partial occlusion / brief detection drop | Temporary `NO_PHONE` (`<= 400ms`) then lost (`> 400ms`) | `EVIDENCE_INSUFFICIENT` (`temporary_phone_loss_grace`) → `NO_PHONE` after `> 400ms` | No crash, no stuck warning | Monotonic timestamps | `400ms` grace | Sustained absence `> 400ms` resets to `NO_PHONE` | `PENDING` | |
+| 10 | Gaze stale, lost face, or brief side glance (`< 2.0s`) | Gaze `valid=false` or side `LEFT`/`RIGHT` without phone | `gaze_unavailable` / `LOOKING_AWAY` (no phone) or `EVIDENCE_INSUFFICIENT` (phone + no synced gaze) | No fabricated 3D fixation; brief glance `< 2.0s` = **0 alert** | Freshness check (`max_age_ms = 1000ms`) | `< 2.0s` glance | Face/gaze returns `FORWARD` | `PENDING` | |
+
+---
+
+## 8. Virtual Hand Control Screen (Server-Verified `PARKED_DEMO` / `SIMULATION` Only)
+
+> **Scope Boundary:** `Bản đồ (Demo)`, `Nhạc (Demo)`, and `Điện thoại (Demo)` are **simulated UI demos only** — zero real vehicle control and zero real external app/telephony integration.
+
+- [ ] Confirm virtual controls are **LOCKED** in `User Mode (driving)` and whenever `Xe dừng yên (Demo)` is unchecked (`POST /api/dms/hand/gesture` returns `CONTEXT_BLOCKED`).
+- [ ] In Engineering Mode + `Xe dừng yên (Demo)` + active session (authorizes server-side `POST /api/dms/hand/context`):
+  - [ ] **Open Palm hold (`>= 0.8s`):** opens panel (brief wave does NOT open).
+  - [ ] **Index pointer tracking:** smooth reticle tracking on both panel and camera canvas.
+  - [ ] **Hover + Pinch click:** triggers `Bản đồ (Demo)` / `Nhạc (Demo)` / `Điện thoại (Demo)` once.
+  - [ ] **Cooldown (`1.5s`) + Release required:** holding pinch does NOT repeat-fire.
+  - [ ] **Swipe Left / Right:** cycles cockpit destinations (`Dashboard`, `Diagnostics`, `Calibration`, `Reports`, `Simulation`, `Settings`).
+  - [ ] **Closed Fist / `Esc`:** closes panel cleanly.
+  - [ ] **Two hands shown:** pauses immediately (`TWO HANDS · CONTROL PAUSED`).
+  - [ ] **Lost hand:** transitions to `HAND LOST` and closes safely after timeout.
+  - [ ] **Stale frame & session change:** stale timestamps rejected; switching session/logout revokes server hand context (`context: "DRIVING"`).
+  - [ ] **Mouse/Keyboard fallback:** clicks + `ArrowLeft`/`ArrowRight`/`Enter`/`Escape` work identically without camera gestures.
+  - [ ] **Safety Alert Protection:** while a `DROWSY` / safety alert is active, a single hand gesture **CANNOT** dismiss or silence the required alert.
+
+---
+
+## 9. 3D Driver Head, Realtime Overlays & Gaze Geometry
+
+- [ ] Toggle each overlay independently in Engineering Mode: `Face box`, `Full Face Mesh / Eyes / Mouth / Pose`, `Phone boxes`, `Iris gaze`, `L2CS gaze`, `Hand landmarks`, `Hand boxes`, `Virtual pointer`, `3D head`.
+- [ ] Turn head left/right, pitch up/down, tilt roll left/right — confirm mirrored camera preview, landmarks, gaze vector arrow, and 3D Head rotation match physical motion (report any inverted axis before promotion!).
+- [ ] Resize window across `1366×768`, `1440×900`, `1920×1080` while monitoring runs — confirm zero overlay drift, zero clipping, and zero duplicate WebGL contexts.
+- [ ] Cover camera — confirm 3D Head displays `NO FACE` / `UNKNOWN` and does **NOT** freeze on stale head angles or stale gaze vectors.
+
+---
+
+## 10. Phone V2 Stage 2 Recovery Procedure (Only When Authentic 30-Epoch ZIP Is Available)
+
+`Phone_V2_Stage2/` currently holds a byte-identical copy of Stage 1 (`best.pt` SHA-256 `67494fd8...`, 20 epochs, `name=phone_v2_stage1`) and is blocked by the provenance guard. When you recover the authentic 30-epoch `SafeDrive_Phone_V2_Stage2_Final.zip` from Kaggle:
+
+1. Extract to a temporary staging directory first and verify `args.yaml` (`epochs: 30`) and `Get-FileHash best.pt -Algorithm SHA256` != `67494fd89a2a7a48810b6513dfc4137b57ff2001e5d80dff557bec59e550f58d`.
+2. Copy verified checkpoint/reports into `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/` (preserving `hard_negatives/`).
+3. Export both `960×960` reference and `640×640` laptop candidate using the isolated `.runtime/onnx_pkg` environment:
    ```powershell
-   python scripts/Evaluate-PhoneModels.py `
-     --model DiQuaMuaHaa/backend/driver_training/models/phone_yolo.onnx `
-             DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/phone_v2_stage2.onnx `
-     --negatives-dir <PATH_TO_INDEPENDENT_HOLDOUT_NEGATIVES> `
-     --dataset-role independent_holdout
+   & "D:\mirofish\AI-DRIVER-MONITORING-SYSTEM-DMS\.venv\Scripts\python.exe" scripts/Export-PhoneYoloOnnx.py `
+     --pt "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\best.pt" `
+     --out "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\phone_v2_stage2.onnx" `
+     --meta "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\metadata.json" `
+     --stage 2 --imgsz 960 --extra-sys-path ".runtime\onnx_pkg"
    ```
-3. Promote to shadow (`PHONE_V2_STAGE2_ENABLED=1` + `PHONE_V2_STAGE2_SHA256=<sha256>`) only if Stage 2 beats V1 on independent holdout FP rate and recall within laptop latency budget.
+4. Evaluate against `phone_yolo.onnx` (V1) and `phone_v2_stage1.onnx` on an **independent holdout dataset** (NEVER the 200 training negatives in `hard_negatives/train/`): must achieve **negative FP rate `<= 5.0%`**, **recall `>= V1`**, and **P95 latency `<= 350–400 ms`** at the calibration-selected threshold before promotion.
