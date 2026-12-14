@@ -27,6 +27,7 @@ export default function HandControlPanel({ hand, active, allowed = true, lowPowe
           <p>
             Hands: {hand.modelState || "initializing"} · {(hand.fps || 0).toFixed(1)} results/s (3s)
           </p>
+          <p>Classifier: {hand.classifierState || "awaiting_landmarks"}</p>
           <p>
             Gesture: <strong>{hand.gesture?.label || "UNKNOWN"}</strong> ·{" "}
             {Number.isFinite(hand.gesture?.prob) ? `${(hand.gesture.prob * 100).toFixed(0)}%` : "Chưa có confidence"}

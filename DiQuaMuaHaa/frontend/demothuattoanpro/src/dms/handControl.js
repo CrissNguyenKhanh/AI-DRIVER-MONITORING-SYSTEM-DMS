@@ -1,4 +1,39 @@
-export const HAND_ACTIONS = Object.freeze({open:"open_menu",no_sign:"close_menu",map:"maps",music:"music",phonecall:"phonecall"});
+export const HAND_ACTIONS = Object.freeze({
+  open: "open_menu",
+  no_sign: "close_menu",
+  map: "maps",
+  music: "music",
+  phonecall: "phonecall",
+});
+
+export const V1_GESTURE_ACTIONS = Object.freeze({
+  Open_Palm: "open_menu",
+  Closed_Fist: "close_menu",
+  Pointing_Up: "select",
+  Thumb_Up: "confirm",
+  Thumb_Down: "cancel",
+  Victory: "switch_view",
+});
+
+export function resolveHandAction(label) {
+  if (!label || typeof label !== "string") return null;
+  return HAND_ACTIONS[label] || V1_GESTURE_ACTIONS[label] || null;
+}
+
+export const LEGACY_TO_CANONICAL_GESTURE = Object.freeze({
+  open: "Open_Palm",
+  no_sign: "None",
+  map: "Pointing_Up",
+  music: "Victory",
+  phonecall: "Thumb_Up",
+});
+
+export function normalizeHandGestureLabel(label) {
+  if (!label || typeof label !== "string") return "None";
+  if (label in V1_GESTURE_ACTIONS) return label;
+  return LEGACY_TO_CANONICAL_GESTURE[label] || label;
+}
+
 export const HAND_EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 
 export function handObservation(results, timestampMs, context) {
@@ -32,9 +67,10 @@ export class GestureController {
     const stamp=classification?.timestampMs;
     const fresh=t=>Number.isFinite(t) && t<=now && now-t<=750;
     const label=classification?.label;
+    const resolvedAction = resolveHandAction(label);
     if(!enabled || observation?.hands?.length!==1 || observation.state!=="HAND_DETECTED" ||
       !fresh(observation.timestampMs) || !fresh(stamp) || classification.context!==context ||
-      !Number.isFinite(classification.prob) || classification.prob<minConfidence || classification.prob>1 || !HAND_ACTIONS[label]){
+      !Number.isFinite(classification.prob) || classification.prob<minConfidence || classification.prob>1 || !resolvedAction){
       this.label=null;this.since=null;this.last=null;this.fired=false;
       return {action:null,reason:!enabled ? "controls_disabled" : "gesture_unqualified",durationMs:0};
     }
@@ -43,7 +79,7 @@ export class GestureController {
     this.last=stamp;
     const durationMs=stamp-this.since;
     if(this.fired || durationMs<debounceMs || now<this.cooldownUntil) return {action:null,reason:"debounce_or_cooldown",durationMs};
-    const action=HAND_ACTIONS[label];
+    const action=resolvedAction;
     if(!["open_menu","close_menu"].includes(action) && !menuOpen) return {action:null,reason:"menu_required",durationMs};
     this.fired=true;this.cooldownUntil=now+cooldownMs;
     return {action,reason:"gesture_confirmed",durationMs};

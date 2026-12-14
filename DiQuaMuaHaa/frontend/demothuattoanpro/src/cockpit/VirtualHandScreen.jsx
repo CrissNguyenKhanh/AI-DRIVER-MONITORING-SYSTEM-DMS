@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { MapPin, Music, Phone, X } from "lucide-react";
-import { VirtualHandController, VIRTUAL_APPS } from "../dms/virtualHand.js";
-import { HAND_ACTIONS } from "../dms/handControl.js";
+import { useNavigate } from "react-router-dom";
+import {
+  Activity,
+  BarChart3,
+  Crosshair,
+  Gauge,
+  Hand,
+  MapPin,
+  Music,
+  Navigation,
+  Phone,
+  Settings,
+  X,
+} from "lucide-react";
+import { PANEL_DESTINATIONS, VirtualHandController, VIRTUAL_APPS } from "../dms/virtualHand.js";
+import { normalizeHandGestureLabel } from "../dms/handControl.js";
+import { dmsAuthHeaders } from "../utils/authApi.js";
 
 const APPS = {
   maps: { icon: MapPin, label: "Bản đồ" },
@@ -9,14 +23,68 @@ const APPS = {
   phonecall: { icon: Phone, label: "Điện thoại" },
 };
 
-export default function VirtualHandScreen({ hand, handsRef, getContext, active }) {
+const NAV_ICONS = {
+  monitor: Gauge,
+  diagnostics: Activity,
+  calibration: Crosshair,
+  analytics: BarChart3,
+  simulation: Navigation,
+  settings: Settings,
+};
+
+export default function VirtualHandScreen({
+  hand,
+  handsRef,
+  getContext,
+  active,
+  onNavigateView,
+  virtualPointerRef,
+  apiBase,
+  driverId,
+  sessionId,
+  alertActive = false,
+}) {
+  const navigate = useNavigate();
   const latest = useRef(null);
   const machine = useRef(new VirtualHandController());
-  const [view, setView] = useState({ state: "HAND DETECTED", pointer: null });
+  const lastSyncRef = useRef(0);
+  const [view, setView] = useState({ state: "HAND DETECTED", pointer: null, progress: 0, cooldownRemainingMs: 0 });
+  const [activeDestIndex, setActiveDestIndex] = useState(0);
+  const [backendStatus, setBackendStatus] = useState(null);
 
   useEffect(() => {
-    latest.current = { hand, handsRef, getContext, active };
+    latest.current = { hand, handsRef, getContext, active, virtualPointerRef, apiBase, driverId, sessionId, alertActive };
   });
+
+  // Explicitly request & revoke server-side PARKED_DEMO context authorization bound to driver+session.
+  useEffect(() => {
+    const canAuthorize = Boolean(active && hand?.settings?.enabled && hand?.settings?.tracking && apiBase && driverId && sessionId);
+    if (!canAuthorize) return undefined;
+    const ctrl = new AbortController();
+    void fetch(`${apiBase}/api/dms/hand/context`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        driver_id: driverId,
+        session_id: String(sessionId),
+        context: "PARKED_DEMO",
+        stationary_demo_confirmed: true,
+      }),
+    }).catch(() => {});
+    return () => {
+      ctrl.abort();
+      void fetch(`${apiBase}/api/dms/hand/context`, {
+        method: "POST",
+        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          driver_id: driverId,
+          session_id: String(sessionId),
+          context: "DRIVING",
+        }),
+      }).catch(() => {});
+    };
+  }, [active, hand?.settings?.enabled, hand?.settings?.tracking, apiBase, driverId, sessionId]);
 
   useEffect(() => {
     const controller = machine.current;
@@ -25,43 +93,148 @@ export default function VirtualHandScreen({ hand, handsRef, getContext, active }
       if (!v?.hand) return;
       const now = performance.now();
       const context = JSON.stringify(v.getContext());
-      const gesture = v.hand.gesture;
+      const enabled = v.active && v.hand.settings.enabled && v.hand.settings.tracking;
       const next = controller.update({
         observation: v.handsRef?.current,
         context,
         now,
-        enabled: v.active && v.hand.settings.enabled && v.hand.settings.tracking,
-        qualified:
-          gesture?.context === context &&
-          Number.isFinite(gesture.timestampMs) &&
-          gesture.timestampMs <= now &&
-          now - gesture.timestampMs <= 750 &&
-          Number.isFinite(gesture.prob) &&
-          gesture.prob >= v.hand.settings.minConfidence &&
-          gesture.prob <= 1 &&
-          Boolean(HAND_ACTIONS[gesture.label]),
+        enabled,
+        // Opening still requires a qualified classifier gesture. Once open,
+        // fresh one-hand landmarks drive pointer/pinch even if the label changes.
+        qualified: v.hand.menuOpen,
         open: v.hand.menuOpen,
         gain: v.hand.settings.sensitivity,
         cooldownMs: v.hand.settings.cooldownMs,
       });
+      if (v.virtualPointerRef) {
+        v.virtualPointerRef.current = {
+          active: Boolean(enabled && v.hand.menuOpen && next.pointer),
+          pointer: next.pointer,
+          progress: next.progress,
+          pinchActive: next.pinchActive,
+          gestureLabel: normalizeHandGestureLabel(v.hand.gesture?.label),
+        };
+      }
       if (next.action) v.hand.manualAction(next.action);
+      if (next.swipe === "SWIPE_RIGHT") {
+        setActiveDestIndex((idx) => (idx + 1) % PANEL_DESTINATIONS.length);
+      } else if (next.swipe === "SWIPE_LEFT") {
+        setActiveDestIndex((idx) => (idx - 1 + PANEL_DESTINATIONS.length) % PANEL_DESTINATIONS.length);
+      }
       setView(next);
+
+      // Throttled non-blocking backend HandGestureEngine sync (PARKED_DEMO context only).
+      if (enabled && v.apiBase && v.driverId && v.sessionId && now - lastSyncRef.current >= 400) {
+        lastSyncRef.current = now;
+        const obs = v.handsRef?.current;
+        const firstHand = obs?.hands?.[0];
+        void fetch(`${v.apiBase}/api/dms/hand/gesture`, {
+          method: "POST",
+          headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            driver_id: v.driverId,
+            session_id: String(v.sessionId),
+            context: "PARKED_DEMO",
+            timestamp_ms: Math.round(now),
+            hand_count: obs?.state === "HAND_DETECTED" ? (obs.hands?.length || 0) : 0,
+            gesture: normalizeHandGestureLabel(v.hand.gesture?.label),
+            confidence: v.hand.gesture?.prob ?? null,
+            landmarks: firstHand?.landmarks?.map((p) => [p.x, p.y, p.z || 0]) ?? null,
+            hand_id: firstHand?.handedness ?? null,
+            active_safety_alert: Boolean(v.alertActive),
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data?.status) setBackendStatus(data);
+          })
+          .catch(() => {});
+      }
     }, 100);
     return () => {
       clearInterval(timer);
       controller.reset();
+      if (latest.current?.virtualPointerRef) {
+        latest.current.virtualPointerRef.current = { active: false, pointer: null, progress: 0, pinchActive: false };
+      }
     };
   }, []);
 
-  if (!hand?.menuOpen || !active || !hand.settings.enabled || !hand.settings.tracking) return null;
+  if (!hand?.menuOpen || !active || hand.modelState !== "ready" || !hand.settings.enabled || !hand.settings.tracking) {
+    return null;
+  }
+
+  const progressPct = Math.round((view.progress || 0) * 100);
+  const ringCircumference = 2 * Math.PI * 14;
+  const ringOffset = ringCircumference * (1 - (view.progress || 0));
+  const confidencePct = Number.isFinite(hand.gesture?.prob) ? `${Math.round(hand.gesture.prob * 100)}%` : "—";
+  const isLost = view.state.includes("LOST") || view.state.includes("TWO HANDS");
+  const cooldownPct = Math.min(100, Math.round(((view.cooldownRemainingMs || 0) / (hand.settings.cooldownMs || 1500)) * 100));
+
+  function openDestination(dest) {
+    if (dest.kind === "route" && dest.to) {
+      navigate(dest.to);
+    } else if (onNavigateView) {
+      onNavigateView(dest.id);
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hand.manualAction("close_menu");
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setActiveDestIndex((idx) => (idx + 1) % PANEL_DESTINATIONS.length);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setActiveDestIndex((idx) => (idx - 1 + PANEL_DESTINATIONS.length) % PANEL_DESTINATIONS.length);
+    } else if (event.key === "Enter") {
+      const dest = PANEL_DESTINATIONS[activeDestIndex];
+      if (dest) {
+        event.preventDefault();
+        openDestination(dest);
+      }
+    }
+  }
 
   return (
-    <section className="virtual-hand-screen" data-testid="virtual-hand-screen" aria-label="Virtual hand controls">
+    <section
+      className={`virtual-hand-screen ${isLost ? "is-lost" : ""}`}
+      data-testid="virtual-hand-screen"
+      aria-label="Virtual hand controls"
+      onKeyDown={handleKeyDown}
+    >
       <header>
-        <div>
-          <span className="eyebrow">VIRTUAL HAND SCREEN</span>
-          <p role="status" className="virtual-hand-status">{view.state}</p>
+        <div className="virtual-hand-head-meta">
+          <span className="eyebrow">VIRTUAL HAND SCREEN · PARKED DEMO / SIMULATION ONLY</span>
+          <p role="status" className="virtual-hand-status">
+            <Hand size={14} aria-hidden="true" /> {view.state}
+            <span className="virtual-hand-conf">
+              Gesture: {normalizeHandGestureLabel(hand.gesture?.label)} ({confidencePct})
+              {backendStatus?.status ? ` · Engine: ${backendStatus.status}` : ""}
+            </span>
+          </p>
         </div>
+
+        <div className="virtual-hand-ring-wrap" title="Tiến độ giữ chọn (Activation progress)">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="3" />
+            <circle
+              cx="18"
+              cy="18"
+              r="14"
+              fill="none"
+              stroke={view.pinchActive ? "#22d3ee" : "#82e4d2"}
+              strokeWidth="3"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+              transform="rotate(-90 18 18)"
+            />
+          </svg>
+          <span>{progressPct}%</span>
+        </div>
+
         <button
           type="button"
           className="virtual-hand-close"
@@ -72,14 +245,22 @@ export default function VirtualHandScreen({ hand, handsRef, getContext, active }
         </button>
       </header>
 
+      {cooldownPct > 0 && (
+        <div className="virtual-hand-cooldown" role="status" aria-label="Cooldown">
+          <span>Cooldown {(view.cooldownRemainingMs / 1000).toFixed(1)}s</span>
+          <div className="virtual-hand-cooldown-bar"><i style={{ width: `${cooldownPct}%` }} /></div>
+        </div>
+      )}
+
       <div className="virtual-hand-surface" data-testid="virtual-hand-surface">
         {VIRTUAL_APPS.map((key) => {
           const AppIcon = APPS[key].icon;
+          const hovered = view.hover === key;
           return (
             <button
               key={key}
               type="button"
-              className={view.hover === key ? "hand-hover" : ""}
+              className={`${hovered ? "hand-hover" : ""} ${hovered && view.pinchActive ? "hand-pinching" : ""}`}
               data-testid={`virtual-${key}`}
               onClick={() => hand.manualAction(key)}
             >
@@ -87,24 +268,48 @@ export default function VirtualHandScreen({ hand, handsRef, getContext, active }
                 <AppIcon size={18} />
               </span>
               <span>{APPS[key].label}</span>
-              <i style={{ width: `${view.hover === key ? (view.progress || 0) * 100 : 0}%` }} />
+              <i style={{ width: `${hovered ? progressPct : 0}%` }} />
             </button>
           );
         })}
         {view.pointer && (
           <i
-            className="virtual-hand-pointer"
+            className={`virtual-hand-pointer ${view.pinchActive ? "is-pinching" : ""}`}
             data-testid="hand-pointer"
             style={{ left: `${view.pointer.x * 100}%`, top: `${view.pointer.y * 100}%` }}
           />
         )}
       </div>
 
-      <small>Giữ con trỏ trên nút ≥0,6s rồi chụm ngón cái–trỏ để chọn. Hạ tay để đóng. Chỉ điều khiển demo.</small>
+      <div className="virtual-hand-nav-strip" role="group" aria-label="Điều hướng cockpit (chuột / bàn phím / swipe)">
+        {PANEL_DESTINATIONS.map((dest, index) => {
+          const Icon = NAV_ICONS[dest.id] || Gauge;
+          return (
+            <button
+              key={dest.id}
+              type="button"
+              className={`virtual-hand-nav-btn ${index === activeDestIndex ? "is-selected" : ""}`}
+              onClick={() => {
+                setActiveDestIndex(index);
+                openDestination(dest);
+              }}
+            >
+              <Icon size={14} aria-hidden="true" />
+              <span>{dest.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <small className="virtual-hand-guide">
+        Open Palm: mở · Closed Fist / Esc: đóng · Trỏ + Pinch: chọn · Swipe trái/phải hoặc phím mũi tên: đổi mục. Chuột &amp; bàn phím luôn sẵn sàng; không điều khiển xe thật và không tắt cảnh báo an toàn.
+      </small>
       <p aria-live="polite" data-testid="virtual-action" data-action={hand.lastAction?.action || ""}>
         {hand.lastAction && APPS[hand.lastAction.action]
           ? `ACTION COMPLETED · ${APPS[hand.lastAction.action].label} demo`
-          : "GESTURE RECOGNIZED · open"}
+          : view.swipe
+            ? `GESTURE SWIPE · ${view.swipe}`
+            : "GESTURE RECOGNIZED · open"}
       </p>
     </section>
   );
