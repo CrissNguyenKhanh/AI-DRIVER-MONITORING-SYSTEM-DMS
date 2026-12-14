@@ -1,6 +1,6 @@
 # SafeDrive AI V14 — Physical Webcam & Live AI Validation Checklist
 
-> **Verification Status:** `PHYSICAL WEBCAM VALIDATION: PENDING` | `AUTHENTICATED BIOMETRIC E2E: PENDING` | `PHONE V2 STAGE 2 CHECKPOINT: BLOCKED_STAGE1_DUPLICATE_IN_DIR`
+> **Verification Status:** `PHYSICAL WEBCAM VALIDATION: PENDING` | `AUTHENTICATED BIOMETRIC E2E: PENDING` | `PHONE V2 STAGE 2: INTEGRATED_SHADOW (INDEPENDENT HOLDOUT & LATENCY GATE PENDING)`
 > Complete every stationary laptop check below on real hardware with live MySQL before promoting any shadow AI model to `LIVE_VALIDATED` or `APPROVED_FOR_ACTIVATION`.
 
 ---
@@ -84,11 +84,11 @@ Check existing verified-driver flow **FIRST** — do **NOT** unnecessarily creat
   - `ALERT AUTHORITY: LOCKED (SHADOW ONLY)`
   - `RAW WEBCAM STORAGE: OFF`
   - `Yawning BlazeFace ROI: READY (Official MediaPipe Tasks float16/1)`
-  - `Phone V2 Stage 2 Provenance Guard: STAGE 1 DUPLICATE BLOCKED` (until authentic 30-epoch Stage 2 is supplied).
+  - Confirm **NO** Stage 1 duplicate warning banner appears (authentic 30-epoch Stage 2 checkpoint `15af4440...` is now verified!).
 - [ ] Toggle individual model checkboxes ON/OFF and confirm disabled models are skipped cleanly.
 - [ ] Click **Chạy toàn bộ (Live Frame)** with camera ON — confirm all 6 cards show real `Status`, `Latency`, `Confidence`, `Frequency / Mode`, `Last Inference`, `Fallback`, `Reason Codes`, and `Alerts: OFF`.
 - [ ] Toggle **Live Auto-Probe (2s)** ON for 10 seconds, then click **Dừng Live Test** (and verify turning camera OFF automatically stops Live Auto-Probe).
-- [ ] On the Phone card, switch `Phone ONNX target` across `v1_onnx`, `v2_stage1`, and `v2_stage2` — confirm `v1_onnx` and `v2_stage1` run cleanly and `v2_stage2` fails closed cleanly with fallback `PHONE_YOLO_V1_ONNX` without crashing.
+- [ ] On the Phone card, switch `Phone ONNX target` across `v1_onnx`, `v2_stage1`, and `v2_stage2` — confirm **ALL THREE** (`v1_onnx`, `v2_stage1`, AND authentic 30-epoch `v2_stage2`) run real CPU ONNX inference cleanly on live webcam frames with `alert_authorized: false`.
 
 ---
 
@@ -162,18 +162,10 @@ Check existing verified-driver flow **FIRST** — do **NOT** unnecessarily creat
 
 ---
 
-## 10. Phone V2 Stage 2 Recovery Procedure (Only When Authentic 30-Epoch ZIP Is Available)
+## 10. Phone V2 Stage 2 Promotion Gate Checklist (Authentic 30-Epoch Export Complete)
 
-`Phone_V2_Stage2/` currently holds a byte-identical copy of Stage 1 (`best.pt` SHA-256 `67494fd8...`, 20 epochs, `name=phone_v2_stage1`) and is blocked by the provenance guard. When you recover the authentic 30-epoch `SafeDrive_Phone_V2_Stage2_Final.zip` from Kaggle:
+Authentic 30-epoch Stage 2 (`best.pt` SHA-256 `15af4440...`, `phone_v2_stage2.onnx` SHA-256 `7481aca3...`, `.runtime/phone_v2_stage2_640.onnx` SHA-256 `656733c9...`) is now exported, parity-verified (`0.0 px` positive box diff), and selectable in **AI Engineering Test Center** (`INTEGRATED_SHADOW`, `alert_authorized: false`). Before promoting it over `phone_yolo.onnx` (V1):
 
-1. Extract to a temporary staging directory first and verify `args.yaml` (`epochs: 30`) and `Get-FileHash best.pt -Algorithm SHA256` != `67494fd89a2a7a48810b6513dfc4137b57ff2001e5d80dff557bec59e550f58d`.
-2. Copy verified checkpoint/reports into `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/` (preserving `hard_negatives/`).
-3. Export both `960×960` reference and `640×640` laptop candidate using the isolated `.runtime/onnx_pkg` environment:
-   ```powershell
-   & "D:\mirofish\AI-DRIVER-MONITORING-SYSTEM-DMS\.venv\Scripts\python.exe" scripts/Export-PhoneYoloOnnx.py `
-     --pt "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\best.pt" `
-     --out "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\phone_v2_stage2.onnx" `
-     --meta "DiQuaMuaHaa\ai_artifacts\Phone_V2_Stage2\models\metadata.json" `
-     --stage 2 --imgsz 960 --extra-sys-path ".runtime\onnx_pkg"
-   ```
-4. Evaluate against `phone_yolo.onnx` (V1) and `phone_v2_stage1.onnx` on an **independent holdout dataset** (NEVER the 200 training negatives in `hard_negatives/train/`): must achieve **negative FP rate `<= 5.0%`**, **recall `>= V1`**, and **P95 latency `<= 350–400 ms`** at the calibration-selected threshold before promotion.
+1. Collect an **independent holdout dataset** (`>= 200` unseen phone positives + `>= 200` unseen hard negatives — NEVER the 200 training negatives in `hard_negatives/train/`), deduplicated by SHA-256 + pHash.
+2. Select operating threshold on a separate calibration split, then run a single final evaluation via `scripts/Evaluate-PhoneModels.py --dataset-role independent_holdout`.
+3. Verify ALL promotion gates: **negative FP rate `<= 5.0%`**, **positive recall `>= V1`**, **P95 CPU latency `<= 350–400 ms`** (note: current 960 P95 is `1,239 ms` and 640 exp P95 is `700 ms` on 2-thread CPU), and complete Section 7 live webcam checks above.

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Source of Truth:** `DiQuaMuaHaa/backend/data/dms/model_registry.py` (`build_default_registry()`)
-- **Registry Summary (Default Startup Config):** `14` total models — `1 READY`, `4 SHADOW`, `7 DISABLED`, `1 MISSING`, `1 UNVERIFIED`, `0 DEGRADED/ERROR`.
+- **Registry Summary (Default Startup Config):** `14` total models — `1 READY`, `4 SHADOW`, `8 DISABLED`, `0 MISSING`, `1 UNVERIFIED`, `0 DEGRADED/ERROR`.
 - **Promotion Gates:** `ARTIFACT_AVAILABLE` → `TECHNICAL_VALIDATED` → `INTEGRATED_SHADOW` → `OFFLINE_EVALUATED` → `LIVE_VALIDATED` → `APPROVED_FOR_ACTIVATION`.
 
 > [!IMPORTANT]
@@ -22,7 +22,7 @@
 | 6 | `hand_gesture_v1` | `hand_gesture` | `1.0.0` | Yes (`7.99 MiB` `.task`) | **`DISABLED`** | `INTEGRATED_SHADOW` | **`false`** | `HAND_GESTURE_TASK_ENABLED=0` | `HAND_CONTROL_DISABLED_MOUSE_KEYBOARD` | Server-verified `PARKED_DEMO`/`SIMULATION` UI control only; never controls real vehicle or dismisses safety alerts; live webcam hand-tracking validation pending. |
 | 7 | `phone_yolo_v1_onnx` | `phone_detection` | `1.0.0` | Yes (`11.60 MiB` ONNX) | **`SHADOW`** | `INTEGRATED_SHADOW` | **`false`** | `DISABLE_PHONE_YOLO=0` (`DMS_PHONE_MODEL_SELECT=v1_onnx`) | `MODEL_UNAVAILABLE` | Active visibility detector (`149 ms` mean, `5.5%` FP @0.70 on 200 unseen mouse/wallet images). Visibility alone never authorizes distraction alerts; 3D fixation unverified. |
 | 8 | `phone_v2_stage1` | `phone_detection` | `2.0.0-stage1` | Yes (`36.34 MiB` ONNX) | **`DISABLED`** | `INTEGRATED_SHADOW` | **`false`** | `PHONE_V2_STAGE1_ENABLED=0`, `PHONE_V2_STAGE1_SHA256` | `PHONE_YOLO_V1_ONNX` | Exported from verified Stage 1 YOLO11s (`67494fd8...`) with 100% NMS parity; **disqualified from active alerting** due to `44.0%–55.5%` unseen mouse/wallet FP rate (`67–75%` on mice) and `1,113 ms` CPU latency at 960×960. |
-| 9 | `phone_v2_stage2` | `phone_detection` | `2.0.0-stage2` | **No** (ONNX missing; `.pt` is Stage 1 copy) | **`MISSING`** | `ARTIFACT_AVAILABLE` | **`false`** | `PHONE_V2_STAGE2_ENABLED=0`, `PHONE_V2_STAGE2_SHA256` | `PHONE_YOLO_V1_ONNX` | **BLOCKED (`BLOCKED_STAGE1_DUPLICATE_IN_DIR`):** `Phone_V2_Stage2/models/best.pt` (`67494fd8...`) is byte-identical to 20-epoch Stage 1. Awaiting true 30-epoch Stage 2 checkpoint + independent holdout evaluation. |
+| 9 | `phone_v2_stage2` | `phone_detection` | `2.0.0-stage2` | Yes (`36.34 MiB` ONNX) | **`DISABLED`** | `INTEGRATED_SHADOW` | **`false`** | `PHONE_V2_STAGE2_ENABLED=0`, `PHONE_V2_STAGE2_SHA256` | `PHONE_YOLO_V1_ONNX` | Authentic 30-epoch YOLO11s ONNX (`15af4440...` / `7481aca3...`, parity PASS, `0.0%` training-fit FP). Remains shadow until independent holdout (`FP <= 5%`, recall `>= V1`), laptop CPU P95 (`1,239 ms` @960 / `700 ms` @640 vs `<=400 ms`), and live webcam sign-off. |
 | 10 | `hand_mlp_legacy` | `hand_gesture` | `0.9.0-legacy` | Yes (`204.5 KiB` `.pkl`) | **`SHADOW`** | `INTEGRATED_SHADOW` | **`false`** | `DISABLE_HAND_DETECT=0` | `HAND_CONTROL_DISABLED` | Legacy 63-feature sklearn classifier; trusted local pickle only; independent evaluation pending. |
 | 11 | `landmark_mlp_legacy` | `landmark_legacy` | `0.9.0-legacy` | Yes (`6.15 MiB` `.pkl`) | **`UNVERIFIED`** | `ARTIFACT_AVAILABLE` | **`false`** | Default ON (lazy unused) | `EAR_MAR_PNP_ATTENTION` | Legacy classifier not used by primary cockpit fatigue engine; independent evaluation pending. |
 | 12 | `smoking_detector` | `smoking` | `0.0.0` | No | **`DISABLED`** | `ARTIFACT_AVAILABLE` | **`false`** | `DISABLE_SMOKING_DETECT=1` | `DISABLED_FAIL_CLOSED` | Intentionally fail-closed; no validated visual ROI smoking model exists (landmark-only produces false positives). |
@@ -44,4 +44,7 @@
 | Phone YOLO V1 ONNX | `DiQuaMuaHaa/backend/driver_training/models/phone_yolo.onnx` | `09ce78348bd89f3868ea38b3f903f77f9619acd57de66d28aa9f78968b3b724d` |
 | Phone V2 Stage 1 ONNX (960) | `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage1/models/phone_v2_stage1.onnx` | `e90360d5cbb87bf592f33f3182ed9b25529abdb8c6a93928d3008a8907172f03` |
 | Phone V2 Stage 1 Checkpoint (Blocked for Stage 2) | `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage1/models/best.pt` | `67494fd89a2a7a48810b6513dfc4137b57ff2001e5d80dff557bec59e550f58d` |
+| Phone V2 Stage 2 Checkpoint (Authentic 30-Epoch) | `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/best.pt` | `15af4440dd2cd307fd3e10a6eb5b442b5bb1663574df8d35e3ea78c5744ba5d7` |
+| Phone V2 Stage 2 ONNX (960 Reference) | `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/phone_v2_stage2.onnx` | `7481aca36d0071b4e98913fa656b01326ba2b866434f7e91dd6f59a26f89f061` |
+| Phone V2 Stage 2 ONNX (640 Experimental) | `.runtime/phone_v2_stage2_640.onnx` | `656733c950d22e33d2b57fa8d3c632157c66f2b390555151ab180996a0741469` |
 | ADAS Depth Estimator | `DiQuaMuaHaa/backend/driver_training/models/depth_outdoor_small/model.safetensors` | `ad065c77a7421ca55159a1f0db9433397a607690f2d76bb8a6fc54b1be7a3124` |
