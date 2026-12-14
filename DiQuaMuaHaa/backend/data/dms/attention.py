@@ -16,9 +16,11 @@ from .eye_metrics import (
 )
 from .head_pose import (
     REQUIRED_POSE_INDICES,
+    HeadNodDetector,
     HeadPoseEstimator,
     HeadPoseTracker,
 )
+from .hybrid_fusion import HybridRiskFusionEngine
 from .mouth_metrics import (
     REQUIRED_MOUTH_INDICES,
     YawnTracker,
@@ -78,6 +80,7 @@ class AttentionAnalyzer:
             config.perclos_window_seconds,
             config.perclos_min_observation_seconds,
             config.max_sample_gap_seconds,
+            config.perclos_min_coverage,
         )
         self.pose_estimator = pose_estimator or HeadPoseEstimator()
         self.pose_tracker = HeadPoseTracker(
@@ -86,6 +89,11 @@ class AttentionAnalyzer:
             config.pose_exit_margin_degrees,
             config.pose_smoothing_alpha,
             config.pose_neutral_calibration_samples,
+            config.roll_tilt_threshold_degrees,
+        )
+        self.nod_detector = HeadNodDetector(
+            drop_pitch_degrees=config.pitch_threshold_degrees,
+            max_gap_seconds=max(1.5, config.max_sample_gap_seconds * 2.0),
         )
         self.yawn_tracker = YawnTracker(
             minimum_open_mar=config.yawn_minimum_mar,
@@ -94,6 +102,12 @@ class AttentionAnalyzer:
             minimum_duration_seconds=config.yawn_minimum_duration_seconds,
             cooldown_seconds=config.yawn_cooldown_seconds,
             baseline_alpha=config.yawn_baseline_alpha,
+            max_baseline_mar=config.yawn_max_baseline_mar,
+            repeat_window_seconds=config.yawn_repeat_window_seconds,
+            repeat_threshold=config.yawn_repeat_threshold,
+        )
+        self.hybrid_fusion = HybridRiskFusionEngine(
+            max_sample_gap_seconds=max(1.0, config.max_sample_gap_seconds),
         )
         self._closed_since: float | None = None
         self._partial_since: float | None = None
@@ -107,7 +121,9 @@ class AttentionAnalyzer:
         self.eye_tracker.reset()
         self.perclos.reset()
         self.pose_tracker.reset()
+        self.nod_detector.reset()
         self.yawn_tracker.reset()
+        self.hybrid_fusion.reset()
         self._closed_since = None
         self._partial_since = None
         self._away_since = None
@@ -124,6 +140,14 @@ class AttentionAnalyzer:
         frame_height: int,
         *,
         face_detected: bool = True,
+        run_fusion: bool = True,
+        session_id: str | None = None,
+        frame_id: int | None = None,
+        eye_cnn: Mapping[str, Any] | None = None,
+        yawning_cnn: Mapping[str, Any] | None = None,
+        gaze: Mapping[str, Any] | None = None,
+        phone: Mapping[str, Any] | None = None,
+        hand: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not math.isfinite(timestamp_seconds) or timestamp_seconds < 0:
             raise ValueError("invalid timestamp")
@@ -148,19 +172,31 @@ class AttentionAnalyzer:
         self._last_timestamp = timestamp_seconds
         self._last_frame_size = frame_size
         if not face_detected:
-            return self._unknown(timestamp_seconds, "face_not_detected")
+            return self._unknown(
+                timestamp_seconds,
+                "face_not_detected",
+                run_fusion=run_fusion,
+                session_id=session_id,
+                frame_id=frame_id,
+                eye_cnn=eye_cnn,
+                yawning_cnn=yawning_cnn,
+                gaze=gaze,
+                phone=phone,
+                hand=hand,
+            )
 
         eye = compute_eye_metrics(metric_points)
         # An unreliable eye channel must not erase independently valid mouth/pose evidence.
         eye_state = self.eye_tracker.update(eye.average_ear if eye else None)
+        eye_available = eye is not None and eye_state != "UNKNOWN"
         is_closed = eye_state == "CLOSED"
-        perclos = (self.perclos.update(timestamp_seconds, is_closed) if eye
+        perclos = (self.perclos.update(timestamp_seconds, is_closed) if eye_available
                    else self.perclos.mark_missing(timestamp_seconds))
         if is_closed:
             if self._closed_since is None:
                 self._closed_since = timestamp_seconds
         else:
-            if eye is not None and self._closed_since is not None:
+            if eye_available and self._closed_since is not None:
                 blink_duration = max(0.0, timestamp_seconds - self._closed_since)
                 if 0.05 <= blink_duration <= 0.8:
                     self._blink_times.append(timestamp_seconds)
@@ -191,6 +227,14 @@ class AttentionAnalyzer:
 
         raw_pose = self.pose_estimator.estimate(points, frame_width, frame_height)
         pose, direction = self.pose_tracker.update(raw_pose)
+        head_nodding, nod_count = self.nod_detector.update(
+            pose.pitch if pose is not None else None, timestamp_seconds
+        )
+        pose_candidates = {
+            **self.pose_tracker.pose_candidates(pose),
+            "head_nodding": head_nodding,
+            "nod_count": nod_count,
+        }
         if pose is None:
             self._away_since = None
             distraction_state, distraction_duration = "UNKNOWN", 0.0
@@ -198,7 +242,7 @@ class AttentionAnalyzer:
             distraction_state, distraction_duration = self._update_distraction(
                 direction, timestamp_seconds
             )
-        drowsy = eye is not None and (
+        drowsy = eye_available and (
             closed_duration >= self.config.prolonged_closure_seconds
             or partial_duration >= self.config.partial_closure_seconds
             or (perclos.value is not None and perclos.value >= self.config.perclos_threshold)
@@ -210,7 +254,7 @@ class AttentionAnalyzer:
             active_signals.append("PROLONGED_EYE_CLOSURE")
         if partial_duration >= self.config.partial_closure_seconds:
             active_signals.append("SUSTAINED_PARTIAL_CLOSURE")
-        if eye is not None and perclos.value is not None and perclos.value >= self.config.perclos_threshold:
+        if eye_available and perclos.value is not None and perclos.value >= self.config.perclos_threshold:
             active_signals.append("HIGH_PERCLOS")
         if yawning:
             active_signals.append("YAWNING")
@@ -225,7 +269,7 @@ class AttentionAnalyzer:
             attention_state = "YAWNING"
         elif distracted:
             attention_state = "DISTRACTED"
-        elif pose is None or eye is None:
+        elif pose is None or not eye_available:
             attention_state = "UNKNOWN"
         else:
             attention_state = "NORMAL"
@@ -239,7 +283,7 @@ class AttentionAnalyzer:
             evidence_confidence,
             min(1.0, max(0.0, pose.confidence)) if pose is not None else 0.0,
         )
-        return self._result(
+        result = self._result(
             eye,
             eye_state,
             perclos,
@@ -255,17 +299,45 @@ class AttentionAnalyzer:
             "head_pose_unavailable" if pose is None else "eye_landmarks_invalid" if eye is None else None,
             confidence,
             active_signals,
+            pose_candidates=pose_candidates,
         )
+        if run_fusion:
+            result["hybrid_fusion"] = self.hybrid_fusion.evaluate(
+                now_ms=timestamp_seconds * 1000.0,
+                session_id=session_id,
+                frame_id=frame_id,
+                attention=result,
+                eye_cnn=eye_cnn,
+                yawning_cnn=yawning_cnn,
+                gaze=gaze,
+                phone=phone,
+                hand=hand,
+            )
+        return result
 
-    def _unknown(self, timestamp: float, reason: str) -> dict[str, Any]:
+    def _unknown(
+        self,
+        timestamp: float,
+        reason: str,
+        *,
+        run_fusion: bool = True,
+        session_id: str | None = None,
+        frame_id: int | None = None,
+        eye_cnn: Mapping[str, Any] | None = None,
+        yawning_cnn: Mapping[str, Any] | None = None,
+        gaze: Mapping[str, Any] | None = None,
+        phone: Mapping[str, Any] | None = None,
+        hand: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         perclos = self.perclos.mark_missing(timestamp)
         self.eye_tracker.reset()
         self.pose_tracker.reset()
-        self.yawn_tracker.reset()
+        self.nod_detector.reset()
+        self.yawn_tracker.mark_face_missing(timestamp)
         self._closed_since = None
         self._partial_since = None
         self._away_since = None
-        return self._result(
+        result = self._result(
             None,
             "UNKNOWN",
             perclos,
@@ -282,6 +354,19 @@ class AttentionAnalyzer:
             0.0,
             [],
         )
+        if run_fusion:
+            result["hybrid_fusion"] = self.hybrid_fusion.evaluate(
+                now_ms=timestamp * 1000.0,
+                session_id=session_id,
+                frame_id=frame_id,
+                attention=result,
+                eye_cnn=eye_cnn,
+                yawning_cnn=yawning_cnn,
+                gaze=gaze,
+                phone=phone,
+                hand=hand,
+            )
+        return result
 
     def _update_distraction(self, direction: str, timestamp: float) -> tuple[str, float]:
         if direction == "FORWARD":
@@ -313,6 +398,7 @@ class AttentionAnalyzer:
         reason: str | None,
         confidence: float = 0.0,
         active_signals: list[str] | None = None,
+        pose_candidates: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         eye_thresholds = self.eye_tracker.thresholds
         return {
@@ -327,8 +413,10 @@ class AttentionAnalyzer:
                 for key, value in eye_thresholds.items()
             },
             "eye_calibration_ready": self.eye_tracker.calibration_ready,
+            "eye_calibration_quality": self.eye_tracker.calibration_quality,
             "perclos": round(perclos.value, 4) if perclos.value is not None else None,
             "perclos_observed_seconds": round(perclos.observed_seconds, 3),
+            "perclos_coverage": round(perclos.coverage, 3),
             "perclos_window_seconds": self.config.perclos_window_seconds,
             "eye_closed_duration_seconds": round(closed_duration, 3),
             "partial_eye_closure_duration_seconds": round(partial_duration, 3),
@@ -347,6 +435,8 @@ class AttentionAnalyzer:
                 "state": yawn.state if yawn else "UNKNOWN",
                 "duration_seconds": round(yawn.duration_seconds, 3) if yawn else 0.0,
                 "confidence": round(yawn.confidence, 3) if yawn else 0.0,
+                "yawn_count_window": yawn.yawn_count_window if yawn else 0,
+                "repeated_yawning": bool(yawn.repeated_yawning) if yawn else False,
             },
             "head_pose": {
                 "yaw": round(pose.yaw, 2) if pose else None,
@@ -358,6 +448,13 @@ class AttentionAnalyzer:
                     if pose and pose.reprojection_error is not None
                     else None
                 ),
+                "candidates": pose_candidates or {
+                    "head_down": False,
+                    "head_turn": False,
+                    "head_tilt": False,
+                    "head_nodding": False,
+                    "nod_count": 0,
+                },
                 "reason": (
                     reason if reason == "face_not_detected" else "ok" if pose else (
                         self.pose_tracker.last_reason if self.pose_tracker.last_reason != "estimate_unavailable"
@@ -418,6 +515,9 @@ class AttentionRegistry:
         *,
         face_detected: bool,
         reset: bool = False,
+        run_fusion: bool = True,
+        session_id: str | None = None,
+        frame_id: int | None = None,
     ) -> dict[str, Any]:
         now = time.monotonic()
         with self._lock:
@@ -433,6 +533,9 @@ class AttentionRegistry:
                 frame_width,
                 frame_height,
                 face_detected=face_detected,
+                run_fusion=run_fusion,
+                session_id=session_id,
+                frame_id=frame_id,
             )
             self._items[key] = (analyzer, now)
             if len(self._items) > self.max_streams:
@@ -440,6 +543,42 @@ class AttentionRegistry:
                 if oldest != key:
                     self._items.pop(oldest, None)
             return result
+
+    def evaluate_fusion(
+        self,
+        key: str,
+        *,
+        now_ms: float,
+        session_id: str | None,
+        frame_id: int | None,
+        attention: Mapping[str, Any],
+        eye_cnn: Mapping[str, Any] | None = None,
+        yawning_cnn: Mapping[str, Any] | None = None,
+        gaze: Mapping[str, Any] | None = None,
+        phone: Mapping[str, Any] | None = None,
+        hand: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run session-scoped hybrid risk fusion once after all frame channels settle."""
+        now = time.monotonic()
+        with self._lock:
+            item = self._items.get(key)
+            if item is None:
+                analyzer = AttentionAnalyzer(self.config)
+                self._items[key] = (analyzer, now)
+            else:
+                analyzer = item[0]
+                self._items[key] = (analyzer, now)
+            return analyzer.hybrid_fusion.evaluate(
+                now_ms=now_ms,
+                session_id=session_id,
+                frame_id=frame_id,
+                attention=attention,
+                eye_cnn=eye_cnn,
+                yawning_cnn=yawning_cnn,
+                gaze=gaze,
+                phone=phone,
+                hand=hand,
+            )
 
     def reset(self, key: str) -> None:
         with self._lock:

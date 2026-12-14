@@ -33,6 +33,7 @@ class DMSAttentionConfig:
     perclos_window_seconds: float = 30.0
     perclos_threshold: float = 0.40
     perclos_min_observation_seconds: float = 3.0
+    perclos_min_coverage: float = 0.5
     max_sample_gap_seconds: float = 0.75
     prolonged_closure_seconds: float = 2.0
     partial_closure_seconds: float = 4.0
@@ -42,8 +43,12 @@ class DMSAttentionConfig:
     yawn_minimum_duration_seconds: float = 1.5
     yawn_cooldown_seconds: float = 4.0
     yawn_baseline_alpha: float = 0.08
+    yawn_max_baseline_mar: float = 0.22
+    yawn_repeat_window_seconds: float = 120.0
+    yawn_repeat_threshold: int = 2
     yaw_threshold_degrees: float = 20.0
     pitch_threshold_degrees: float = 15.0
+    roll_tilt_threshold_degrees: float = 20.0
     pose_exit_margin_degrees: float = 4.0
     pose_smoothing_alpha: float = 0.35
     pose_neutral_calibration_samples: int = 6
@@ -67,6 +72,7 @@ def load_dms_attention_config() -> DMSAttentionConfig:
         perclos_min_observation_seconds=_env_float(
             "DMS_PERCLOS_MIN_OBSERVATION_SECONDS", 3.0, 0.0, 20.0
         ),
+        perclos_min_coverage=_env_float("DMS_PERCLOS_MIN_COVERAGE", 0.5, 0.1, 1.0),
         max_sample_gap_seconds=_env_float("DMS_MAX_SAMPLE_GAP_SECONDS", 0.75, 0.1, 3.0),
         prolonged_closure_seconds=_env_float(
             "DMS_PROLONGED_CLOSURE_SECONDS", 2.0, 1.0, 10.0
@@ -90,9 +96,19 @@ def load_dms_attention_config() -> DMSAttentionConfig:
         yawn_baseline_alpha=_env_float(
             "DMS_YAWN_BASELINE_ALPHA", 0.08, 0.01, 0.5
         ),
+        yawn_max_baseline_mar=_env_float(
+            "DMS_YAWN_MAX_BASELINE_MAR", 0.22, 0.14, 0.28
+        ),
+        yawn_repeat_window_seconds=_env_float(
+            "DMS_YAWN_REPEAT_WINDOW_SECONDS", 120.0, 30.0, 600.0
+        ),
+        yawn_repeat_threshold=_env_int("DMS_YAWN_REPEAT_THRESHOLD", 2, 2, 6),
         yaw_threshold_degrees=_env_float("DMS_YAW_THRESHOLD_DEGREES", 20.0, 8.0, 50.0),
         pitch_threshold_degrees=_env_float(
             "DMS_PITCH_THRESHOLD_DEGREES", 15.0, 8.0, 45.0
+        ),
+        roll_tilt_threshold_degrees=_env_float(
+            "DMS_ROLL_TILT_THRESHOLD_DEGREES", 20.0, 10.0, 45.0
         ),
         pose_exit_margin_degrees=_env_float(
             "DMS_POSE_EXIT_MARGIN_DEGREES", 4.0, 1.0, 10.0

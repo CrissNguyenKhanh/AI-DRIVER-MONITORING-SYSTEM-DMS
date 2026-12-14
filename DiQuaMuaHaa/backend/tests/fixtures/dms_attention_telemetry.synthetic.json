@@ -1,0 +1,34 @@
+{
+  "schema": "dms-attention-telemetry-v1",
+  "recordings": [
+    {
+      "recording_token": "synthetic-train-r1",
+      "person_token": "synthetic-person-1",
+      "session_token": "synthetic-session-1",
+      "split": "train",
+      "source": "synthetic_fixture",
+      "consent": true,
+      "samples": [
+        {"t_ms": 0, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "CLOSED", "head_state": "FORWARD"}
+      ]
+    },
+    {
+      "recording_token": "synthetic-test-r2",
+      "person_token": "synthetic-person-2",
+      "session_token": "synthetic-session-2",
+      "split": "test",
+      "source": "synthetic_fixture",
+      "consent": true,
+      "samples": [
+        {"t_ms": 0, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "CLOSED", "head_state": "FORWARD"},
+        {"t_ms": 1000, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "CLOSED", "head_state": "FORWARD"},
+        {"t_ms": 2000, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "MOUTH_OPEN", "head_state": "SHORT_GLANCE"},
+        {"t_ms": 3000, "eye_state": "CLOSED", "eye_alert": false, "yawn_state": "YAWNING", "head_state": "SHORT_GLANCE"},
+        {"t_ms": 4000, "eye_state": "CLOSED", "eye_alert": true, "yawn_state": "YAWNING", "head_state": "DISTRACTED"},
+        {"t_ms": 5000, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "CLOSED", "head_state": "FORWARD"},
+        {"t_ms": 6000, "eye_state": "UNKNOWN", "eye_alert": false, "yawn_state": "UNKNOWN", "head_state": "DISTRACTED"},
+        {"t_ms": 7000, "eye_state": "OPEN", "eye_alert": false, "yawn_state": "CLOSED", "head_state": "DISTRACTED"}
+      ]
+    }
+  ]
+}

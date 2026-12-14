@@ -30,6 +30,7 @@ from data.dms.mouth_metrics import (
     MOUTH_HORIZONTAL_INDICES,
     MOUTH_VERTICAL_PAIRS,
     compute_mouth_metrics,
+    YawnTracker,
 )
 from data.dms.perclos import TimestampPerclos
 
@@ -100,6 +101,12 @@ class EyeMetricTests(unittest.TestCase):
         self.assertIsNotNone(metrics)
         self.assertAlmostEqual(metrics.mar, 0.42)
 
+    def test_asymmetric_eye_landmarks_are_not_bilateral_closure(self):
+        points = eye_points(0.3)
+        right = eye_points(0.08)
+        points.update({index: right[index] for index in RIGHT_EYE_INDICES})
+        self.assertIsNone(compute_eye_metrics(points))
+
 
 class PerclosTests(unittest.TestCase):
     def test_time_weighted_half_closed_window(self):
@@ -110,13 +117,15 @@ class PerclosTests(unittest.TestCase):
         self.assertAlmostEqual(result.observed_seconds, 10.0)
         self.assertAlmostEqual(result.value, 0.5)
 
+
     def test_large_gap_is_excluded_and_missing_breaks_continuity(self):
         perclos = TimestampPerclos(30.0, 0.5, 0.75)
         perclos.update(0.0, True)
         perclos.update(2.0, True)
         self.assertIsNone(perclos.value(2.0).value)
         perclos.update(2.5, True)
-        self.assertAlmostEqual(perclos.value(2.5).value, 1.0)
+        self.assertIsNone(perclos.value(2.5).value)
+        self.assertLess(perclos.value(2.5).coverage, 0.5)
         perclos.mark_missing(2.6)
         perclos.update(3.0, False)
         self.assertLess(perclos.value(3.0).observed_seconds, 1.0)
@@ -130,7 +139,37 @@ class PerclosTests(unittest.TestCase):
         perclos.update(0.8, True)
         recovered = perclos.update(1.0, True)
         self.assertAlmostEqual(recovered.observed_seconds, 0.2)
-        self.assertAlmostEqual(recovered.value, 1.0)
+        self.assertIsNone(recovered.value)
+        self.assertAlmostEqual(recovered.coverage, 0.2)
+
+    def test_sparse_closed_samples_cannot_activate_perclos(self):
+        perclos = TimestampPerclos(30.0, 3.0, 1.1)
+        for timestamp in (0.0, 1.0, 2.0, 3.0):
+            result = perclos.update(timestamp, True)
+        self.assertEqual(result.value, 1.0)
+        self.assertEqual(result.coverage, 1.0)
+        perclos.mark_missing(3.2)
+        for timestamp in (20.0, 21.0, 22.0, 23.0):
+            recovered = perclos.update(timestamp, False)
+        self.assertIsNone(recovered.value)
+        self.assertAlmostEqual(recovered.observed_seconds, 6.0)
+        self.assertLess(recovered.coverage, 0.5)
+
+
+class YawnTrackerTests(unittest.TestCase):
+    def test_occluded_confirmed_yawn_requires_observed_close_to_rearm(self):
+        tracker = YawnTracker(minimum_open_mar=0.30, baseline_open_ratio=2.4,
+                              baseline_exit_ratio=1.65, minimum_duration_seconds=1.5,
+                              cooldown_seconds=4.0, baseline_alpha=0.08)
+        tracker.update(0.1, 0.0)
+        tracker.update(0.5, 1.0)
+        self.assertEqual(tracker.update(0.5, 2.6).state, "YAWNING")
+        self.assertEqual(tracker.update(None, 2.7).state, "UNKNOWN")
+        self.assertEqual(tracker.update(0.5, 3.0).state, "COOLDOWN")
+        self.assertEqual(tracker.update(0.5, 8.0).state, "MOUTH_OPEN")
+        self.assertEqual(tracker.update(0.1, 8.1).state, "CLOSED")
+        self.assertEqual(tracker.update(0.5, 8.2).state, "MOUTH_OPEN")
+        self.assertEqual(tracker.update(0.5, 9.8).state, "YAWNING")
 
 
 class HeadPoseTests(unittest.TestCase):
@@ -246,6 +285,15 @@ class AttentionStateTests(unittest.TestCase):
         self.assertEqual(recovered["direction"], "FORWARD")
         self.assertEqual(recovered["attention_state"], "NORMAL")
 
+    def test_downward_head_pose_is_distraction_without_phone_claim(self):
+        pose = FixedPoseEstimator(PoseEstimate(0.0, 20.0, 0.0, 1.0))
+        analyzer = AttentionAnalyzer(self.config, pose)
+        for timestamp in (0.0, 1.0, 2.0):
+            result = analyzer.update(face_points(0.3, 0.1), timestamp, 640, 480)
+        self.assertEqual(result["direction"], "DOWN")
+        self.assertEqual(result["attention_state"], "DISTRACTED")
+        self.assertEqual(result["active_signals"], ["DISTRACTED"])
+
     def test_drowsy_high_risk_face_loss_and_pose_failure(self):
         pose = FixedPoseEstimator(PoseEstimate(25.0, 0.0, 0.0, 1.0))
         analyzer = AttentionAnalyzer(self.config, pose)
@@ -290,6 +338,20 @@ class AttentionStateTests(unittest.TestCase):
         suppressed = analyzer.update(face_points(0.3, 0.50), 5.5, 640, 480)
         self.assertEqual(suppressed["mouth"]["state"], "COOLDOWN")
         self.assertEqual(suppressed["attention_state"], "NORMAL")
+
+    def test_face_loss_during_yawn_does_not_realert_until_mouth_closes(self):
+        analyzer = AttentionAnalyzer(self.config, FixedPoseEstimator(PoseEstimate(0, 0, 0, 1)))
+        analyzer.update(face_points(0.3, 0.1), 0.0, 640, 480)
+        analyzer.update(face_points(0.3, 0.5), 1.0, 640, 480)
+        analyzer.update(face_points(0.3, 0.5), 1.8, 640, 480)
+        self.assertEqual(analyzer.update(face_points(0.3, 0.5), 2.6, 640, 480)["mouth"]["state"], "YAWNING")
+        self.assertEqual(analyzer.update({}, 2.7, 640, 480, face_detected=False)["attention_state"], "UNKNOWN")
+        self.assertEqual(analyzer.update(face_points(0.3, 0.5), 3.0, 640, 480)["mouth"]["state"], "COOLDOWN")
+        self.assertEqual(analyzer.update(face_points(0.3, 0.5), 8.0, 640, 480)["mouth"]["state"], "MOUTH_OPEN")
+        analyzer.update(face_points(0.3, 0.1), 8.1, 640, 480)
+        analyzer.update(face_points(0.3, 0.5), 8.2, 640, 480)
+        analyzer.update(face_points(0.3, 0.5), 9.0, 640, 480)
+        self.assertEqual(analyzer.update(face_points(0.3, 0.5), 9.8, 640, 480)["mouth"]["state"], "YAWNING")
 
     def test_adaptive_partial_closure_and_normal_blink(self):
         config = replace(
@@ -340,6 +402,19 @@ class AttentionStateTests(unittest.TestCase):
         self.assertEqual(result["distraction"]["state"], "SHORT_GLANCE")
         self.assertEqual(result["active_signals"], [])
 
+    def test_missing_eye_then_open_recovery_has_no_false_high_perclos(self):
+        analyzer = AttentionAnalyzer(self.config, FixedPoseEstimator(PoseEstimate(0, 0, 0, 1)))
+        for timestamp in (0.0, 1.0, 2.0, 3.0):
+            analyzer.update(face_points(0.08, 0.10), timestamp, 640, 480)
+        missing = analyzer.update({}, 3.2, 640, 480, face_detected=False)
+        self.assertEqual(missing["attention_state"], "UNKNOWN")
+        for timestamp in (20.0, 21.0, 22.0, 23.0):
+            recovered = analyzer.update(face_points(0.30, 0.10), timestamp, 640, 480)
+        self.assertEqual(recovered["attention_state"], "NORMAL")
+        self.assertIsNone(recovered["perclos"])
+        self.assertLess(recovered["perclos_coverage"], 0.5)
+        self.assertEqual(recovered["active_signals"], [])
+
     def test_closed_eyes_at_startup_are_not_learned_as_open(self):
         config = replace(self.config, eye_calibration_samples=3)
         pose = FixedPoseEstimator(None)
@@ -349,6 +424,16 @@ class AttentionStateTests(unittest.TestCase):
         self.assertEqual(result["eye_state"], "CLOSED")
         self.assertIsNone(result["eye_calibration"]["baseline"])
         self.assertIn("PROLONGED_EYE_CLOSURE", result["active_signals"])
+
+    def test_invalid_eye_calibration_does_not_add_open_perclos_exposure(self):
+        config = replace(self.config, eye_calibration_samples=4)
+        analyzer = AttentionAnalyzer(config, FixedPoseEstimator(PoseEstimate(0, 0, 0, 1)))
+        for stamp, ear in zip((0.0, .2, .4, .6), (.30, .30, .60, .60)):
+            result = analyzer.update(face_points(ear, .1), stamp, 640, 480)
+        self.assertEqual(result["eye_state"], "UNKNOWN")
+        self.assertEqual(result["eye_calibration_quality"], "INVALID_VARIANCE")
+        self.assertIsNone(result["perclos"])
+        self.assertEqual(result["active_signals"], [])
 
     def test_duplicate_or_out_of_order_sample_cannot_mutate_state(self):
         analyzer = AttentionAnalyzer(self.config, FixedPoseEstimator(None))
@@ -398,6 +483,23 @@ class AttentionApiTests(unittest.TestCase):
         self.assertEqual(response.json["schema_version"], 1)
         self.assertEqual(response.json["attention_state"], "UNKNOWN")
         analyze.assert_called_once()
+
+    def test_cnn_flag_missing_crop_falls_back_without_changing_attention(self):
+        expected = {"attention_state": "DROWSY", "eye_state": "CLOSED",
+                    "active_signals": ["PROLONGED_EYE_CLOSURE"]}
+        payload = {"stream_id": "test_stream_cnn", "timestamp_ms": 1000,
+                   "frame_width": 640, "frame_height": 480,
+                   "face_detected": True, "landmarks": [], "reset": True}
+        with patch.object(api, "_authenticate_request",
+                          return_value=Principal("driver", "driver-a")), \
+             patch.object(api.dms_attention_registry, "analyze", return_value=expected), \
+             patch.object(api, "EYE_STATE_CNN_ENABLED", True):
+            response = self.client.post("/api/dms/attention", json=payload)
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(response.json["eye_cnn"]["status"], "FALLBACK")
+        self.assertEqual(response.json["eye_cnn"]["hybrid"], None)
+        self.assertEqual(response.json["attention_state"], "DROWSY")
+        self.assertEqual(response.json["active_signals"], ["PROLONGED_EYE_CLOSURE"])
 
 
 if __name__ == "__main__":

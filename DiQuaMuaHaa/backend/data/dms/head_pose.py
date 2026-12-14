@@ -173,6 +173,51 @@ def classify_direction(
     return "DOWN" if pitch > 0 else "UP"
 
 
+class HeadNodDetector:
+    """Detect repeated downward pitch drops followed by recovery (drowsiness candidate)."""
+
+    def __init__(
+        self,
+        *,
+        drop_pitch_degrees: float = 15.0,
+        recovery_pitch_degrees: float = 8.0,
+        window_seconds: float = 12.0,
+        nod_count_threshold: int = 2,
+        max_gap_seconds: float = 1.5,
+    ):
+        self.drop_pitch_degrees = drop_pitch_degrees
+        self.recovery_pitch_degrees = recovery_pitch_degrees
+        self.window_seconds = window_seconds
+        self.nod_count_threshold = nod_count_threshold
+        self.max_gap_seconds = max_gap_seconds
+        self._nod_times: list[float] = []
+        self._in_drop = False
+        self._last_ts: float | None = None
+
+    def reset(self) -> None:
+        self._nod_times.clear()
+        self._in_drop = False
+        self._last_ts = None
+
+    def update(self, pitch: float | None, timestamp_seconds: float) -> tuple[bool, int]:
+        if not math.isfinite(timestamp_seconds) or timestamp_seconds < 0:
+            self.reset()
+            return False, 0
+        if self._last_ts is not None and (timestamp_seconds - self._last_ts) > self.max_gap_seconds:
+            self._in_drop = False
+        self._last_ts = timestamp_seconds
+        self._nod_times = [t for t in self._nod_times if (timestamp_seconds - t) <= self.window_seconds]
+        if pitch is None or not math.isfinite(pitch):
+            self._in_drop = False
+            return len(self._nod_times) >= self.nod_count_threshold, len(self._nod_times)
+        if not self._in_drop and pitch >= self.drop_pitch_degrees:
+            self._in_drop = True
+        elif self._in_drop and pitch <= self.recovery_pitch_degrees:
+            self._in_drop = False
+            self._nod_times.append(timestamp_seconds)
+        return len(self._nod_times) >= self.nod_count_threshold, len(self._nod_times)
+
+
 class HeadPoseTracker:
     """EMA smoothing plus exit hysteresis for stable direction labels."""
 
@@ -183,18 +228,21 @@ class HeadPoseTracker:
         exit_margin: float,
         smoothing_alpha: float,
         neutral_calibration_samples: int = 6,
+        roll_tilt_threshold: float = 20.0,
     ):
         self.yaw_threshold = yaw_threshold
         self.pitch_threshold = pitch_threshold
         self.exit_margin = exit_margin
         self.alpha = smoothing_alpha
         self.neutral_calibration_samples = neutral_calibration_samples
+        self.roll_tilt_threshold = roll_tilt_threshold
         self._pose: PoseEstimate | None = None
         self.direction = "UNKNOWN"
         self.last_reason = "estimate_unavailable"
         self.neutral_yaw = 0.0
         self.neutral_pitch = 0.0
-        self._neutral_samples: list[tuple[float, float]] = []
+        self.neutral_roll = 0.0
+        self._neutral_samples: list[tuple[float, float, float]] = []
 
     def reset(self) -> None:
         self._pose = None
@@ -202,6 +250,7 @@ class HeadPoseTracker:
         self.last_reason = "estimate_unavailable"
         self.neutral_yaw = 0.0
         self.neutral_pitch = 0.0
+        self.neutral_roll = 0.0
         self._neutral_samples.clear()
 
     def update(self, estimate: PoseEstimate | None) -> tuple[PoseEstimate | None, str]:
@@ -240,14 +289,15 @@ class HeadPoseTracker:
             and abs(smoothed.yaw) <= 10.0
             and abs(smoothed.pitch) <= 10.0
         ):
-            self._neutral_samples.append((smoothed.yaw, smoothed.pitch))
+            self._neutral_samples.append((smoothed.yaw, smoothed.pitch, smoothed.roll))
             if len(self._neutral_samples) >= self.neutral_calibration_samples:
                 self.neutral_yaw = statistics.median(x[0] for x in self._neutral_samples)
                 self.neutral_pitch = statistics.median(x[1] for x in self._neutral_samples)
+                self.neutral_roll = statistics.median(x[2] for x in self._neutral_samples)
         adjusted = PoseEstimate(
             yaw=smoothed.yaw - self.neutral_yaw,
             pitch=smoothed.pitch - self.neutral_pitch,
-            roll=smoothed.roll,
+            roll=smoothed.roll - self.neutral_roll,
             confidence=smoothed.confidence,
             reprojection_error=smoothed.reprojection_error,
         )
@@ -259,6 +309,15 @@ class HeadPoseTracker:
         )
         return adjusted, self.direction
 
+    def pose_candidates(self, adjusted: PoseEstimate | None) -> dict[str, bool]:
+        if adjusted is None:
+            return {"head_down": False, "head_turn": False, "head_tilt": False}
+        return {
+            "head_down": adjusted.pitch >= self.pitch_threshold,
+            "head_turn": abs(adjusted.yaw) >= self.yaw_threshold,
+            "head_tilt": abs(adjusted.roll) >= self.roll_tilt_threshold,
+        }
+
     @property
     def calibration(self) -> dict[str, float | int | bool]:
         return {
@@ -267,6 +326,7 @@ class HeadPoseTracker:
             "required_samples": self.neutral_calibration_samples,
             "neutral_yaw": self.neutral_yaw,
             "neutral_pitch": self.neutral_pitch,
+            "neutral_roll": self.neutral_roll,
         }
 
     def _inside_current_hysteresis(self, pose: PoseEstimate) -> bool:
