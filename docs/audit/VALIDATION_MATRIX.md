@@ -1,5 +1,21 @@
 # DMS — validation matrix
 
+## V14 live webcam repair audit — 2026-12-15
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Initial branch/worktree state | CLEAN at `b1657f0`; active worktree identified | No reset, merge, model mutation or unrelated file change. |
+| Frontend baseline / after focused fixes | 316 / 317 PASS; focused Hand/Phone/contracts 26 PASS | Node synthetic/mock contracts. Hand label alias regression added; no real classifier gesture captured. |
+| Backend baseline / final | 288 total, 287 PASS and 1 optional SKIP on both runs | In-process/synthetic tests; no real webcam quality metric. Private logs in ignored `.runtime/v14-audit/`. |
+| Lint / production build | 0 errors, 2 existing hook warnings / PASS | Build does not prove camera, WebGL or model accuracy. |
+| Startup preflight | PASS twice with `-NoExternalIntegrations -CheckOnly`; read-only MySQL probe PASS | App and camera were not started; no migration or external message. |
+| Hand alias dwell, Phone confirmed-state wiring, UNKNOWN fallback | Code trace and focused/full frontend tests PASS | Physical Hand panel and persistent phone false-positive rate NOT VERIFIED. |
+| Camera framing and responsive cockpit | `cover !important` corrected to `contain`; hidden body overflow removed | Static CSS source inspection; browser visual smoke NOT VERIFIED. `playwright-cli` was not locally available and desktop browser control failed at Windows sandbox initialization. |
+| Driver Status UNKNOWN, Eye/Yawn, Gaze and 3D Head on real webcam | **NOT VERIFIED** | No consented authenticated stationary camera run, observation trace, WebGL frame, independent labels or CPU/FPS profile. UNKNOWN is never rewritten to NORMAL. |
+| Telegram, enrollment, production database writes, physical driving | **NOT VERIFIED / NOT RUN** | Outside unattended regression; auth/grant/ownership policy unchanged. |
+
+See [V14 issues](ISSUES_PRIORITIZED.md), [runtime trace](ARCHITECTURE_CURRENT.md), and [inventory](INVENTORY.md). Phone-only ONNX false positives and real Eye/Yawn accuracy require independently labeled recordings before threshold, model, or alert-policy changes.
+
 ## Yawning V1 shadow integration — 13/12/2026
 
 | Check | Result | Evidence boundary |

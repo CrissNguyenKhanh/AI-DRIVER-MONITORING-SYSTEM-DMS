@@ -1,5 +1,17 @@
 # DMS stabilization issues — 2026-11-24
 
+## V14 focused independent audit — 2026-12-15
+
+| ID | Priority | Finding and concrete path | Status / remaining proof |
+| --- | --- | --- | --- |
+| V14-01 | P0 | `src/dms/handControl.js` compared raw gesture labels for dwell although `open` and `Open_Palm` both map to `open_menu`; `cockpit/handReadiness.js` recognized only `open`. | Fixed and committed as `b671741`; 26 focused and 317 full frontend synthetic tests PASS. Physical Hand panel NOT VERIFIED. |
+| V14-02 | P0 | `thucmuctest.jsx` sent raw one-frame Phone `data.status` to cockpit telemetry while the live icon used `PhoneTracker`'s multi-frame confirmation. | Fixed display wiring to use tracker status. Independent phone false-positive rate remains UNKNOWN; no model threshold or artifact changed. |
+| V14-03 | P1 | `cockpit/cockpit.css` overrode camera video `object-fit: contain` with `cover !important`, cropping live pixels and misaligning the expected contained overlay; body `overflow-x: hidden` could conceal overflow. | CSS uses contain and no hidden body overflow; visual browser test NOT VERIFIED because local browser control failed. |
+| V14-04 | P1 | Main Gaze HUD lacked an accessible calibration action although iris geometry requires explicit forward calibration; L2CS defaults OFF. | Calibration action and state guidance added. Actual gaze/3D rendering needs physical/browser check. |
+| V14-05 | P0 | Reported persistent Driver Status UNKNOWN and unstable Eye/Yawn have no captured observation, face/model reason, response age, EAR/MAR or pose values. The fail-closed source path can legitimately return UNKNOWN. | Root cause **NOT ESTABLISHED**; HUD now exposes the current reason. Stationary consented operator evidence required before altering geometry/thresholds. |
+| V14-06 | P1 | Existing phone-only ONNX can make persistent false positives; historical blank-frame concern is DMS-009 below. Three-frame UI confirmation handles transient spikes only. | Real independent negative/positive boxes and provenance required. No retraining or arbitrary confidence change. |
+
+
 ## Trạng thái hiện tại — V7, 28/11/2026
 
 Không dùng bảng baseline2026-11-24 bên dưới như lỗi live chưa sửa. Xem [V7 quality report](../reviews/DMS-V7-FINAL-QUALITY-REPORT.md): MySQL/startup hiện PASS read-only; camera freeze/context/sync/auth có regression. P0 còn thiếu webcam/holdout labels và independently evaluated phone-target adapter; runtime giữ UNKNOWN. Hand sklearn1.6.1/1.7.2 mismatch cần đánh giá riêng. P1 còn legacy localization, privacy request/retention workflow, event timeline/coverage schema, auth/CDN/deployment hardening và offline local attention. Npm full audit0 tại lần kiểm tra V7; Python scanner/deployment/PAD chưa xác minh. Backlog chi tiết ở [roadmap](../product/DMS-V7-ROADMAP.md).

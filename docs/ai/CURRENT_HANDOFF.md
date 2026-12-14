@@ -1,11 +1,18 @@
 # SafeDrive AI — current handoff
 
+## V14 phone and cockpit milestone (2026-12-15, Asia/Bangkok)
+
+- Phone HUD consumed raw one-frame `phone_result.status` even though `PhoneTracker` confirmed across three frames for the live icon. Cockpit telemetry now displays the tracker's state; a single candidate remains `TRACKING`. Missing Phone+Gaze+Hand shadow data now displays `UNKNOWN`, not `NO_PHONE`.
+- CSS `object-fit: cover !important` cropped the webcam and broke the contained overlay expectation. It is `contain`; body horizontal overflow is no longer silently hidden; the Gaze/3D subgrid can shrink. Main Gaze HUD now offers explicit iris calibration and states why a measurement is unavailable. Driver Status UNKNOWN shows its actual reason; no synthetic NORMAL was introduced. 3D gating messages name privacy/Low Power/off conditions.
+- Full final backend 288 total (287 PASS, 1 optional SKIP); frontend 317 PASS; lint 0 errors/2 existing warnings; build PASS; startup `-NoExternalIntegrations -CheckOnly` PASS including read-only MySQL. Browser visual and physical webcam remain **NOT VERIFIED**: local Playwright CLI absent and desktop browser control failed Windows sandbox initialization. No real Eye/Yawn, Phone false-positive, Gaze/Head or Hand accuracy claim.
+- The real cause of the reported persistent Driver Status UNKNOWN and Eye/Yawn instability is still unproven without consented camera observations. Phone model persistent false positives also require labeled evidence; thresholds, model artifacts, auth and production alert gates were not changed. See [V14 validation](../audit/VALIDATION_MATRIX.md) and [issues](../audit/ISSUES_PRIORITIZED.md).
+
 ## V14 hand control milestone (2026-12-15, Asia/Bangkok)
 
 - Started from a clean `feat/safedrive-ai-v9-evidence` worktree at `b1657f0`. The original sibling owns shared Git metadata; no unrelated work was changed.
 - Confirmed a label-boundary bug: `GestureController` resolved legacy `open` and V1 `Open_Palm` to the same `open_menu` action but restarted dwell when the raw label changed. `handReadiness` reported `AWAITING_OPEN` for `Open_Palm`. Dwell now uses the resolved action and readiness accepts both labels. Camera, authenticated active session, Engineering, stationary Demo, model, confidence, and one-hand gates remain in force.
 - Synthetic regression: focused Hand/Phone/contracts 26 PASS; frontend full 317 PASS, lint 0 errors/2 existing warnings, production build PASS. Backend baseline 288 total (287 PASS, 1 optional SKIP); startup `-NoExternalIntegrations -CheckOnly` PASS with a read-only MySQL probe. These checks do not establish real webcam Hand accuracy or panel activation.
-- V14 Phone, gaze/head, attention UNKNOWN and cockpit layout audit continues below this milestone. No model training, enrollment, Telegram message, database write or real camera capture was performed.
+- V14 phone/gaze/head/attention/layout follow-up is recorded above. No model training, enrollment, Telegram message, database write or real camera capture was performed.
 
 ## Artifact and MySQL follow-up (2026-12-13, Asia/Bangkok)
 
