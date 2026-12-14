@@ -5,7 +5,7 @@
 - **Local Branch:** `feat/safedrive-ai-v9-evidence`
 - **Remote (`origin`):** `https://github.com/CrissNguyenKhanh/AI-DRIVER-MONITORING-SYSTEM-DMS.git`
 - **Previous HEAD SHA (Before V11–V14 Checkpoint):** `dd3abe7` (`fix(dms): exclude missing-eye intervals from PERCLOS`)
-- **Code & Docs HEAD SHA (Prior to This Report Commit):** `1a9bcab4d00978b20a1ac35a732c4858c5e6db74` (`1a9bcab`)
+- **Code & Evaluation HEAD SHA (Prior to Final Report Update Commit):** `90248e4` (`docs(phone): record authentic Stage 2 ONNX export, parity, and evaluation results`)
 - **Remote Push / Merge Status:** **LOCAL ONLY — NOT PUSHED, NOT MERGED** (awaiting explicit operator approval).
 
 ---
@@ -16,7 +16,7 @@ Running `git ls-remote --heads origin` confirmed:
 - `origin` points to the expected repository (`https://github.com/CrissNguyenKhanh/AI-DRIVER-MONITORING-SYSTEM-DMS.git`).
 - `origin/main` is at `3069424fb7a1a7d5912cf32fbe7698b52adf7d5c` (`docs(dms): record post-merge simulation verification (#13)`).
 - `origin/fix/dms-ai-detection-overhaul` is at `52d866644c4378dbc042d70cdaa50a393f959686`.
-- `refs/heads/feat/safedrive-ai-v9-evidence` does **not** exist on `origin` yet because it is a purely local branch built on top of `52d8666` + `7a01776` + `dd3abe7` and now `22` new local V11–V14 commits (plus this report commit).
+- `refs/heads/feat/safedrive-ai-v9-evidence` does **not** exist on `origin` yet because it is a purely local branch built on top of `52d8666` + `7a01776` + `dd3abe7` and now `25` new local V11–V14 commits (including the final checkpoint update commit).
 
 ---
 
@@ -48,7 +48,10 @@ All V11–V14 changes were split into clean, dependency-ordered Conventional Com
 | 20 | `d223258` | 2026-12-15 | 2 | `fix(gesture-ui): label virtual hand Maps, Music, and Phone controls as simulated Demo` |
 | 21 | `9288893` | 2026-12-15 | 1 | `docs(ai): update V14 live validation checklist with recovered BlazeFace, 12 drowsiness and 10 phone scenarios` |
 | 22 | `1a9bcab` | 2026-12-15 | 4 | `docs(release): publish V14 stabilization report and update README, tasks, and Phone V2 ZIP audit` |
-| 23 | *(Final commit)* | 2026-12-15 | 1 | `docs(git): publish V14 Git checkpoint, commit history, and artifact audit report` *(contains this file)* |
+| 23 | `a30b718` | 2026-12-15 | 1 | `docs(git): publish V14 Git checkpoint, commit history, and artifact audit report` |
+| 24 | `8ff9f3d` | 2026-12-15 | 12 | `feat(phone): integrate authentic 30-epoch Phone V2 Stage 2 ONNX shadow inference` |
+| 25 | `90248e4` | 2026-12-15 | 6 | `docs(phone): record authentic Stage 2 ONNX export, parity, and evaluation results` |
+| 26 | *(Final commit)* | 2026-12-15 | 1 | `docs(git): update Git checkpoint report with authentic Stage 2 commits` *(this update)* |
 
 ---
 
@@ -77,7 +80,7 @@ All V11–V14 changes were split into clean, dependency-ordered Conventional Com
 Every local model binary, training checkpoint, ZIP archive, and personal hard-negative dataset remains intact on local disk (`D:/mirofish/dms-master-v3/`) and is cleanly excluded from Git:
 - `DiQuaMuaHaa/ai_artifacts/gaze/checkpoints/L2CSNet_gaze360.pkl` (`95.8 MB`) & `gaze/models/gaze_v1.onnx` (`95.4 MB`)
 - `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage1/models/phone_v2_stage1.onnx` (`38.1 MB`), `best.pt` (`19.2 MB`), `last.pt` (`19.2 MB`), `backups/*.pt` (`94.9 MB × 2`), training batch images
-- `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/SafeDrive_Phone_V2_Stage2_Input.zip` (`33.9 MB`), `SafeDrive_Phone_V2_Stage2_Kaggle.zip` (`33.9 MB`), `hard_negatives/train/images/*.jpg` (`200` personal images), Stage 1 duplicate copies (`best.pt`, `last.pt`, `backups/`, `reports/`, `training/`)
+- `DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/phone_v2_stage2.onnx` (`38.1 MB`), `best.pt` (`19.2 MB`), `last.pt` (`19.2 MB`), `backups/*.pt` (`94.9 MB × 2`), `SafeDrive_Phone_V2_Stage2_Input.zip` (`33.9 MB`), `SafeDrive_Phone_V2_Stage2_Kaggle.zip` (`33.9 MB`), `hard_negatives/train/images/*.jpg` (`200` personal images), `Phone_V2_Stage2_Verify/` (local extraction staging folder)
 - `DiQuaMuaHaa/ai_artifacts/hand_gesture/models/gesture_recognizer.task` (`8.37 MB`) & `reference_source/gesture_engine.py`
 - `DiQuaMuaHaa/ai_artifacts/models/eye_state_v1.onnx` (`6.09 MB`), `yawning/models/yawning_v1.onnx` (`6.09 MB`), `yawning/models/blaze_face_short_range.tflite` (`229 KB`), `checkpoints/*.pth`
 - `.runtime/` (including `.runtime/onnx_pkg/`, `.runtime/phone_v2_stage1_640.onnx`, benchmark JSONs), `health.json`, `output/`
@@ -102,17 +105,16 @@ Every local model binary, training checkpoint, ZIP archive, and personal hard-ne
 
 ## 6. Phone Stage 2 Provenance Status
 
-- `Phone_V2_Stage2/models/best.pt` (`67494fd89a2a7a48810b6513dfc4137b57ff2001e5d80dff557bec59e550f58d`) is byte-identical to 20-epoch Stage 1 (`run_name=phone_v2_stage1`).
-- Both local ZIPs (`SafeDrive_Phone_V2_Stage2_Input.zip`, `SafeDrive_Phone_V2_Stage2_Kaggle.zip`) contain only `hard_negatives/` + `stage1_best.pt`.
-- `SafeDrive_Phone_V2_Stage2_Final.zip` is absent from `D:/mirofish/`.
-- Status remains **`MISSING` / `BLOCKED_STAGE1_DUPLICATE_IN_DIR`**; provenance guard enforced in code and tests.
+- **Resolved & Verified (Authentic 30-Epoch Stage 2):** Operator extracted the authentic Kaggle run (`run_name=phone_v2_stage2_20261214_150828`, `epochs=30`, `mAP50=65.69%`, `mAP50-95=44.47%`) into `Phone_V2_Stage2_Verify/`; verified checkpoint (`best.pt` SHA-256 `15af4440dd2cd307fd3e10a6eb5b442b5bb1663574df8d35e3ea78c5744ba5d7`) was installed into `Phone_V2_Stage2/` (preserving `hard_negatives/`).
+- **Exported & Parity-Verified ONNX:** `phone_v2_stage2.onnx` (`960×960`, SHA-256 `7481aca3...`, mean `848.1 ms` / P95 `1,239.4 ms`) and `.runtime/phone_v2_stage2_640.onnx` (`640×640` experimental, SHA-256 `656733c9...`, mean `366.8 ms` / P95 `699.5 ms`) — `0/8` negative box diffs + `0.0 px` bit-exact positive phone parity (`0.8791` conf) vs PyTorch, `0.0%` training-fit FP on 200 mouse/wallet training images.
+- **Provenance Guard Retained & Status:** Stage 1 duplicate guard (`67494fd8...`) remains active in `phone_stage2.py` and tests. Stage 2 is integrated as **`INTEGRATED_SHADOW`** (`PHONE_V2_STAGE2_ENABLED=0`, `alert_authorized: false`) pending independent holdout + CPU latency (`<=350–400 ms` P95) + physical webcam validation.
 
 ---
 
 ## 7. Remote Synchronization Status & Recommended Push Command
 
-- **Ahead / Behind vs `origin/main` (`3069424`):** **`43` commits ahead, `0` behind** (including this report commit).
-- **Ahead / Behind vs `origin/fix/dms-ai-detection-overhaul` (`52d8666`):** **`25` commits ahead, `0` behind** (including this report commit).
+- **Ahead / Behind vs `origin/main` (`3069424`):** **`46` commits ahead, `0` behind** (including this final checkpoint update commit).
+- **Ahead / Behind vs `origin/fix/dms-ai-detection-overhaul` (`52d8666`):** **`28` commits ahead, `0` behind** (including this final checkpoint update commit).
 - **Remote branch `origin/feat/safedrive-ai-v9-evidence`:** Does not exist yet (safe first push without force-push).
 
 ### Recommended Safe Push Command (Run Manually After Your Review)
