@@ -71,3 +71,14 @@ test("V14 AI Engineering Test Center exposes live auto-probe, no-raw-storage gua
   assert.match(src, /Last Inference/);
   assert.match(src, /Reason Codes/);
 });
+
+test("V14 VirtualHandScreen explicitly labels Maps, Music, and Phone controls as Demo", () => {
+  const src = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../src/cockpit/VirtualHandScreen.jsx"),
+    "utf8",
+  );
+  assert.match(src, /Bản đồ \(Demo\)/);
+  assert.match(src, /Nhạc \(Demo\)/);
+  assert.match(src, /Điện thoại \(Demo\)/);
+  assert.match(src, /PARKED DEMO \/ SIMULATION ONLY/);
+});

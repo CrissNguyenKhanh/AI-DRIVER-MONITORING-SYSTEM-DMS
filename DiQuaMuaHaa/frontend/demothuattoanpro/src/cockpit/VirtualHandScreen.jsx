@@ -18,9 +18,9 @@ import { normalizeHandGestureLabel } from "../dms/handControl.js";
 import { dmsAuthHeaders } from "../utils/authApi.js";
 
 const APPS = {
-  maps: { icon: MapPin, label: "Bản đồ" },
-  music: { icon: Music, label: "Nhạc" },
-  phonecall: { icon: Phone, label: "Điện thoại" },
+  maps: { icon: MapPin, label: "Bản đồ (Demo)" },
+  music: { icon: Music, label: "Nhạc (Demo)" },
+  phonecall: { icon: Phone, label: "Điện thoại (Demo)" },
 };
 
 const NAV_ICONS = {
