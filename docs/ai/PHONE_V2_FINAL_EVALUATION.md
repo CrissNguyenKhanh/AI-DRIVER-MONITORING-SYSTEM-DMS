@@ -33,7 +33,11 @@
 | `Phone_V2_Stage2/models/last.pt` | `19,200,858` | Yes | Epoch 20 / `phone_v2_stage1` | `8115e582a4834488152023f9206bdae85f2b0693488179d6b41fc93328449f0b` | **STAGE 1 DUPLICATE — BLOCKED** |
 | `Phone_V2_Stage2/backups/best_latest.pt` | `94,881,059` | No | `epoch=19`, `best_fitness=0.42577` | `151146834abe48114f6c2b1e34ce959dd8a546e81ad93ec4b1757e4dcadbd62f` | **STAGE 1 DUPLICATE — BLOCKED** |
 | `Phone_V2_Stage2/reports/training_config_v2.json` | `336` | — | `"stage": 1, "epochs": 20` | Identical to Stage 1 | **STAGE 1 DUPLICATE** |
+| `Phone_V2_Stage2/SafeDrive_Phone_V2_Stage2_Input.zip` | `33,927,299` | — | 402 entries (`hard_negatives/` + `stage1_best.pt`) | Local Kaggle upload archive | **INPUT ARCHIVE ONLY (not 30-ep output)** |
+| `Phone_V2_Stage2/SafeDrive_Phone_V2_Stage2_Kaggle.zip` | `33,927,581` | — | 401 entries (`hard_negatives/` + `stage1_best.pt`) | Local Kaggle upload archive | **INPUT ARCHIVE ONLY (not 30-ep output)** |
 | `Phone_V2_Stage2/hard_negatives/train/images/` | 200 JPEGs | — | 100 mouse + 100 wallet (`labels/` empty) | Present | **Stage 2 training negatives ONLY** (not independent holdout) |
+
+*(V14 workspace ZIP scan across `D:/mirofish/` confirmed `SafeDrive_Phone_V2_Stage2_Final.zip` (205.68 MiB) is not present locally; provenance guard remains active and `phone_v2_stage2` stays `MISSING` / `BLOCKED_STAGE1_DUPLICATE_IN_DIR`.)*
 
 ---
 

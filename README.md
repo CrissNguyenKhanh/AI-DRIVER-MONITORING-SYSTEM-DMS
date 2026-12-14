@@ -21,8 +21,9 @@ This README focuses on the DMS runtime plus its separate, visualization-only **A
 
 Operational and audit documentation:
 
+- [SafeDrive AI V14 Stabilization Report](docs/SAFEDRIVE_V14_STABILIZATION_REPORT.md) · [Git Checkpoint Report](docs/reviews/SAFEDRIVE_GIT_CHECKPOINT_REPORT.md) · [V14 Live Webcam Validation Checklist](docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md)
 - [SafeDrive AI V13 Final Integration Report](docs/SAFEDRIVE_V13_FINAL_INTEGRATION_REPORT.md) · [Phone V2 Evaluation](docs/ai/PHONE_V2_FINAL_EVALUATION.md) · [AI Model Promotion Matrix](docs/ai/AI_MODEL_PROMOTION_MATRIX.md)
-- [V13 6-Model Performance & 10-Min Soak Report](docs/reviews/V13_PERFORMANCE_REPORT.md) · [V13 Regression Report](docs/reviews/V13_REGRESSION_REPORT.md) · [Live Webcam Validation Checklist](docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md)
+- [V13 6-Model Performance & 10-Min Soak Report](docs/reviews/V13_PERFORMANCE_REPORT.md) · [V13 Regression Report](docs/reviews/V13_REGRESSION_REPORT.md)
 - [SafeDrive AI V12 Finalization Report](docs/SAFEDRIVE_V12_FINALIZATION_REPORT.md) · [SafeDrive AI V11 Final Implementation Report](docs/SAFEDRIVE_FINAL_IMPLEMENTATION_REPORT.md)
 - [System Baseline Audit](docs/audit/SAFEDRIVE_SYSTEM_BASELINE.md)
 - [Central AI Model Registry](docs/ai/AI_MODEL_REGISTRY.md) · [AI Model Inventory](docs/ai/AI_MODEL_INVENTORY.md) · [Hybrid Fusion Architecture](docs/ai/HYBRID_FUSION_ARCHITECTURE.md)
@@ -34,25 +35,32 @@ Operational and audit documentation:
 - [Current feature/test/readiness status](docs/PROJECT_STATUS.md)
 - [Detailed 2026-11-19 project audit](docs/project-audit/FULL_PROJECT_AUDIT_2026-11-19.md)
 
-### SafeDrive AI V13 Platform Highlights
+### SafeDrive AI V14 Platform Highlights
 
 - **Central AI Model Registry (`GET /api/dms/models/registry`)**: Tracks all 14 DMS/ADAS models with relative paths, SHA-256 pins, 8 runtime states, 6-stage promotion gates, latency mean/P95, error counters, and fallbacks.
-- **Yawning BlazeFace Recovery**: Official Google MediaPipe Tasks `blaze_face_short_range.tflite` (`sha256 b4578f35...`) recovered and verified end-to-end (`15/15` real faces, `2,376` runs in 10-minute soak); `YAWNING_CNN_ENABLED=0` default, MAR remains authoritative.
+- **Live AI Engineering Test Mode (`AIEngineeringTestCenter.jsx`)**: Per-model live enable/disable toggles, one-click `Live Frame` sweep, bounded 2-second `Live Auto-Probe` (zero `.env` edits, `RAW WEBCAM STORAGE: OFF`, hardcoded `alert_authorized: false`), real `config.py` thresholds, and uniform `reason_codes`.
+- **Yawning BlazeFace Recovery**: Official Google MediaPipe Tasks `blaze_face_short_range.tflite` (`sha256 b4578f35...`, `training_hash_archived=false`) recovered and verified end-to-end (`15/15` real faces, `2,376` runs in 10-minute soak); `YAWNING_CNN_ENABLED=0` default, MAR remains authoritative.
 - **Phone V2 Export, Provenance Guard & Hard-Negative Evaluation**: Reusable `scripts/Export-PhoneYoloOnnx.py`, exported parity-verified `phone_v2_stage1.onnx` (`960×960` shadow), cryptographic Stage 1 duplicate guard protecting `phone_v2_stage2`, and 200-image mouse/wallet FP comparison (`phone_yolo.onnx` remains active visibility baseline).
-- **Bounded Async Inference Pipeline (`GET /api/dms/pipeline/metrics`)**: Capacity-1 latest-frame async workers with honest `execution_mode` (`async_worker` vs `inline_direct`), monotonic timestamps, staleness rejection, session isolation, and **600-second (10-minute) 6-model concurrent soak PASS** (`0` errors, `+13.78 MiB` RSS delta).
-- **Hardened Hand Control, Calibration Isolation & Desktop Polish**: Server-verified stationary context (`POST /api/dms/hand/context`), schema-v2 calibration isolation by BOTH `driverId` and `sessionId`, AI Engineering Test Center Phone model selector, and 3-resolution (`1366×768`, `1440×900`, `1920×1080`) browser layout PASS.
+- **Bounded Async Inference Pipeline (`GET /api/dms/pipeline/metrics`)**: Capacity-1 latest-frame async workers with honest `execution_mode` (`async_worker` vs `inline_direct`), monotonic timestamps, staleness rejection, session isolation, and **600-second (10-minute) 6-model concurrent replay soak PASS** (`0` errors, `+13.78 MiB` RSS delta).
+- **Hardened Hand Control, Calibration Isolation & Desktop Polish**: Server-verified stationary context (`POST /api/dms/hand/context`), explicit `(Demo)` labels on Virtual Hand Maps/Music/Phone controls, schema-v2 calibration isolation by BOTH `driverId` and `sessionId`, and 3-resolution (`1366×768`, `1440×900`, `1920×1080`) browser layout PASS.
 
-### Quick Verification Commands
+### Quick Verification & Local Startup Commands
 
 ```powershell
 # Preflight (D:\python\python.exe + MySQL read-only probe)
 powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly
 
-# Backend (287 tests: 286 PASS, 1 SKIP)
+# Start Demo Mode (Telegram off; Frontend https://127.0.0.1:5173 | Backend http://127.0.0.1:8000)
+powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations
+
+# Stop owned development processes cleanly
+powershell -ExecutionPolicy Bypass -File scripts/Stop-DmsDevelopment.ps1
+
+# Backend (288 tests: 287 PASS, 1 SKIP)
 cd DiQuaMuaHaa\backend
 D:\python\python.exe -B -m unittest discover -s tests -q
 
-# Frontend (314 tests, ESLint 0 errors, Vite build)
+# Frontend (316 tests, ESLint 0 errors, Vite build)
 cd ..\frontend\demothuattoanpro
 node --test tests/*.test.js
 npm.cmd run lint
