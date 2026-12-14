@@ -2,117 +2,197 @@ export function cameraErrorMessage(error) {
   switch (error?.name) {
     case "NotAllowedError":
     case "PermissionDeniedError":
-      return "Quyền camera bị từ chối. Hãy cho phép camera trong cài đặt trình duyệt rồi thử lại.";
+      return "Quyền camera bị từ chối (NotAllowedError). Trong Chrome, mở biểu tượng bên trái thanh địa chỉ → Cài đặt trang web → cho phép Camera, rồi thử lại.";
     case "NotFoundError":
     case "DevicesNotFoundError":
-      return "Không tìm thấy camera trên thiết bị này.";
+      return "Không tìm thấy camera trên thiết bị này. Hãy kiểm tra kết nối rồi thử lại.";
     case "NotReadableError":
     case "TrackStartError":
-      return "Camera đang được ứng dụng khác sử dụng hoặc không thể khởi động.";
+      return "Camera đang được ứng dụng khác hoặc tab khác sử dụng (NotReadableError). Hãy đóng ứng dụng đó rồi thử lại.";
     case "OverconstrainedError":
       return "Camera không hỗ trợ cấu hình video được yêu cầu.";
     case "AbortError":
-      return "Trình duyệt đã hủy yêu cầu mở camera. Vui lòng thử lại.";
+      return "Trình duyệt đã hủy yêu cầu mở camera (AbortError). Vui lòng thử bật lại camera.";
     default:
-      return error?.message || "Không thể mở camera.";
+      return "Không thể mở camera. Vui lòng kiểm tra thiết bị rồi thử lại.";
   }
 }
 
-/** Owns one webcam request/stream; late permission results are always released. */
+/** Web Locks hold camera ownership across same-origin DMS tabs when supported. */
+export function acquireDmsCameraLease(locks) {
+  if (!locks?.request) return () => {};
+  return new Promise((resolve, reject) => {
+    locks.request("safedrive-dms-camera", { mode: "exclusive", ifAvailable: true }, async lock => {
+      if (!lock) { resolve(null); return; }
+      await new Promise(release => { resolve(release); });
+    }).catch(reject);
+  });
+}
+
+/** Owns one DMS stream. A stopped request cannot become the next Start's stream. */
 export function createCameraSession({
   getUserMedia,
   getVideo,
   checkSupport,
   onStatus,
   onError,
-  constraints = {
-    video: { width: 1280, height: 720, facingMode: "user" },
-    audio: false,
-  },
+  constraints = { video: { width: 1280, height: 720, facingMode: "user" }, audio: false },
   activeStatus = "active",
   permissionTimeoutMs = 15000,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
+  acquireLease = () => () => {},
 }) {
+  const TIMEOUT = Symbol("camera_timeout");
+  const STALE = Symbol("stale_camera_request");
   let stream = null;
+  let boundVideo = null;
   let pending = null;
+  let pendingGeneration = -1;
+  let queued = null;
+  let request = null;
+  let generation = 0;
   let wanted = false;
   let disposed = false;
   let detachEnded = () => {};
+  let activeLease = null;
 
-  const handleUnexpectedEnd = (acquired) => {
-    if (disposed || !wanted || stream !== acquired) return;
-    stream = null;
-    wanted = false;
+  const release = value => value?.getTracks?.().forEach(track => track.stop());
+
+  function clearVideo(value) {
+    if (boundVideo?.srcObject === value) boundVideo.srcObject = null;
+    const current = getVideo();
+    if (current && current !== boundVideo && current.srcObject === value) current.srcObject = null;
+    boundVideo = null;
+  }
+
+  function closeStream(value) {
+    if (stream === value) stream = null;
     detachEnded();
-    release(acquired);
-    const video = getVideo();
-    if (video) video.srcObject = null;
-    onError("Kết nối camera đã bị ngắt. Hãy kiểm tra thiết bị rồi thử lại.");
-    onStatus("error");
-  };
+    clearVideo(value);
+    release(value);
+    const releaseOwnedLease = activeLease;
+    activeLease = null;
+    releaseOwnedLease?.();
+  }
 
-  const release = (value) => {
-    value?.getTracks().forEach((track) => track.stop());
-  };
+  function handleUnexpectedEnd(acquired) {
+    if (disposed || !wanted || stream !== acquired) return;
+    generation += 1;
+    wanted = false;
+    if (request) {
+      request.cancelled = true;
+      request.finishPlaybackWait?.(STALE);
+    }
+    closeStream(acquired);
+    onError("Kết nối camera đã bị ngắt hoặc thiết bị đã bị rút. Hãy kiểm tra thiết bị rồi thử bật lại.");
+    onStatus("error");
+  }
 
   function stop() {
+    generation += 1;
     wanted = false;
-    const previous = stream;
-    stream = null;
-    detachEnded();
-    release(previous);
-    const video = getVideo();
-    if (video) video.srcObject = null;
+    if (request) {
+      request.cancelled = true;
+      request.finishPlaybackWait?.(STALE);
+    }
+    if (stream) closeStream(stream);
     if (!disposed) onStatus("idle");
   }
 
   function start() {
-    if (disposed || stream) return Promise.resolve();
+    if (disposed) return Promise.resolve();
+    if (stream) {
+      syncVideo();
+      return Promise.resolve();
+    }
     wanted = true;
-    if (pending) return pending;
+    if (pending) {
+      if (pendingGeneration === generation) return pending;
+      if (queued?.generation === generation) return queued.promise;
+      onError("");
+      onStatus("loading");
+      const nextGeneration = generation;
+      const next = pending.then(() => {
+        if (!disposed && wanted && generation === nextGeneration) return start();
+      });
+      queued = { generation: nextGeneration, promise: next };
+      next.then(() => { if (queued?.promise === next) queued = null; });
+      return next;
+    }
 
     const supportError = checkSupport();
     if (supportError) {
+      wanted = false;
       onError(supportError);
       onStatus("error");
       return Promise.resolve();
     }
-
     onError("");
     onStatus("loading");
+    const epoch = generation;
+    pendingGeneration = epoch;
     pending = (async () => {
-      let expired = false;
-      let finishPlaybackWait;
+      const current = { epoch, cancelled: false, expired: false, acquired: null, leaseRelease: null, finishPlaybackWait: null };
+      request = current;
+      let expire;
+      const timeout = new Promise(resolve => { expire = resolve; });
       const deadline = setTimer(() => {
-        expired = true;
-        const previous = stream;
-        stream = null;
-        detachEnded();
-        release(previous);
-        const video = getVideo();
-        if (video && video.srcObject === previous) video.srcObject = null;
-        finishPlaybackWait?.();
-        if (!disposed && wanted) {
+        current.expired = true;
+        if (stream === current.acquired) closeStream(stream);
+        current.finishPlaybackWait?.(TIMEOUT);
+        expire(TIMEOUT);
+        if (!disposed && wanted && generation === epoch) {
           wanted = false;
-          onError("Khởi động camera quá hạn. Hãy kiểm tra quyền camera và thiết bị rồi thử lại.");
+          generation += 1;
+          onError("Khởi động camera quá hạn. Hãy kiểm tra quyền camera và thiết bị rồi thử bật lại.");
           onStatus("error");
         }
       }, permissionTimeoutMs);
       try {
-        // Always reach await, including when an adapter throws synchronously.
+        let lease = acquireLease();
+        if (lease && typeof lease.then === "function") {
+          const trackedLease = lease.then(releaseLease => {
+            if (current.cancelled || current.expired || disposed || generation !== epoch) {
+              releaseLease?.();
+              return STALE;
+            }
+            return releaseLease;
+          });
+          lease = await Promise.race([trackedLease, timeout]);
+        }
+        if (lease === TIMEOUT || lease === STALE) return;
+        if (typeof lease !== "function") throw { name: "NotReadableError" };
+        current.leaseRelease = lease;
+        if (current.cancelled || current.expired || disposed || generation !== epoch) return;
         let acquisition;
         try { acquisition = getUserMedia(constraints); }
         catch (error) { acquisition = Promise.reject(error); }
-        const acquired = await acquisition;
+        const tracked = Promise.resolve(acquisition).then(acquired => {
+          if (current.cancelled || current.expired || disposed || generation !== epoch) {
+            release(acquired);
+            return STALE;
+          }
+          return acquired;
+        });
+        const acquired = await Promise.race([tracked, timeout]);
+        if (acquired === TIMEOUT || acquired === STALE) return;
+        current.acquired = acquired;
         const video = getVideo();
-        if (disposed || expired || !wanted || !video) {
+        if (!video || current.cancelled || !wanted || disposed || generation !== epoch) {
           release(acquired);
+          if (!video && !disposed && wanted && generation === epoch) {
+            wanted = false;
+            onError("Không tìm thấy vùng hiển thị camera. Hãy thử bật lại.");
+            onStatus("error");
+          }
           return;
         }
         stream = acquired;
+        activeLease = current.leaseRelease;
+        current.leaseRelease = null;
         const handlers = [];
-        acquired.getVideoTracks?.().forEach((track) => {
+        acquired.getVideoTracks?.().forEach(track => {
           const handler = () => handleUnexpectedEnd(acquired);
           handlers.push([track, handler]);
           track.addEventListener?.("ended", handler, { once: true });
@@ -122,28 +202,60 @@ export function createCameraSession({
           detachEnded = () => {};
         };
         video.srcObject = acquired;
-        await Promise.race([
-          video.play?.(),
-          new Promise(resolve => { finishPlaybackWait = resolve; }),
-        ]);
-        if (!disposed && wanted && stream === acquired) onStatus(activeStatus);
+        boundVideo = video;
+        current.playbackVideo = video;
+        const playbackStopped = new Promise(resolve => { current.finishPlaybackWait = resolve; });
+        const playback = video.play?.();
+        const result = await Promise.race([playback, playbackStopped, timeout]);
+        if (result === TIMEOUT || result === STALE) return;
+        if (!disposed && wanted && !current.cancelled && generation === epoch && stream === acquired && boundVideo === video) onStatus(activeStatus);
       } catch (error) {
-        const previous = stream;
-        stream = null;
-        detachEnded();
-        release(previous);
-        const video = getVideo();
-        if (video && video.srcObject === previous) video.srcObject = null;
-        if (!disposed && wanted) {
+        const ownsPlayback = !current.playbackVideo || boundVideo === current.playbackVideo;
+        if (stream === current.acquired && ownsPlayback) closeStream(stream);
+        if (!disposed && wanted && generation === epoch && ownsPlayback) {
+          wanted = false;
           onError(cameraErrorMessage(error));
           onStatus("error");
         }
       } finally {
         clearTimer(deadline);
+        current.leaseRelease?.();
+        current.leaseRelease = null;
+        if (request === current) request = null;
         pending = null;
+        pendingGeneration = -1;
       }
     })();
     return pending;
+  }
+
+  function syncVideo() {
+    if (!stream || disposed) return;
+    const owned = stream;
+    const video = getVideo();
+    if (!video || video === boundVideo) return;
+    if (boundVideo?.srcObject === owned) boundVideo.srcObject = null;
+    video.srcObject = owned;
+    boundVideo = video;
+    try {
+      Promise.resolve(video.play?.()).then(() => {
+        if (stream === owned && video === boundVideo && wanted && !disposed) onStatus(activeStatus);
+      }).catch(error => {
+        if (stream === owned && video === boundVideo) {
+          wanted = false;
+          closeStream(owned);
+          onError(cameraErrorMessage(error));
+          onStatus("error");
+        }
+      });
+    } catch (error) {
+      if (stream === owned && video === boundVideo) {
+        wanted = false;
+        closeStream(owned);
+        onError(cameraErrorMessage(error));
+        onStatus("error");
+      }
+    }
   }
 
   function dispose() {
@@ -151,5 +263,5 @@ export function createCameraSession({
     stop();
   }
 
-  return { start, stop, dispose };
+  return { start, stop, dispose, syncVideo };
 }

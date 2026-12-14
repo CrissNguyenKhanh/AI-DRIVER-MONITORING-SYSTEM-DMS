@@ -2,7 +2,9 @@ import { attentionSample, createAttentionStreamId, emptyAttentionMetrics } from 
 
 /** One in-flight observation, bounded requests, and explicit unavailable output. */
 export function createAttentionTransport({
-  apiBase, getObservation, getVideo, getHeaders, onMetrics, onError, onUnauthorized,
+  apiBase, getObservation, getVideo, getHeaders, getContext = () => null,
+  getEyeCrops = () => null, getYawningFrame = () => null, getShadowContext = () => null,
+  onMetrics, onError, onUnauthorized,
   fetchImpl = globalThis.fetch, now = () => performance.now(),
   intervalMs = 125, timeoutMs = 1500, maxAgeMs = 750,
 }) {
@@ -12,7 +14,9 @@ export function createAttentionTransport({
   let timer;
   let controller;
   let lastSent = -Infinity;
+  let lastYawningCaptureAt = -Infinity;
   let watchdog, lastAccepted = null, started = false;
+  let lastContext = getContext();
 
   const unavailable = (reason, message) => {
     lastAccepted = null;
@@ -22,6 +26,15 @@ export function createAttentionTransport({
 
   async function loop() {
     if (disposed) return;
+    const boundContext = getContext();
+    if (boundContext !== lastContext) {
+      lastContext = boundContext;
+      firstSample = true;
+      lastSent = -Infinity;
+      lastYawningCaptureAt = -Infinity;
+      lastAccepted = null;
+      unavailable("attention_context_changed", "");
+    }
     const sample = attentionSample(getObservation(), now(), lastSent, maxAgeMs);
     if (sample) {
       const video = getVideo();
@@ -32,10 +45,20 @@ export function createAttentionTransport({
       try {
         lastSent = sample.timestamp_ms;
         if (!sample.face_detected) unavailable("face_observation_missing", "");
+        const eyeCrops = sample.face_detected ? getEyeCrops(video, sample) : null;
+        const yawningFrame = sample.face_detected && sample.timestamp_ms - lastYawningCaptureAt >= 500
+          ? getYawningFrame(video, sample) : null;
+        if (yawningFrame) lastYawningCaptureAt = sample.timestamp_ms;
+        const shadowCtx = getShadowContext ? getShadowContext(sample.timestamp_ms) : null;
         const response = await fetchImpl(`${apiBase}/api/dms/attention`, {
           method: "POST", signal: controller.signal,
           headers: getHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ ...sample, stream_id: streamId,
+          body: JSON.stringify({ ...sample, ...(eyeCrops ? { eye_crops: eyeCrops } : {}),
+            ...(yawningFrame ? { yawning_frame: yawningFrame } : {}),
+            ...(shadowCtx?.gaze ? { gaze: shadowCtx.gaze } : {}),
+            ...(shadowCtx?.phone ? { phone: shadowCtx.phone } : {}),
+            ...(shadowCtx?.hand ? { hand: shadowCtx.hand } : {}),
+            stream_id: streamId,
             frame_width: video?.videoWidth || 640, frame_height: video?.videoHeight || 480,
             reset: firstSample }),
         });
@@ -47,16 +70,25 @@ export function createAttentionTransport({
         }
         const data = await response.json();
         if (!response.ok) throw new Error(data?.error || "Attention API failed");
-        firstSample = false;
         if (disposed) return;
-        if (!sample.face_detected) {
+        const currentContext = getContext();
+        if (boundContext !== currentContext) {
+          lastContext = currentContext;
+          firstSample = true;
+          lastSent = -Infinity;
+          lastYawningCaptureAt = -Infinity;
+          unavailable("attention_context_changed", "");
+        } else if (!sample.face_detected) {
+          firstSample = false;
           unavailable("face_observation_missing", "");
         } else if (now() - sample.timestamp_ms > maxAgeMs) {
+          firstSample = false;
           unavailable("attention_result_stale", "Attention observation expired");
         } else {
+          firstSample = false;
           lastAccepted = sample.timestamp_ms;
           onMetrics({ ...data, transport: { observation_timestamp_ms: sample.timestamp_ms, latency_ms: Math.max(0, now() - requestedAt),
-            observation_age_ms: Math.max(0, now() - sample.timestamp_ms) } });
+            observation_age_ms: Math.max(0, now() - sample.timestamp_ms), context_key: boundContext } });
           onError("");
         }
       } catch (error) {

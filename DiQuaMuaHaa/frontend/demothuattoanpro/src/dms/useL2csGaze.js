@@ -6,12 +6,13 @@ import { captureGazeCrop, GazeSmoother, GazeCalibration, PhoneGazeFusion, unknow
 import { pairedTargetGeometry, referenceGazeZone } from "./phoneSynchronization.js";
 import { createVideoFrameGate } from "./faceTracking.js";
 import { DeadlineAwareInferenceController } from "./edgeRuntime.js";
+import { PhoneTargetCandidate } from "./phoneTargetCandidate.js";
 
 export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,phoneObservationsRef,metricsRef,sessionRef,getVisionContext}) {
   const [settings,setSettings]=useState({enabled:false,arrow:true,angles:true,vector:false,calibration:true,adaptive:true,fps:2});
   const [retryToken,setRetryToken]=useState(0);
   const gazeRef=useRef(unknownGaze()),smooth=useRef(new GazeSmoother()),wizard=useRef(new GazeCalibration());
-  const fusion=useRef(new PhoneGazeFusion()),accepted=useRef([]),contextRef=useRef(null);
+  const fusion=useRef(new PhoneGazeFusion()),candidate=useRef(new PhoneTargetCandidate()),accepted=useRef([]),contextRef=useRef(null);
   const performanceRef=useRef({requested:0,accepted:0,stale:0,contextDrops:0,latencies:[],warmup:"UNLOADED"});
   const [telemetry,setTelemetry]=useState({...unknownGaze(),calibration:wizard.current.state(),fusion:{state:"GAZE_TARGET_UNKNOWN"},fps:0});
   useEffect(()=>{
@@ -19,6 +20,7 @@ export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,pho
     const context=()=>JSON.stringify({...getVisionContext(),sessionId:sessionRef.current});
     const clear=reason=>{gazeRef.current=unknownGaze(reason);accepted.current=[];smoother.reset();};
     clear(settings.enabled ? "awaiting_face_crop" : "disabled");
+    candidate.current.reset();
     let channel,stopped=false,prepareTimer;
     const prepareAbort=new AbortController();
     const stats=performanceRef.current={requested:0,accepted:0,stale:0,contextDrops:0,errors:0,invalid:0,latencies:[],warmup:"DISABLED"};
@@ -83,6 +85,7 @@ export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,pho
         zone:referenceGazeZone(gazeRef.current,state,bound,now),synchronization:{gapMs:syncGap,matchedHistory:Boolean(matched),
           gazeAgeMs:gazeRef.current.valid ? now-gazeRef.current.timestampMs : null,phoneAgeMs:Number.isFinite(selected?.capturedAt) ? now-selected.capturedAt : null,
           targetGeometry:pairedTargetGeometry(selected,gazeRef.current,bound,now)},
+        candidate:candidate.current.update({phone:selected,gaze:gazeRef.current,face,context:bound,now}),
         performance:{...stats,latencies:undefined,medianMs:count?sorted[Math.floor(count/2)]:null,p95Ms:count?sorted[Math.ceil(count*.95)-1]:null,
           scheduler:scheduler.snapshot(settings.adaptive)},
         fusion:gate.update({phone:selected,gaze:gazeRef.current,context:bound,face,pose:metricsRef.current?.head_pose,calibration:state,now})});
