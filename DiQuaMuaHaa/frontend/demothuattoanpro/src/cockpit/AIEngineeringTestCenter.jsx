@@ -427,7 +427,7 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
                   >
                     <option value="v1_onnx">Phone YOLO V1 ONNX (640×640 · Active Baseline)</option>
                     <option value="v2_stage1">Phone V2 Stage 1 ONNX (YOLO11s 960×960 · Shadow)</option>
-                    <option value="v2_stage2">Phone V2 Stage 2 ONNX (Provenance Guarded)</option>
+                    <option value="v2_stage2">Phone V2 Stage 2 ONNX (YOLO11s 960×960 · 30-Epoch Shadow)</option>
                   </select>
                 </label>
               )}

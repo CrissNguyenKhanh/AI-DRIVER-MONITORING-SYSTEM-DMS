@@ -671,9 +671,12 @@ def build_default_registry(repo_root: Path | None = None) -> CentralModelRegistr
                 version="2.0.0-stage2",
                 artifact_path="DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/phone_v2_stage2.onnx",
                 metadata_path="DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/models/metadata.json",
-                expected_sha256=os.getenv("PHONE_V2_STAGE2_SHA256") or None,
-                input_contract={"name": "images", "shape": [1, 3, 960, 960], "dtype": "float32"},
-                output_contract={"classes": ["cell phone"], "hard_negatives_trained": 200},
+                expected_sha256=(
+                    os.getenv("PHONE_V2_STAGE2_SHA256")
+                    or "7481aca36d0071b4e98913fa656b01326ba2b866434f7e91dd6f59a26f89f061"
+                ),
+                input_contract={"name": "images", "shape": [1, 3, 960, 960], "dtype": "float32", "architecture": "yolo11s"},
+                output_contract={"name": "output0", "shape": [1, 5, 18900], "classes": ["cell phone"], "hard_negatives_trained": 200},
                 runtime_provider="onnxruntime_cpu",
                 feature_flags={
                     "server": "PHONE_V2_STAGE2_ENABLED",
@@ -681,13 +684,13 @@ def build_default_registry(repo_root: Path | None = None) -> CentralModelRegistr
                     "enabled": stage2_enabled,
                 },
                 confidence_config={"conf_threshold": 0.45, "iou_threshold": 0.50},
-                evaluation_status="BLOCKED_STAGE1_DUPLICATE_IN_DIR",
-                promotion_gate="ARTIFACT_AVAILABLE",
+                evaluation_status="TECHNICAL_PARITY_VERIFIED",
+                promotion_gate="INTEGRATED_SHADOW",
                 fallback_strategy="PHONE_YOLO_V1_ONNX",
                 authoritative_for_alerts=False,
-                notes="BLOCKED: extracted Phone_V2_Stage2/models/best.pt (67494fd8...) is byte-identical to Stage 1 (20 epochs, name=phone_v2_stage1). Awaiting true 30-epoch Stage 2 checkpoint.",
+                notes="Authentic 30-epoch Stage 2 YOLO11s 960x960 FP32 ONNX (ckpt 15af4440..., onnx 7481aca3...); PyTorch/ONNX parity PASS. Shadow/Test Center only until independent holdout & live webcam sign-off.",
             ),
-            None,
+            "SHADOW" if stage2_enabled else "DISABLED",
         ),
         (
             ModelDescriptor(

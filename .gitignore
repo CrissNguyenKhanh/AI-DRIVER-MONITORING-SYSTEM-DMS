@@ -38,9 +38,10 @@ DiQuaMuaHaa/ai_artifacts/**/reports/*.png
 DiQuaMuaHaa/ai_artifacts/evaluations/
 DiQuaMuaHaa/ai_artifacts/yawning/evaluations/
 DiQuaMuaHaa/ai_artifacts/head_pose/evaluations/*.png
-# Phone_V2_Stage2 currently holds Stage 1 duplicate reports/training; keep out of Git until authentic Stage 2 arrives
-DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/reports/
-DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/training/
+# Local verification staging copy & non-production reference code (preserve on disk, exclude from Git)
+DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2_Verify/
+DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/reports/baseline_comparison.json
+DiQuaMuaHaa/ai_artifacts/Phone_V2_Stage2/reports/training_config_v2.json
 DiQuaMuaHaa/ai_artifacts/hand_gesture/reference_source/
 # Local runtime, caches, and temporary diagnostic outputs
 .runtime/

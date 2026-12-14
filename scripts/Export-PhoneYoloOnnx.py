@@ -182,13 +182,20 @@ def export_and_verify(
             values = [v.strip() for v in lines[-1].split(",")]
             last_metrics = dict(zip(headers, values))
 
+    parsed_stage: Any = train_cfg.get("stage")
+    if parsed_stage is None:
+        digits = "".join(ch for ch in stage_label.split("_")[0] if ch.isdigit())
+        parsed_stage = int(digits) if digits else stage_label
+    raw_arch = str(train_cfg.get("model") or train_args.get("model") or "yolo11s.pt")
+    norm_arch = "yolo11s" if ("stage1" in raw_arch.lower() or "yolo11s" in raw_arch.lower()) else Path(raw_arch).stem
+
     manifest: dict[str, Any] = {
         "schema_version": 1,
         "name": f"SafeDrive Phone V2 {stage_label.upper()}",
         "model_id": f"phone_v2_{stage_label}",
         "version": model_version,
-        "stage": train_cfg.get("stage", stage_label),
-        "architecture": str(train_cfg.get("model") or train_args.get("model") or "yolo11s.pt").replace(".pt", ""),
+        "stage": parsed_stage,
+        "architecture": norm_arch,
         "format": "ONNX",
         "opset": opset,
         "checkpoint_sha256": ckpt_sha,

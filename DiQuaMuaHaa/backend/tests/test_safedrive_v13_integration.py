@@ -19,6 +19,8 @@ from data.dms.phone_intelligence import PhoneGazeHandIntelligence
 from data.dms.phone_stage2 import (
     KNOWN_STAGE1_CHECKPOINT_SHA256,
     KNOWN_STAGE1_ONNX_SHA256,
+    KNOWN_STAGE2_CHECKPOINT_SHA256,
+    KNOWN_STAGE2_ONNX_SHA256,
     PhoneStage2Adapter,
     PhoneStage2ContractError,
     select_active_phone_model,
@@ -93,18 +95,43 @@ class SafeDriveV13Tests(unittest.TestCase):
         with self.assertRaisesRegex(PhoneStage2ContractError, "stage1_duplicate"):
             validate_stage2_manifest(spoofed_stage2, expected_stage=2)
 
-        # Inspecting local Phone_V2_Stage2 detects the duplicate Stage 1 checkpoint honestly
-        s2_adapter = PhoneStage2Adapter(stage2_dir=STAGE2_DIR, enabled=True)
+        # Inspecting a directory carrying a Stage 1 duplicate checkpoint still blocks & falls back
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_models = Path(tmp) / "models"
+            fake_models.mkdir(parents=True)
+            (fake_models / "best.pt").write_bytes(b"placeholder")
+            with patch("data.dms.phone_stage2._sha256", return_value=KNOWN_STAGE1_CHECKPOINT_SHA256):
+                dup_adapter = PhoneStage2Adapter(stage2_dir=Path(tmp), enabled=True)
+                dup_st = dup_adapter.status()
+                self.assertEqual(dup_st["load_status"], "MISSING")
+                self.assertTrue(dup_st["provenance"]["stage1_duplicate_detected"])
+                self.assertEqual(dup_st["reason"], "stage2_checkpoint_matches_stage1_duplicate")
+                sel = select_active_phone_model(v1_available=True, stage2_adapter=dup_adapter, requested="v2_stage2")
+                self.assertEqual(sel["selected"], "v1_onnx")
+                self.assertTrue(sel["fallback_used"])
+
+        # Authentic 30-epoch Stage 2 ONNX passes provenance & runs shadow inference cleanly
+        s2_adapter = PhoneStage2Adapter(
+            stage2_dir=STAGE2_DIR,
+            pinned_sha256=KNOWN_STAGE2_ONNX_SHA256,
+            enabled=True,
+            model_filename="phone_v2_stage2.onnx",
+            model_id="phone_v2_stage2",
+            expected_stage=2,
+        )
         st = s2_adapter.status()
-        self.assertEqual(st["load_status"], "MISSING")
-        self.assertTrue(st["provenance"]["stage1_duplicate_detected"])
-        self.assertEqual(st["reason"], "stage2_checkpoint_matches_stage1_duplicate")
+        self.assertFalse(st["provenance"]["stage1_duplicate_detected"])
+        self.assertEqual(st["provenance"]["checkpoint_sha256"], KNOWN_STAGE2_CHECKPOINT_SHA256)
+        bgr = np.full((240, 320, 3), 120, dtype=np.uint8)
+        boxes, latency_ms = s2_adapter.infer_bgr(bgr, conf_thres=0.45)
+        self.assertIsInstance(boxes, list)
+        self.assertGreater(latency_ms, 0.0)
+        st_loaded = s2_adapter.status()
+        self.assertEqual(st_loaded["load_status"], "SHADOW")
+        self.assertTrue(st_loaded["loaded"])
+        self.assertFalse(st_loaded["alert_authorized"])
 
-        sel = select_active_phone_model(v1_available=True, stage2_adapter=s2_adapter, requested="v2_stage2")
-        self.assertEqual(sel["selected"], "v1_onnx")
-        self.assertTrue(sel["fallback_used"])
-
-    def test_test_center_phone_model_selector_stage1_and_stage2_fallback(self):
+    def test_test_center_phone_model_selector_stage1_and_authentic_stage2(self):
         with patch.object(api, "_authenticate_request", return_value=self.driver):
             r_s1 = self.client.post(
                 "/api/dms/test-center/probe",
@@ -120,8 +147,9 @@ class SafeDriveV13Tests(unittest.TestCase):
             )
             self.assertEqual(r_s2.status_code, 200)
             self.assertEqual(r_s2.json["model_id"], "phone_v2_stage2")
-            self.assertEqual(r_s2.json["fallback_status"], "PHONE_YOLO_V1_ONNX")
-            self.assertTrue(r_s2.json["baseline_comparison"]["stage1_duplicate_detected"])
+            self.assertFalse(r_s2.json["alert_authorized"])
+            self.assertFalse(r_s2.json["baseline_comparison"]["stage2_stage1_duplicate_blocked"])
+            self.assertIsNotNone(r_s2.json["latency_ms"])
 
     def test_blazeface_hash_mismatch_fails_closed_while_recovered_official_passes(self):
         ok = inspect_blazeface_blocker(YAWNING_DIR / "blaze_face_short_range.tflite", RECOVERED_BLAZEFACE_SHA256)

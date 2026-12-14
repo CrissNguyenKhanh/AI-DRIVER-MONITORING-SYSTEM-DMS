@@ -31,6 +31,7 @@ from data.dms.model_registry import get_model_registry
 from data.dms.phone_intelligence import PhoneGazeHandIntelligence
 from data.dms.phone_stage2 import (
     KNOWN_STAGE1_ONNX_SHA256,
+    KNOWN_STAGE2_ONNX_SHA256,
     PhoneStage2Adapter,
     PhoneStage2ContractError,
     select_active_phone_model,
@@ -59,7 +60,7 @@ phone_stage1_adapter = PhoneStage2Adapter(
 )
 phone_stage2_adapter = PhoneStage2Adapter(
     stage2_dir=_REPO_ROOT / "DiQuaMuaHaa" / "ai_artifacts" / "Phone_V2_Stage2",
-    pinned_sha256=os.getenv("PHONE_V2_STAGE2_SHA256") or None,
+    pinned_sha256=os.getenv("PHONE_V2_STAGE2_SHA256", KNOWN_STAGE2_ONNX_SHA256).strip().lower() or KNOWN_STAGE2_ONNX_SHA256,
     enabled=os.getenv("PHONE_V2_STAGE2_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"},
     model_filename="phone_v2_stage2.onnx",
     model_id="phone_v2_stage2",
@@ -86,6 +87,7 @@ _probe_blazeface_roi: BlazeFaceRoi | None = None
 _probe_gesture_adapter: MediaPipeGestureTaskAdapter | None = None
 _probe_pose_estimator: HeadPoseEstimator | None = None
 _probe_phone_stage1_adapter: PhoneStage2Adapter | None = None
+_probe_phone_stage2_adapter: PhoneStage2Adapter | None = None
 
 # Canonical mapping normalizing legacy sklearn hand labels and MediaPipe GestureRecognizer labels.
 LEGACY_TO_CANONICAL_GESTURE: dict[str, str] = {
@@ -248,6 +250,21 @@ def _load_probe_phone_stage1_adapter() -> PhoneStage2Adapter:
                 expected_stage=1,
             )
         return _probe_phone_stage1_adapter
+
+
+def _load_probe_phone_stage2_adapter() -> PhoneStage2Adapter:
+    global _probe_phone_stage2_adapter
+    with _probe_lock:
+        if _probe_phone_stage2_adapter is None:
+            _probe_phone_stage2_adapter = PhoneStage2Adapter(
+                stage2_dir=_REPO_ROOT / "DiQuaMuaHaa" / "ai_artifacts" / "Phone_V2_Stage2",
+                pinned_sha256=os.getenv("PHONE_V2_STAGE2_SHA256", KNOWN_STAGE2_ONNX_SHA256).strip().lower() or KNOWN_STAGE2_ONNX_SHA256,
+                enabled=True,
+                model_filename="phone_v2_stage2.onnx",
+                model_id="phone_v2_stage2",
+                expected_stage=2,
+            )
+        return _probe_phone_stage2_adapter
 
 
 def _resolve_server_hand_context(driver_id: str, session_id: str, requested_context: str) -> tuple[str, bool, str]:
@@ -949,8 +966,10 @@ def register_vision_routes(api):
 
             if requested_phone_model == "v2_stage2":
                 try:
-                    boxes, elapsed_ms = phone_stage2_adapter.infer_bgr(bgr)
+                    s2 = _load_probe_phone_stage2_adapter()
+                    boxes, elapsed_ms = s2.infer_bgr(bgr)
                     active_model_id = "phone_v2_stage2"
+                    get_model_registry().update_status("phone_v2_stage2", "SHADOW", warmup_status="WARMED", provider="onnxruntime_cpu", sha256_verified=True)
                     get_model_registry().record_inference("phone_v2_stage2", elapsed_ms, ok=True)
                     get_async_pipeline().record_direct("phone", latency_ms=elapsed_ms, ok=True)
                 except Exception as exc:

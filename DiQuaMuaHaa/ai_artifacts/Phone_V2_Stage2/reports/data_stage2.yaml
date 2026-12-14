@@ -1,0 +1,7 @@
+path: /kaggle/working/SafeDrive_Phone_V2_Stage2
+train: /kaggle/working/SafeDrive_Phone_V2_Stage2/train.txt
+val: /kaggle/working/SafeDrive_Phone_V2_Stage2/val.txt
+nc: 1
+names:
+  0: cell phone
+test: /kaggle/working/SafeDrive_Phone_V2_Stage2/test.txt
