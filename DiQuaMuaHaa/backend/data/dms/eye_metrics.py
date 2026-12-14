@@ -78,11 +78,17 @@ class EyeStateTracker:
         self.state = "UNKNOWN"
         self.open_baseline: float | None = None
         self._calibration_values: list[float] = []
+        self._calibrated_baseline: float | None = None
+        self._high_drift_count = 0
+        self.calibration_quality = "COLLECTING"
 
     def reset(self) -> None:
         self.state = "UNKNOWN"
         self.open_baseline = None
         self._calibration_values.clear()
+        self._calibrated_baseline = None
+        self._high_drift_count = 0
+        self.calibration_quality = "COLLECTING"
 
     def update(self, average_ear: float | None) -> str:
         if average_ear is None or not math.isfinite(average_ear):
@@ -96,6 +102,21 @@ class EyeStateTracker:
             if value >= self.open_threshold:
                 self._calibration_values.append(value)
                 self.open_baseline = statistics.median(self._calibration_values)
+                if len(self._calibration_values) >= self.calibration_samples:
+                    median = statistics.median(self._calibration_values)
+                    outliers = sum(abs(item - median) > max(0.04, median * 0.2)
+                                   for item in self._calibration_values)
+                    if outliers > max(1, self.calibration_samples // 5):
+                        self._calibration_values.clear()
+                        self.open_baseline = None
+                        self.calibration_quality = "INVALID_VARIANCE"
+                        self.state = "UNKNOWN"
+                        return self.state
+                    self._calibrated_baseline = median
+                    self.calibration_quality = "READY"
+            if self.calibration_quality.startswith("INVALID"):
+                self.state = "UNKNOWN"
+                return self.state
             # The bounded absolute threshold is only a bootstrap safeguard.
             # Once calibrated, all decisions are relative to this driver.
             self.state = (
@@ -106,6 +127,18 @@ class EyeStateTracker:
             return self.state
 
         baseline = max(self.open_baseline or value, 1e-6)
+        if self._calibrated_baseline is not None and value > self._calibrated_baseline * 1.35:
+            self._high_drift_count += 1
+        else:
+            self._high_drift_count = 0
+        if self._high_drift_count >= self.calibration_samples:
+            self._calibration_values.clear()
+            self.open_baseline = None
+            self._calibrated_baseline = None
+            self._high_drift_count = 0
+            self.calibration_quality = "INVALID_DRIFT_RECALIBRATE"
+            self.state = "UNKNOWN"
+            return self.state
         closed_cutoff = baseline * self.closed_ratio
         partial_cutoff = baseline * self.partial_ratio
         open_cutoff = baseline * self.open_ratio

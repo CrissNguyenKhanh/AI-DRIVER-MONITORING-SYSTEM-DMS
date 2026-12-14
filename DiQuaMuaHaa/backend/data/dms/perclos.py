@@ -10,23 +10,31 @@ class PerclosResult:
     value: float | None
     observed_seconds: float
     closed_seconds: float
+    coverage: float
 
 
 class TimestampPerclos:
     """Time-weighted PERCLOS with gaps excluded instead of guessed open/closed."""
 
-    def __init__(self, window_seconds: float, min_observation_seconds: float, max_gap_seconds: float):
-        if window_seconds <= 0 or min_observation_seconds < 0 or max_gap_seconds <= 0:
+    def __init__(
+        self, window_seconds: float, min_observation_seconds: float,
+        max_gap_seconds: float, min_coverage: float = 0.5,
+    ):
+        if (window_seconds <= 0 or min_observation_seconds < 0 or max_gap_seconds <= 0
+                or not 0 < min_coverage <= 1):
             raise ValueError("invalid PERCLOS timing configuration")
         self.window_seconds = window_seconds
         self.min_observation_seconds = min_observation_seconds
         self.max_gap_seconds = max_gap_seconds
+        self.min_coverage = min_coverage
         self._intervals: deque[tuple[float, float, bool]] = deque()
+        self._first_timestamp: float | None = None
         self._last_timestamp: float | None = None
         self._last_closed: bool | None = None
 
     def reset(self) -> None:
         self._intervals.clear()
+        self._first_timestamp = None
         self._last_timestamp = None
         self._last_closed = None
 
@@ -40,6 +48,8 @@ class TimestampPerclos:
 
     def update(self, timestamp: float, closed: bool) -> PerclosResult:
         self._validate_timestamp(timestamp)
+        if self._first_timestamp is None:
+            self._first_timestamp = timestamp
         self._append_previous_interval(timestamp)
         self._last_timestamp = timestamp
         self._last_closed = bool(closed)
@@ -58,8 +68,16 @@ class TimestampPerclos:
             observed += duration
             if is_closed:
                 closed += duration
-        ratio = closed / observed if observed >= self.min_observation_seconds and observed > 0 else None
-        return PerclosResult(value=ratio, observed_seconds=observed, closed_seconds=closed)
+        # A few isolated valid intervals cannot represent a mostly unobserved
+        # window. At startup the denominator grows from the first valid eye
+        # sample; after a full window it is the configured window length.
+        exposure = (timestamp - max(window_start, self._first_timestamp)
+                    if self._first_timestamp is not None else 0.0)
+        coverage = min(1.0, observed / exposure) if exposure > 0 else 0.0
+        ratio = (closed / observed if observed >= self.min_observation_seconds
+                 and observed > 0 and coverage >= self.min_coverage else None)
+        return PerclosResult(value=ratio, observed_seconds=observed,
+                             closed_seconds=closed, coverage=coverage)
 
     @staticmethod
     def _validate_timestamp(timestamp: float) -> None:
