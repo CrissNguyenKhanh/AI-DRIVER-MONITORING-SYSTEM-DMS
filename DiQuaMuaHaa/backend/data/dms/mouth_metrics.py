@@ -27,6 +27,8 @@ class YawnResult:
     baseline_mar: float | None
     open_threshold: float
     confidence: float
+    yawn_count_window: int = 0
+    repeated_yawning: bool = False
 
 
 def _distance(a: Point3D, b: Point3D) -> float:
@@ -72,6 +74,9 @@ class YawnTracker:
         minimum_duration_seconds: float,
         cooldown_seconds: float,
         baseline_alpha: float,
+        max_baseline_mar: float = 0.22,
+        repeat_window_seconds: float = 120.0,
+        repeat_threshold: int = 2,
     ):
         self.minimum_open_mar = minimum_open_mar
         self.baseline_open_ratio = baseline_open_ratio
@@ -79,35 +84,65 @@ class YawnTracker:
         self.minimum_duration_seconds = minimum_duration_seconds
         self.cooldown_seconds = cooldown_seconds
         self.baseline_alpha = baseline_alpha
+        self.max_baseline_mar = max_baseline_mar
+        self.repeat_window_seconds = repeat_window_seconds
+        self.repeat_threshold = repeat_threshold
         self.baseline_mar: float | None = None
         self._open_since: float | None = None
         self._opening = False
         self._confirmed = False
         self._cooldown_until = 0.0
+        self._needs_closed_rearm = False
+        self._yawn_events: list[float] = []
 
     def reset(self) -> None:
         self.baseline_mar = None
         self.break_continuity()
         self._cooldown_until = 0.0
+        self._needs_closed_rearm = False
+        self._yawn_events.clear()
 
     def break_continuity(self) -> None:
         """An observation gap cannot prove sustained mouth opening."""
+        if self._confirmed:
+            self._needs_closed_rearm = True
         self._open_since = None
         self._opening = False
         self._confirmed = False
 
+    def mark_face_missing(self, timestamp: float) -> None:
+        """Drop person-specific baseline without rearming an occluded yawn."""
+        self.update(None, timestamp)
+        self.baseline_mar = None
+
+    def _prune_events(self, timestamp: float) -> None:
+        self._yawn_events = [
+            t for t in self._yawn_events if (timestamp - t) <= self.repeat_window_seconds
+        ]
+
     def update(self, mar: float | None, timestamp: float) -> YawnResult:
+        self._prune_events(timestamp)
+        yawn_count = len(self._yawn_events)
+        repeated = yawn_count >= self.repeat_threshold
+
         if mar is None or not math.isfinite(mar):
-            self._open_since = None
-            self._opening = False
-            self._confirmed = False
-            return YawnResult("UNKNOWN", 0.0, self.baseline_mar, self._threshold(), 0.0)
+            if self._confirmed:
+                self._cooldown_until = max(self._cooldown_until, timestamp + self.cooldown_seconds)
+            self.break_continuity()
+            return YawnResult("UNKNOWN", 0.0, self.baseline_mar, self._threshold(), 0.0, yawn_count, repeated)
 
         threshold = self._threshold()
         exit_threshold = max(
             0.12,
             (self.baseline_mar or 0.10) * self.baseline_exit_ratio,
         )
+        # An occluded confirmed yawn may still be the same uninterrupted
+        # opening. Require an observed close before a second alert can arm.
+        if self._needs_closed_rearm:
+            if mar >= exit_threshold:
+                state = "COOLDOWN" if timestamp < self._cooldown_until else "MOUTH_OPEN"
+                return YawnResult(state, 0.0, self.baseline_mar, threshold, 0.0, yawn_count, repeated)
+            self._needs_closed_rearm = False
         was_confirmed = self._confirmed
         if self._opening:
             self._opening = mar >= exit_threshold
@@ -123,14 +158,18 @@ class YawnTracker:
             duration = 0.0
             if was_confirmed:
                 self._cooldown_until = timestamp + self.cooldown_seconds
-            # Calibrate only on plausible non-yawn mouth geometry. This adapts
-            # to camera distance and facial proportions without identity data.
-            if mar < self.minimum_open_mar:
+            # Calibrate only on truly closed/relaxed mouth geometry (capped at
+            # max_baseline_mar) so speaking or breathing slightly open cannot
+            # push the adaptive threshold above a genuine yawn.
+            if mar < min(self.minimum_open_mar, self.max_baseline_mar):
                 if self.baseline_mar is None:
                     self.baseline_mar = mar
                 else:
                     a = self.baseline_alpha
-                    self.baseline_mar = (1.0 - a) * self.baseline_mar + a * mar
+                    self.baseline_mar = min(
+                        self.max_baseline_mar,
+                        (1.0 - a) * self.baseline_mar + a * mar,
+                    )
                 threshold = self._threshold()
 
         if timestamp < self._cooldown_until:
@@ -144,9 +183,15 @@ class YawnTracker:
                 self.baseline_mar,
                 threshold,
                 0.0,
+                yawn_count,
+                repeated,
             )
 
         confirmed = self._opening and duration >= self.minimum_duration_seconds
+        if confirmed and not was_confirmed:
+            self._yawn_events.append(timestamp)
+            yawn_count = len(self._yawn_events)
+            repeated = yawn_count >= self.repeat_threshold
         self._confirmed = confirmed
         if confirmed:
             state = "YAWNING"
@@ -165,6 +210,8 @@ class YawnTracker:
             self.baseline_mar,
             threshold,
             confidence if self._opening else 0.0,
+            yawn_count,
+            repeated,
         )
 
     def _threshold(self) -> float:
