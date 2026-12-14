@@ -524,3 +524,168 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+
+
+/* ============================================================
+   V11 SafeDrive AI — Calibration Wizard, Model Registry,
+   Enhanced 3D Head & Virtual Hand Controls
+   ============================================================ */
+.v7-cockpit, .v7-cockpit * { box-sizing: border-box; }
+.v7-cockpit { overflow-x: clip; }
+
+.driver-head-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.hud-mini-btn {
+  background: #142636;
+  color: var(--cyan);
+  border: 1px solid #2b485b;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.hud-mini-btn:hover { background: #1c3548; }
+.hud-mini-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Calibration Wizard */
+.calibration-wizard { display: grid; gap: 14px; }
+.cal-wiz-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cal-wiz-header h2 { margin: 4px 0 0; font-size: 1.25rem; }
+.cal-wiz-progress { height: 6px; background: #162637; border-radius: 999px; overflow: hidden; }
+.cal-wiz-progress > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #34d399); transition: width 220ms ease; }
+.cal-wiz-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.cal-wiz-steps li {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: #0e1a28; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; color: var(--muted);
+}
+.cal-wiz-steps li.is-active { border-color: var(--cyan); background: #13283a; color: var(--text); }
+.cal-wiz-steps li.is-done { border-color: #2f725f; color: var(--success); }
+.cal-wiz-steps li > span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #18293c; font-weight: 700; flex: none; }
+.cal-wiz-steps li small { display: block; font-size: 10px; color: var(--muted); }
+.cal-wiz-body { padding: 12px 14px; background: #0c1724; border: 1px solid var(--line); border-radius: 10px; }
+.cal-wiz-alert { display: flex; align-items: center; gap: 8px; color: var(--amber); margin: 0; }
+.cal-wiz-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.cal-wiz-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.cal-wiz-footnote { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+/* Central Model Registry & Async Pipeline Panel */
+.model-registry-panel { display: grid; gap: 14px; margin-top: 16px; }
+.registry-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.registry-header h3 { margin: 4px 0 0; font-size: 1.05rem; }
+.registry-summary-strip { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 10px 12px; background: #0c1724; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; color: var(--muted); }
+.registry-summary-strip b { color: var(--text); }
+.registry-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.registry-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.registry-table th, .registry-table td { padding: 8px 10px; border-bottom: 1px solid #1d2d3e; vertical-align: top; }
+.registry-table th { background: #0d1926; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.registry-sub { display: block; color: var(--muted); font-size: 10px; }
+.registry-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.registry-badge.is-ok { background: #14382c; color: #7ee7ba; }
+.registry-badge.is-shadow { background: #163044; color: #7dd3fc; }
+.registry-badge.is-warn { background: #3b2c15; color: #fcd34d; }
+.registry-badge.is-err { background: #3f1a22; color: #fda4af; }
+.registry-badge.is-muted { background: #1d2938; color: #94a3b8; }
+.registry-auth-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-size: 11px; font-weight: 600; }
+.registry-auth-no { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.pipeline-metrics-box h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; color: var(--cyan); text-transform: uppercase; letter-spacing: .08em; }
+.pipeline-channel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.pipeline-channel-card { display: grid; gap: 4px; padding: 10px 12px; background: #0d1824; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--muted); }
+.pipeline-channel-card strong { color: var(--text); text-transform: uppercase; font-size: 11px; }
+
+/* Virtual Hand Screen V11 enhancements */
+.virtual-hand-screen.is-lost { border-color: var(--amber); }
+.virtual-hand-head-meta { display: grid; gap: 2px; min-width: 0; }
+.virtual-hand-conf { margin-left: 8px; font-size: 11px; color: var(--muted); font-weight: 500; }
+.virtual-hand-ring-wrap { position: relative; width: 36px; height: 36px; display: grid; place-items: center; flex: none; }
+.virtual-hand-ring-wrap span { position: absolute; font-size: 9px; font-weight: 700; color: var(--cyan); }
+.virtual-hand-cooldown { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--amber); margin: 6px 0; }
+.virtual-hand-cooldown-bar { flex: 1; height: 4px; background: #1a2a3b; border-radius: 4px; overflow: hidden; }
+.virtual-hand-cooldown-bar i { display: block; height: 100%; background: var(--amber); }
+.virtual-hand-pointer.is-pinching { transform: translate(-50%, -50%) scale(1.35); box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.35); }
+.virtual-hand-nav-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.virtual-hand-nav-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: #0e1c2b; color: var(--muted); font-size: 11px; cursor: pointer;
+}
+.virtual-hand-nav-btn.is-selected, .virtual-hand-nav-btn:hover { border-color: var(--cyan); color: var(--cyan); background: #142a3b; }
+.virtual-hand-guide { display: block; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+/* ============================================================
+   V12 SafeDrive AI — AI Engineering Test Center & Polish
+   ============================================================ */
+.ai-test-center { display: grid; gap: 16px; }
+.aitc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.aitc-header h2 { margin: 4px 0 6px; font-size: 1.35rem; }
+.aitc-header p { margin: 0; max-width: 72ch; font-size: 0.9rem; color: var(--muted); line-height: 1.5; }
+.aitc-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aitc-blocker-banner {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
+  border-radius: 10px; border: 1px solid #7d5b2d; background: #2c2214; color: #fde68a; font-size: 12px;
+}
+.aitc-blocker-banner p { margin: 4px 0 0; color: #f3e4bd; line-height: 1.45; }
+.aitc-ready-banner {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
+  border-radius: 10px; border: 1px solid #2b6b56; background: #122a24; color: #86efac; font-size: 12px;
+}
+.aitc-ready-banner p { margin: 4px 0 0; color: #d1fae5; line-height: 1.45; }
+.aitc-model-select {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11px; color: var(--muted);
+}
+.aitc-model-select select {
+  flex: 1; min-width: 0; padding: 6px 8px; border-radius: 7px;
+  border: 1px solid var(--line); background: #0a1420; color: var(--text); font-size: 11px;
+}
+.aitc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.aitc-card {
+  display: grid; gap: 10px; padding: 14px; border-radius: 12px;
+  background: #0d1826; border: 1px solid var(--line); align-content: start;
+}
+.aitc-card.is-disabled { opacity: 0.62; }
+.aitc-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.aitc-card-title { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.aitc-card-title h3 { margin: 0; font-size: 0.98rem; color: var(--text); }
+.aitc-card-title small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.aitc-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+  background: #14283a; border: 1px solid #28465d; color: var(--cyan); flex: none;
+}
+.aitc-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.aitc-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.aitc-metrics {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0;
+  padding: 8px 10px; background: #0a131f; border: 1px solid #1b2c3d; border-radius: 8px;
+}
+.aitc-metrics dt { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.aitc-metrics dd { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.aitc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.aitc-actions button { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; padding: 8px 10px; }
+.aitc-result { padding: 10px; border-radius: 8px; background: #09121d; border: 1px solid #20374c; display: grid; gap: 8px; }
+.aitc-result.is-err { border-color: #7c3543; background: #26131a; }
+.aitc-result-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--success); }
+.aitc-result-head time { color: var(--muted); }
+.aitc-warn-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: var(--amber); }
+.aitc-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.aitc-compare-grid span { display: block; font-size: 10px; color: var(--cyan); text-transform: uppercase; margin-bottom: 4px; }
+.aitc-compare-grid pre, .aitc-raw pre {
+  margin: 0; padding: 7px; border-radius: 6px; background: #060d16; border: 1px solid #182838;
+  font-size: 10.5px; color: #cfe2f2; overflow-x: auto; max-height: 150px;
+}
+.aitc-raw summary { font-size: 11px; color: var(--muted); cursor: pointer; }
+@media (max-width: 1400px) {
+  .aitc-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}
+@media (max-width: 720px) {
+  .aitc-compare-grid { grid-template-columns: 1fr; }
+}

@@ -8,7 +8,7 @@ import {
   dmsAuthHeaders,
   getStoredDmsDriver,
 } from "../utils/authApi";
-import { createCameraSession } from "../utils/cameraSession.js";
+import { acquireDmsCameraLease, createCameraSession } from "../utils/cameraSession.js";
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
 import {
   createIdentityEnrollmentChallenge,
@@ -442,6 +442,7 @@ export default function FaceDetect() {
 
   useEffect(() => {
     const camera = createCameraSession({
+      acquireLease: () => acquireDmsCameraLease(navigator.locks),
       getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
       getVideo: () => videoRef.current,
       checkSupport: getWebcamSupportErrorMessage,
@@ -463,6 +464,7 @@ export default function FaceDetect() {
       cameraSessionRef.current = null;
     };
   }, []);
+  useEffect(() => { cameraSessionRef.current?.syncVideo(); });
 
   const startWebcam = useCallback(() => cameraSessionRef.current?.start(), []);
   const stopWebcam = useCallback(() => {

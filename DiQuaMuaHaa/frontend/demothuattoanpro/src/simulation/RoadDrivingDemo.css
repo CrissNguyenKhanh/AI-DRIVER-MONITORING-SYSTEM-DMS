@@ -219,8 +219,8 @@
 .road-dms-panel,
 .road-sim-side {
   min-height: 620px;
-  max-height: 780px;
-  overflow-y: auto;
+  max-height: none;
+  overflow-y: visible;
 }
 
 .road-dms-panel {
@@ -312,11 +312,12 @@
 
 .road-sim-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   margin-bottom: 14px;
   padding: 10px;
-  overflow-x: auto;
+  overflow-x: visible;
   border: 1px solid rgba(112, 163, 194, 0.2);
   border-radius: 14px;
   background: rgba(4, 15, 28, 0.84);
@@ -340,11 +341,12 @@
 .road-sim-toolbar button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  padding: 0 13px;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
   white-space: nowrap;
   cursor: pointer;
+  font-size: 0.78rem;
   font-weight: 750;
 }
 

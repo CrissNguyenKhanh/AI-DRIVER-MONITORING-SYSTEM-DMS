@@ -13,10 +13,12 @@ import {
 } from "../utils/authApi";
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
 import { getWebcamSupportErrorMessage } from "../utils/cameraContext";
-import { createCameraSession } from "../utils/cameraSession.js";
+import { acquireDmsCameraLease, createCameraSession } from "../utils/cameraSession.js";
 import { createDmsMetricsChannel } from "../utils/DriverMonitoringAdapter.js";
 import { emptyAttentionMetrics } from "../dms/attention.js";
 import { createAttentionTransport } from "../dms/attentionTransport.js";
+import { captureEyeCrops } from "../dms/eyeCrops.js";
+import { captureYawningFrame } from "../dms/yawningFrame.js";
 import { PhoneTracker, isCurrentPhoneResult, normalizedPhoneBox } from "../dms/phoneTracking.js";
 import VisionOverlay from "../dms/VisionOverlay.jsx";
 import { DriverGazeEstimator } from "../dms/driverGaze.js";
@@ -26,6 +28,15 @@ import { phoneTargetAdapter } from "../dms/targetAssociation.js";
 import { GestureController, handObservation, handVector } from "../dms/handControl.js";
 import { createVisionRequest } from "../dms/visionRequest.js";
 import { useL2csGaze } from "../dms/useL2csGaze.js";
+import { TemporalFeatureEngine } from "../dms/temporalFeatureEngine.js";
+import { DriverStateFusion } from "../dms/driverStateFusion.js";
+import { DriverActionRecognizer } from "../dms/driverActionRecognition.js";
+import { TemporalSequenceBuffer } from "../dms/temporalSequence.js";
+import { observeObjects } from "../dms/objectRecognition.js";
+import { analyzeCounterfactual } from "../dms/counterfactual.js";
+import { GazeZoneTracker } from "../dms/gazeZones.js";
+import { PersonalBaseline } from "../dms/personalBaseline.js";
+import { DriverInsightTracker } from "../dms/driverInsights.js";
 import { useProduct } from "../cockpit/ProductContext.js";
 import { demoControlsAllowed } from "../cockpit/productPreferences.js";
 import { PhoneObservationHistory } from "../dms/phoneSynchronization.js";
@@ -58,6 +69,8 @@ import FakeYouTubeLayout from "../voice/FakeYouTubeLayout";
 import HandQuickAppsMenu, { executeQuickAppAction } from "../systeamdetectface/HandQuickAppsMenu";
 
 const API_BASE = getDmsApiBase();
+const EYE_STATE_CNN_CLIENT_ENABLED = import.meta.env.VITE_EYE_STATE_CNN_ENABLED === "1";
+const YAWNING_CNN_CLIENT_ENABLED = import.meta.env.VITE_YAWNING_CNN_ENABLED === "1";
 const API_INTERVAL_MS = 1000; // landmark + smoking vẫn 1s
 const IDENTITY_BURST_FRAMES = 2;
 const IDENTITY_BURST_GAP_MS = 110;
@@ -1032,6 +1045,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   const handEpochRef = useRef(0);
   const handPendingRef = useRef(null), handModelStateRef = useRef("initializing");
   const handClassRef = useRef(null), gestureControllerRef = useRef(new GestureController());
+  const handClassifierStateRef = useRef("awaiting_landmarks");
   const [handSettings,setHandSettings] = useState({tracking:true,enabled:false,minConfidence:.75,debounceMs:600,cooldownMs:1500,sensitivity:1});
   const handSettingsRef = useRef(handSettings), handMenuRef = useRef(false);
   const [handTelemetry,setHandTelemetry] = useState({state:"NO_HANDS",hands:[],gesture:null,reason:"controls_disabled"});
@@ -1048,6 +1062,16 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     right: { ear: null, blinking: false, yaw: 0, pitch: 0, pupilR: 0 },
   });
   const attentionMetricsRef = useRef(emptyAttentionMetrics());
+  const temporalFeaturesRef = useRef(new TemporalFeatureEngine());
+  const latestFeaturesRef = useRef(null);
+  const temporalSequenceRef = useRef(new TemporalSequenceBuffer());
+  const driverFusionRef = useRef(new DriverStateFusion());
+  const driverActionRef = useRef(new DriverActionRecognizer());
+  const gazeZoneRef = useRef(new GazeZoneTracker());
+  const personalBaselineRef = useRef(new PersonalBaseline());
+  const driverInsightsRef = useRef(new DriverInsightTracker());
+  const [driverIntelligence,setDriverIntelligence] = useState(() => new DriverStateFusion().update(null));
+  const [personalBaseline,setPersonalBaseline] = useState(() => new PersonalBaseline().snapshot());
   const earHistoryRef = useRef({ left: [], right: [] });
   const blinkStateRef = useRef({ left: false, right: false });
   const blinkTimesRef = useRef([]);
@@ -1076,6 +1100,8 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   const phoneAttentionRef = useRef({ state: "GAZE_TARGET_UNKNOWN", warning: false, durationSeconds: 0 });
   const [gazeTelemetry, setGazeTelemetry] = useState(gazeRef.current);
   const [phoneAttention, setPhoneAttention] = useState(phoneAttentionRef.current);
+  const [phoneIntelligence, setPhoneIntelligence] = useState(null);
+  const lastPhoneIntelSyncRef = useRef(0);
   const visionContextRef = useRef({ stream: null, cameraId: null });
   const phoneCaptureRef = useRef(null);
   const currentDriverRef = useRef(dmsSession?.principal?.driver_id || "");
@@ -1091,6 +1117,9 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   const calibrateGaze = useCallback(() => {
     const context = getVisionContext();
     gazeEstimatorRef.current.startCalibration(JSON.stringify(context));
+  }, [getVisionContext]);
+  const calibratePersonalBaseline = useCallback(() => {
+    setPersonalBaseline(personalBaselineRef.current.start(getVisionContext()));
   }, [getVisionContext]);
   const phoneTrackerRef = useRef(
     new PhoneTracker({
@@ -1920,7 +1949,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
         await loadScript(`${HANDS_BASE}hands.js`);
         if (cancelled) return;
         const H = window.Hands;
-        if (!H) return;
+        if (!H) { handModelStateRef.current="initialization_failed"; return; }
         const hands = new H({
           locateFile: (f) => HANDS_BASE + f,
         });
@@ -2044,7 +2073,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       if(control.action) handActionRef.current?.(control.action);
       setHandTelemetry({state:observedHand.state,hands:observedHand.hands.map(({handedness,handednessScore})=>({handedness,handednessScore})),
         gesture:freshHand && handClassRef.current && visionNow-handClassRef.current.timestampMs<=750 ? handClassRef.current : null,
-        reason:control.reason,durationMs:control.durationMs,modelState:handModelStateRef.current,
+        reason:control.reason,durationMs:control.durationMs,modelState:handModelStateRef.current,classifierState:handClassifierStateRef.current,
         fps:visionTimingsRef.current.hands.length/3});
       const gaze = gazeEstimatorRef.current.update(attentionObservationRef.current, JSON.stringify(context), visionNow);
       gazeRef.current = gaze; setGazeTelemetry(gaze);
@@ -2055,8 +2084,75 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
         face: attentionObservationRef.current,pose:attentionMetricsRef.current.head_pose,calibration:l2csRuntimeRef.current?.calibration });
       phoneAttentionRef.current = phoneAttention; setPhoneAttention(phoneAttention);
       setPhoneAlert(phoneAttention.warning ? phoneAttention.durationSeconds : null);
+      // Throttled non-blocking backend Phone+Gaze+Hand shadow intelligence sync
+      if (
+        drivingSessionIdRef.current &&
+        currentDriverRef.current &&
+        visionNow - lastPhoneIntelSyncRef.current >= 500 &&
+        (phoneDetectionRef.current?.available || observedHand.hands?.length > 0)
+      ) {
+        lastPhoneIntelSyncRef.current = visionNow;
+        const pDet = synchronizedPhone || phoneDetectionRef.current || {};
+        const pBoxes = (pDet.boxes || []).map((b) => ({
+          x: (b.x1 + b.x2) * 0.5,
+          y: (b.y1 + b.y2) * 0.5,
+          w: Math.max(0.001, b.x2 - b.x1),
+          h: Math.max(0.001, b.y2 - b.y1),
+          prob: b.prob ?? pDet.confidence ?? 0,
+        }));
+        const hBoxes = (observedHand.hands || []).map((h) => {
+          const xs = h.landmarks.map((p) => p.x);
+          const ys = h.landmarks.map((p) => p.y);
+          return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        });
+        const gLive = l2csRuntimeRef.current?.gazeRef.current;
+        void fetch(`${API_BASE}/api/dms/phone/intelligence`, {
+          method: "POST",
+          headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            driver_id: currentDriverRef.current,
+            session_id: String(drivingSessionIdRef.current),
+            timestamp_ms: Math.round(visionNow),
+            phone_status: pDet.status || "UNKNOWN",
+            phone_boxes: pBoxes,
+            phone_timestamp_ms: pDet.capturedAt ?? null,
+            gaze: gLive ? { valid: Boolean(gLive.valid), calibrated: Boolean(l2csRuntimeRef.current?.calibration?.calibrated), direction: gLive.direction || "UNKNOWN", timestamp_ms: gLive.timestampMs ?? null } : null,
+            head_pose: { reason: attentionMetricsRef.current?.head_pose?.reason || "unavailable", direction: attentionMetricsRef.current?.direction || "UNKNOWN", pitch: attentionMetricsRef.current?.head_pose?.pitch ?? null, yaw: attentionMetricsRef.current?.head_pose?.yaw ?? null },
+            hand_boxes: hBoxes,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data?.state) setPhoneIntelligence(data);
+          })
+          .catch(() => {});
+      }
       // Backend attention is the single source of truth for behavioral alerts.
       const attention = attentionMetricsRef.current;
+      const features = temporalFeaturesRef.current.update({context,nowMs:visionNow,attention,
+        phone:synchronizedPhone || phoneDetectionRef.current,gaze:l2csRuntimeRef.current?.gazeRef.current,
+        gazeCalibration:l2csRuntimeRef.current?.calibration,
+        hand:observedHand,candidate:l2csRuntimeRef.current?.candidate,
+        faceModelState:faceModelStateRef.current});
+      latestFeaturesRef.current=features;
+      const temporalSequence=temporalSequenceRef.current.update(features);
+      const objectCandidates=observeObjects({context,nowMs:visionNow,phone:phoneDetectionRef.current});
+      const baseline=personalBaselineRef.current.update(features);
+      setPersonalBaseline(baseline);
+      const actionCandidate=driverActionRef.current.update({context,nowMs:visionNow,
+        hand:observedHand,phone:phoneDetectionRef.current,
+        face:{...attentionObservationRef.current,context:JSON.stringify(context)},
+        headPose:{...attentionMetricsRef.current.head_pose,
+          contextKey:JSON.stringify([context.driverId,context.streamId,context.cameraId,context.sessionId]),
+          timestampMs:attentionMetricsRef.current.transport?.observation_timestamp_ms},
+        gaze:l2csRuntimeRef.current?.gazeRef.current,
+        control:control.action?{action:control.action,contextKey:JSON.stringify([context.driverId,context.streamId,context.cameraId,context.sessionId]),timestampMs:visionNow}:null});
+      const gazeZone=gazeZoneRef.current.update({context,nowMs:visionNow,
+        gaze:l2csRuntimeRef.current?.gazeRef.current,
+        calibration:l2csRuntimeRef.current?.calibration});
+      const fused=driverFusionRef.current.update(features,{action:actionCandidate,gazeZone});
+      setDriverIntelligence({...fused,temporalSequence,objectCandidates,
+        insights:driverInsightsRef.current.update(features,fused,baseline)});
       const activeSignals = new Set(attention.active_signals || []);
       const hasDrowsyEvidence =
         activeSignals.has("PROLONGED_EYE_CLOSURE") ||
@@ -2236,7 +2332,26 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     const transport = createAttentionTransport({
       apiBase: API_BASE,
       getObservation: () => attentionObservationRef.current,
+      getContext: () => JSON.stringify(getVisionContext()),
       getVideo: () => videoRef.current,
+      getEyeCrops: EYE_STATE_CNN_CLIENT_ENABLED ? captureEyeCrops : undefined,
+      getYawningFrame: YAWNING_CNN_CLIENT_ENABLED ? captureYawningFrame : undefined,
+      getShadowContext: (tsMs) => {
+        const gLive = l2csRuntimeRef.current?.gazeRef.current;
+        const pLive = phoneDetectionRef.current;
+        const hLive = handObservationRef.current;
+        return {
+          gaze: gLive && Number.isFinite(gLive.timestampMs) && tsMs - gLive.timestampMs <= 1200
+            ? { valid: Boolean(gLive.valid), yaw: gLive.yaw ?? null, pitch: gLive.pitch ?? null, direction: gLive.direction || "UNKNOWN", confidence: gLive.confidence ?? null, timestamp_ms: gLive.timestampMs }
+            : null,
+          phone: pLive && pLive.available && Number.isFinite(pLive.capturedAt) && tsMs - pLive.capturedAt <= 1500
+            ? { status: pLive.status || "UNKNOWN", confidence: pLive.confidence ?? null, boxes: pLive.boxes || [], timestamp_ms: pLive.capturedAt }
+            : null,
+          hand: hLive && Number.isFinite(hLive.timestampMs) && tsMs - hLive.timestampMs <= 1000
+            ? { state: hLive.state || "NO_HANDS", gesture: handClassRef.current?.label || "None", confidence: handClassRef.current?.prob ?? null, timestamp_ms: hLive.timestampMs }
+            : null,
+        };
+      },
       getHeaders: dmsAuthHeaders,
       onMetrics: applyMetrics,
       onError: setAttentionError,
@@ -2247,7 +2362,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     });
     transport.start();
     return transport.dispose;
-  }, [invalidateDmsSession, status, renderCockpit]);
+  }, [invalidateDmsSession, status, renderCockpit, getVisionContext]);
 
   function startWebcam() {
     void audioControllerRef.current.unlock();
@@ -2282,6 +2397,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     phoneTrackerRef.current.reset();
     phoneLastResultAtRef.current = 0;
     phoneExpectedFrameIdRef.current = 0;
+    phoneCaptureRef.current = null;
     phoneSentTimesRef.current = [];
     phoneResultTimesRef.current = [];
     cameraFpsSampleRef.current = { count: 0, startedAt: Date.now() };
@@ -2300,6 +2416,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     smokingSinceRef.current = null;
     smokingSecRef.current = 0;
     setPhoneActive(false);
+    setPhoneHistory([]);
     setPhoneAlert(null);
     setPhoneTelemetry({
       status: "AWAITING_FRAME",
@@ -2344,6 +2461,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   );
   useEffect(() => {
     const camera = createCameraSession({
+      acquireLease: () => acquireDmsCameraLease(navigator.locks),
       getUserMedia: (constraints) =>
         navigator.mediaDevices.getUserMedia(constraints),
       getVideo: () => videoRef.current,
@@ -2363,6 +2481,57 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       stopAlarm();
     };
   }, [stopAlarm]);
+  // A route/view can replace the video element while the owned stream is active.
+  useEffect(() => { cameraRef.current?.syncVideo(); });
+  useEffect(() => {
+    if (status !== "idle" && status !== "error") return;
+    // Camera loss must invalidate every consumer's previous frame without revoking auth.
+    phoneStreamIdRef.current = crypto.randomUUID();
+    wsPendingRef.current = false;
+    wsPendingSinceRef.current = 0;
+    phoneExpectedFrameIdRef.current = 0;
+    phoneObservationsRef.current.reset();
+    phoneCaptureRef.current = null;
+    phoneTrackerRef.current.reset();
+    phoneDetectionRef.current = {active:false,prob:0,bbox:null,status:"AWAITING_FRAME",inferenceMs:null,updatedAt:0};
+    setPhoneActive(false);
+    setPhoneHistory([]);
+    setPhoneTelemetry({status:"AWAITING_FRAME",confidence:0,inferenceMs:null,receivedAt:0,sendFps:0,receiveFps:0});
+    handEpochRef.current += 1;
+    handPendingRef.current = null;
+    handClassRef.current = null;
+    handClassifierStateRef.current = "awaiting_landmarks";
+    handObservationRef.current = {state:"NO_HANDS",hands:[],timestampMs:null,context:null};
+    handLandmarksRef.current = [];
+    gestureControllerRef.current.reset();
+    handMenuRef.current = false;
+    setAppMenuOpen(false);
+    setHandTelemetry(current => ({...current,state:"NO_HANDS",hands:[],gesture:null,reason:"camera_inactive",durationMs:0}));
+    attentionObservationRef.current = {landmarks:[],timestampMs:null};
+    landmarksRef.current = [];
+    setFaceState({state:"CAMERA_UNAVAILABLE",reason:"camera_inactive"});
+    gazeEstimatorRef.current.reset();
+    phoneAttentionAnalyzerRef.current.reset();
+    gazeRef.current = {valid:false,direction:"UNKNOWN",reason:"camera_inactive"};
+    phoneAttentionRef.current = {state:"GAZE_TARGET_UNKNOWN",warning:false,durationSeconds:0};
+    setGazeTelemetry(gazeRef.current);
+    setPhoneAttention(phoneAttentionRef.current);
+    setPhoneAlert(null);
+    setDrowsyAlert(null);
+    setYawningAlert(null);
+    setDistractionAlert(null);
+    stopAlarm();
+    temporalFeaturesRef.current.reset();
+    latestFeaturesRef.current=null;
+    temporalSequenceRef.current.reset();
+    driverFusionRef.current.reset();
+    driverActionRef.current.reset();
+    gazeZoneRef.current.reset();
+    personalBaselineRef.current.reset();
+    driverInsightsRef.current.reset();
+    setDriverIntelligence(new DriverStateFusion().update(null));
+    setPersonalBaseline(personalBaselineRef.current.snapshot());
+  }, [status,stopAlarm]);
 
   // ── REST API loop: landmark + smoking (giữ 1s) ──────────
   useEffect(() => {
@@ -2468,9 +2637,9 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
         body:JSON.stringify({landmarks:value.vector})},{signal,timeoutMs:1500}),
       onResult:(result,value)=>{
         if(value.epoch!==handEpochRef.current || handObservationRef.current.hands.length!==1)return;
-        handClassRef.current=result;setHandApiResult(result);
+        handClassRef.current=result;handClassifierStateRef.current="ready";setHandApiResult(result);
       },
-      onError:()=>{handClassRef.current=null;setHandApiResult(null);},
+      onError:()=>{handClassRef.current=null;handClassifierStateRef.current="unavailable";setHandApiResult(null);},
     });
     channel.start(); return ()=>{channel.dispose();handClassRef.current=null;};
   },[status,handSettings.tracking,getVisionContext]);
@@ -2597,12 +2766,16 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       audio:{state:audioState,voiceState:audioControllerRef.current.speech.state,test:()=>audioControllerRef.current.unlock(true)},
       faceMeshFps,
       attention: attentionMetrics,
+      driverIntelligence,
+      analyzeWhatIf:kind=>analyzeCounterfactual(latestFeaturesRef.current,kind),
+      personalBaseline,calibratePersonalBaseline,
       attentionError,
       phone: phoneTelemetry,
       gaze: gazeTelemetry,
       l2csGaze,
       getVisionContext,
       phoneAttention,
+      phoneIntelligence,
       vision: { observationRef: attentionObservationRef, metricsRef: attentionMetricsRef,
         phoneRef: phoneDetectionRef, gazeRef, handsRef: handObservationRef },
       calibrateGaze,
@@ -2776,6 +2949,13 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
                     : "-- / --",
               },
               { label: "Eye", value: attentionMetrics.eye_state || "UNKNOWN" },
+              ...(EYE_STATE_CNN_CLIENT_ENABLED ? [
+                { label: "CNN L / R", value: `${attentionMetrics.eye_cnn?.left?.state || "UNKNOWN"} / ${attentionMetrics.eye_cnn?.right?.state || "UNKNOWN"}` },
+                { label: "CNN closed L / R", value: [attentionMetrics.eye_cnn?.left?.closed_probability, attentionMetrics.eye_cnn?.right?.closed_probability].map(p => Number.isFinite(p) ? `${(p * 100).toFixed(0)}%` : "--").join(" / ") },
+                { label: "CNN open L / R", value: [attentionMetrics.eye_cnn?.left?.open_probability, attentionMetrics.eye_cnn?.right?.open_probability].map(p => Number.isFinite(p) ? `${(p * 100).toFixed(0)}%` : "--").join(" / ") },
+                { label: "CNN latency L / R", value: [attentionMetrics.eye_cnn?.left?.inference_ms, attentionMetrics.eye_cnn?.right?.inference_ms].map(ms => Number.isFinite(ms) ? `${ms.toFixed(1)}ms` : "--").join(" / ") },
+                { label: "Hybrid evidence", value: `${attentionMetrics.eye_cnn?.hybrid?.state || "UNKNOWN"} · ${attentionMetrics.eye_cnn?.hybrid?.reason || attentionMetrics.eye_cnn?.reason || "diagnostic"}` },
+              ] : []),
               { label: "PERCLOS", value: perclosText },
               {
                 label: "Partial close",

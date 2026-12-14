@@ -9,10 +9,15 @@ import "./cockpit.css";
 import "./restoration.css";
 import VisionOverlay from "../dms/VisionOverlay.jsx";
 import HandControlPanel from "./HandControlPanel.jsx";
+import { handReadiness } from "./handReadiness.js";
+import {SCENARIO_NAMES,syntheticScenario,replayScenario} from "../dms/scenarioLab.js";
+import {modelHealthFromFeatures} from "../dms/modelHealth.js";
+import {WHAT_IF_KINDS} from "../dms/counterfactual.js";
 import GazePanel from "./GazePanel.jsx";
 import GazeDirectionOverlay from "../dms/GazeDirectionOverlay.jsx";
 import ValidationPanel from "./ValidationPanel.jsx";
 import PhoneStudyPanel from "./PhoneStudyPanel.jsx";
+import ActiveLearningStudio from "./ActiveLearningStudio.jsx";
 import VirtualHandScreen from "./VirtualHandScreen.jsx";
 import SessionHistoryPanel from "./SessionHistoryPanel.jsx";
 import DemoAppWorkspace from "./DemoAppWorkspace.jsx";
@@ -28,6 +33,9 @@ import {demoControlsAllowed} from "./productPreferences.js";
 import {ProductSettings,PrivacyWorkspace,ProductDiagnostics} from "./V7Workspace.jsx";
 import EvidencePanel from "./EvidencePanel.jsx";
 import { LeftDriverHud, GazeWindshieldHud } from "./InCabinHudPanels.jsx";
+import CalibrationWizard from "./CalibrationWizard.jsx";
+import ModelRegistryPanel from "./ModelRegistryPanel.jsx";
+import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
 import "./v7.css";
 const SessionReports=lazy(()=>import('./SessionReports.jsx'));
 const DriverHead3D=lazy(()=>import("../dms/DriverHead3D.jsx"));
@@ -43,6 +51,12 @@ const PHONE_MESSAGES = { PHONE_DETECTED: "phoneDetected", NO_PHONE: "phoneNotDet
 const PHONE_LABELS = { PHONE_DETECTED: "Phát hiện điện thoại", NO_PHONE: "Không có detection xác nhận",
   TRACKING: "Đang theo dõi", LOW_CONFIDENCE: "Cần xác nhận thêm", MODEL_UNAVAILABLE: "AI không khả dụng",
   STREAM_ERROR: "Mất kết quả inference", AWAITING_FRAME: "Đang chờ khung hình" };
+const PHONE_CANDIDATE_LABELS = {
+  UNKNOWN:"Không đủ dữ liệu", NO_PHONE:"Không thấy điện thoại", LOOKING_DOWN_NO_PHONE:"Nhìn xuống, không thấy điện thoại",
+  PHONE_VISIBLE_GAZE_FORWARD:"Có điện thoại, mắt hướng về trước",
+  PHONE_VISIBLE_GAZE_OTHER:"Có điện thoại, mắt hướng nơi khác",
+  POSSIBLE_PHONE_TARGET:"Có điện thoại + nhìn xuống; ứng viên chưa xác minh",
+};
 const finite = (value, suffix = "") => Number.isFinite(value) ? `${value.toFixed(2)}${suffix}` : "—";
 const EYE_LABELS = { OPEN: "Mở", PARTIAL: "Lim dim", CLOSED: "Nhắm", UNKNOWN: "Chưa xác định" };
 const PHONE_REASONS = {
@@ -79,13 +93,14 @@ function SessionCloseStatus({ status, active, retry }) {
 
 function CameraControls({ cameraOn, opening, error, ready, sessionId, start, stop, pause }) {
   const { t } = useLocale();
+  const canStop = cameraOn || opening;
   return <div className="toolbar-actions">
     {cameraOn && sessionId && <button className="button-secondary" onClick={pause}>{t("pauseSession")}</button>}
-    <button key="camera-toggle" className={cameraOn ? "button-secondary camera-stop" : "button-primary"}
-      onClick={cameraOn ? stop : start} disabled={!cameraOn && (opening || !ready)}>
-      {cameraOn && <Square size={14} aria-hidden="true" />}
-      {t(cameraOn ? "stop" : opening ? "cameraOpening" : error ? "retryCamera" : "enableCamera")}
-      {!cameraOn && !opening && <ArrowRight size={18} aria-hidden="true" />}
+    <button key="camera-toggle" className={canStop ? "button-secondary camera-stop" : "button-primary"}
+      onClick={canStop ? stop : start} disabled={!canStop && !ready}>
+      {canStop && <Square size={14} aria-hidden="true" />}
+      {opening ? "Hủy yêu cầu camera" : t(cameraOn ? "stop" : error ? "retryCamera" : "enableCamera")}
+      {!canStop && <ArrowRight size={18} aria-hidden="true" />}
     </button>
   </div>;
 }
@@ -182,14 +197,23 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [timeline, setTimeline] = useState([]), [binding, setBinding] = useState(false);
   const [bindCommand, setBindCommand] = useState(""), [localError, setLocalError] = useState("");
   const overlayMode=prefs.overlayMode,phoneBoxes=prefs.phoneBoxes,showGaze=prefs.showIris,showHands=prefs.showHands,showHead=prefs.showHead;
+  const showFaceBox=prefs.showFaceBox,showHandBoxes=prefs.showHandBoxes,showVirtualPointer=prefs.showVirtualPointer;
   const setOverlayMode=value=>update({overlayMode:value}),setPhoneBoxes=value=>update({phoneBoxes:value}),setShowGaze=value=>update({showIris:value});
   const setShowHands=value=>update({showHands:value}),setShowHead=value=>update({showHead:value});
+  const setShowFaceBox=value=>update({showFaceBox:value}),setShowHandBoxes=value=>update({showHandBoxes:value}),setShowVirtualPointer=value=>update({showVirtualPointer:value});
+  const virtualPointerRef = useRef({ active: false, pointer: null, progress: 0, pinchActive: false });
   const [showDebug,setShowDebug]=useState(false);
+  const [scenarioName,setScenarioName]=useState(SCENARIO_NAMES[0]);
+  const [scenarioReport,setScenarioReport]=useState(null);
+  const [whatIfKind,setWhatIfKind]=useState(WHAT_IF_KINDS[0]);
+  const [whatIfReport,setWhatIfReport]=useState(null);
   const bindBusy = useRef(false), bindAbort = useRef(null);
   const cameraOn = ["auth", "locked", "active"].includes(runtime.status);
   const lifecycle = cockpitLifecycle(runtime.status, flow, runtime.sessionId);
   const openingCamera = runtime.status === "loading";
   const cameraError = runtime.status === "error";
+  const handStatus = handReadiness({cameraOn,sessionId:runtime.sessionId,status:runtime.status,
+    prefs,stationaryDemo:product.stationaryDemo,hand:runtime.hand});
   const sessionActive = lifecycle === "MONITORING";
   const healthState=systemHealthState(health,healthFailed),backendReady=healthState==="READY";
   const healthLabel = t({
@@ -319,9 +343,10 @@ export default function CockpitView({ runtime, setupOnly }) {
       {view==='settings' && <ProductSettings runtime={runtime} />}
       {view==='privacy' && <PrivacyWorkspace profile={flow.profile} />}
       {view==='diagnostics' && <ProductDiagnostics runtime={runtime} health={health} />}
+      {view==='testCenter' && <AIEngineeringTestCenter runtime={runtime} cameraOn={cameraOn} />}
       {['sessions','analytics'].includes(view) && <Suspense fallback={<p role="status">{t('loading')}</p>}><SessionReports key={runtime.driverId} apiBase={runtime.apiBase} driverId={runtime.driverId}
         onAuthExpired={runtime.onAuthExpired} view={view} closeRevision={runtime.sessionClose.revision} /></Suspense>}
-      {view==='calibration' && <section className="cockpit-card v7-studio-guide"><p>{t('calibrationIntro')}</p><p>{t('targetUnknown')}</p></section>}
+      {view==='calibration' && <CalibrationWizard runtime={runtime} cameraOn={cameraOn} />}
       <div className="v7-monitor-workspace" hidden={!monitorVisible}>
       <div className="cockpit-grid">
         <LeftDriverHud
@@ -350,7 +375,20 @@ export default function CockpitView({ runtime, setupOnly }) {
                 <EyeOff size={28} aria-hidden="true" /><strong>{t("privateMode")}</strong><p>{t(sessionActive ? "privatePreview" : "privatePreviewWaiting")}</p>
                 {!sessionActive && <p>{t(FACE_MESSAGES[runtime.faceState.state] || "cameraTrackingUnavailable")}</p>}
               </div>}
-              {cameraOn && <VisionOverlay videoRef={runtime.videoRef} {...runtime.vision} mode={overlayMode} boxes={phoneBoxes} showGaze={showGaze} showHands={showHands} />}
+              {cameraOn && (
+                <VisionOverlay
+                  videoRef={runtime.videoRef}
+                  {...runtime.vision}
+                  virtualPointerRef={virtualPointerRef}
+                  mode={prefs.mode === "driving" ? "hide" : overlayMode}
+                  boxes={prefs.mode === "driving" ? false : phoneBoxes}
+                  showGaze={prefs.mode === "driving" ? false : showGaze}
+                  showHands={prefs.mode === "driving" ? false : showHands}
+                  showFaceBox={prefs.mode === "driving" ? false : showFaceBox}
+                  showHandBoxes={prefs.mode === "driving" ? false : showHandBoxes}
+                  showVirtualPointer={prefs.mode === "driving" ? false : showVirtualPointer}
+                />
+              )}
               {cameraOn && runtime.l2csGaze && <GazeDirectionOverlay videoRef={runtime.videoRef} observationRef={runtime.observationRef}
                 gazeRef={runtime.l2csGaze.gazeRef} enabled={runtime.l2csGaze.settings.arrow} />}
               {cameraOn && !runtime.sessionId && <div className={`face-guide ${runtime.faceState.state === "FACE_DETECTED" ? "ready" : ""}`} aria-hidden="true"><i /><i /><i /><i /></div>}
@@ -373,27 +411,42 @@ export default function CockpitView({ runtime, setupOnly }) {
             </div>
           </section>
 
-          <div className="vision-controls hud-overlay-strip" aria-label="Camera overlay controls">
-            <label>Overlay <select aria-label="Face overlay mode" value={overlayMode} onChange={event => setOverlayMode(event.target.value)}>
-              <option value="full">Full Face Mesh</option><option value="eyes">Eyes &amp; Iris</option><option value="mouth">Mouth</option>
-              <option value="pose">Head Pose</option><option value="hide">Hide Overlay</option></select></label>
-            <label><input type="checkbox" checked={phoneBoxes} onChange={event => setPhoneBoxes(event.target.checked)} /> Phone boxes</label>
-            <label><input type="checkbox" checked={showGaze} onChange={event => setShowGaze(event.target.checked)} /> Iris direction</label>
-            {runtime.l2csGaze && <label><input type="checkbox" disabled={prefs.lowPower} checked={runtime.l2csGaze.settings.enabled} onChange={e=>runtime.l2csGaze.updateSettings(s=>({...s,enabled:e.target.checked}))} /> L2CS gaze</label>}
-            <label><input type="checkbox" checked={showHands} onChange={event => setShowHands(event.target.checked)} /> Hand landmarks</label>
-            <label><input type="checkbox" checked={showHead} onChange={event => setShowHead(event.target.checked)} /> 3D head</label>
-            <label><input type="checkbox" checked={showDebug} onChange={event => setShowDebug(event.target.checked)} /> Debug AI</label>
-            {prefs.mode === 'engineering' && (
-              <label title={t('demoGate')}>
-                <input type="checkbox" checked={product.stationaryDemo} onChange={e=>product.setStationaryDemo(e.target.checked)} />
-                <span>Xe dừng yên (Demo)</span>
+          {prefs.mode !== "driving" && (
+            <div className="vision-controls hud-overlay-strip" aria-label="Camera overlay controls">
+              <label>Overlay <select aria-label="Face overlay mode" value={overlayMode} onChange={event => setOverlayMode(event.target.value)}>
+                <option value="full">Full Face Mesh</option><option value="eyes">Eyes &amp; Iris</option><option value="mouth">Mouth</option>
+                <option value="pose">Head Pose</option><option value="hide">Hide Overlay</option></select></label>
+              <label><input type="checkbox" checked={showFaceBox} onChange={event => setShowFaceBox(event.target.checked)} /> Face box</label>
+              <label><input type="checkbox" checked={phoneBoxes} onChange={event => setPhoneBoxes(event.target.checked)} /> Phone boxes</label>
+              <label><input type="checkbox" checked={showGaze} onChange={event => setShowGaze(event.target.checked)} /> Iris gaze</label>
+              {runtime.l2csGaze && <label><input type="checkbox" disabled={prefs.lowPower} checked={runtime.l2csGaze.settings.enabled} onChange={e=>runtime.l2csGaze.updateSettings(s=>({...s,enabled:e.target.checked}))} /> L2CS gaze</label>}
+              <label><input type="checkbox" checked={showHands} onChange={event => setShowHands(event.target.checked)} /> Hand landmarks</label>
+              <label><input type="checkbox" checked={showHandBoxes} onChange={event => setShowHandBoxes(event.target.checked)} /> Hand boxes</label>
+              <label><input type="checkbox" checked={showVirtualPointer} onChange={event => setShowVirtualPointer(event.target.checked)} /> Pointer</label>
+              <label><input type="checkbox" disabled={prefs.lowPower} checked={Boolean(runtime.hand?.settings.tracking)}
+                onChange={event=>runtime.hand?.updateSettings(settings=>({...settings,tracking:event.target.checked}))} /> Hand Tracking</label>
+              <label><input type="checkbox" checked={showHead} onChange={event => setShowHead(event.target.checked)} /> 3D head</label>
+              <label><input type="checkbox" checked={showDebug} onChange={event => setShowDebug(event.target.checked)} /> Debug AI</label>
+              {prefs.mode === 'engineering' && (
+                <label title={t('demoGate')}>
+                  <input type="checkbox" checked={product.stationaryDemo} onChange={e=>product.setStationaryDemo(e.target.checked)} />
+                  <span>Xe dừng yên (Demo)</span>
+                </label>
+              )}
+              <label title={!demoAllowed ? "Cần bật chế độ Demo/kỹ thuật và tick Xe dừng yên (Demo)" : ""}>
+                <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} />
+                <span>Virtual controls</span>
               </label>
-            )}
-            <label title={!demoAllowed ? "Cần bật chế độ Demo/kỹ thuật và tick Xe dừng yên (Demo)" : ""}>
-              <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} />
-              <span>Virtual controls</span>
-            </label>
-          </div>
+              {prefs.mode === 'engineering' && (
+                <button type="button" className="hud-mini-btn" onClick={() => navigateView("testCenter")}>
+                  Mở AI Test Center →
+                </button>
+              )}
+            </div>
+          )}
+          <p className="hand-control-shortcut" data-testid="hand-readiness" data-state={handStatus.code} role="status">
+            Hand Control · {handStatus.message}
+          </p>
 
           <div className="cockpit-center-subgrid">
             <GazeWindshieldHud gaze={runtime.gaze} l2csGaze={runtime.l2csGaze} attention={attention} />
@@ -406,7 +459,13 @@ export default function CockpitView({ runtime, setupOnly }) {
               </div>
               {showHead && !prefs.lowPower && !privatePreview ? (
                 <Suspense fallback={<p className="hud-loading">Đang nạp 3D…</p>}>
-                  <DriverHead3D reducedMotion={prefs.reducedMotion} observationRef={runtime.observationRef} metricsRef={runtime.vision.metricsRef} gazeRef={runtime.l2csGaze?.gazeRef} />
+                  <DriverHead3D
+                    reducedMotion={prefs.reducedMotion}
+                    engineeringMode={prefs.mode === "engineering"}
+                    observationRef={runtime.observationRef}
+                    metricsRef={runtime.vision.metricsRef}
+                    gazeRef={runtime.l2csGaze?.gazeRef}
+                  />
                 </Suspense>
               ) : (
                 <p className="hud-loading">3D Head đang tắt hoặc ở chế độ riêng tư.</p>
@@ -414,12 +473,24 @@ export default function CockpitView({ runtime, setupOnly }) {
               <div className="hud-windshield-meta">
                 <span>Pose: <b>{attention.direction || "UNKNOWN"}</b></span>
                 <span>Roll: <b>{finite(attention.head_pose?.roll, "°")}</b></span>
+                <span>Nod: <b>{attention.head_pose?.candidates?.head_nodding ? "YES" : "NO"}</b></span>
               </div>
             </section>
           </div>
 
-          {demoAllowed && runtime.hand?.menuOpen && runtime.hand.settings.enabled && runtime.hand.settings.tracking && runtime.sessionId && cameraOn ?
-            <VirtualHandScreen hand={runtime.hand} handsRef={runtime.vision.handsRef} getContext={runtime.getVisionContext} active /> : null}
+          {demoAllowed && runtime.hand?.menuOpen && runtime.hand.modelState==="ready" && runtime.hand.settings.enabled && runtime.hand.settings.tracking && runtime.sessionId && runtime.status==="active" && cameraOn ?
+            <VirtualHandScreen
+              hand={runtime.hand}
+              handsRef={runtime.vision.handsRef}
+              getContext={runtime.getVisionContext}
+              active
+              onNavigateView={navigateView}
+              virtualPointerRef={virtualPointerRef}
+              apiBase={runtime.apiBase}
+              driverId={runtime.driverId}
+              sessionId={runtime.sessionId}
+              alertActive={liveWarning}
+            /> : null}
           {demoAllowed && runtime.sessionId && runtime.status==="active" && runtime.hand?.settings.enabled && runtime.hand.settings.tracking &&
             <DemoAppWorkspace key={`${runtime.sessionId}:${runtime.hand.app}`} app={runtime.hand.app} close={runtime.hand.closeApp} alerting={liveWarning} />}
         </div>
@@ -459,32 +530,22 @@ export default function CockpitView({ runtime, setupOnly }) {
         </aside>
       </div>
 
-      <details className="cockpit-card cockpit-tools" open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)}>
+      {prefs.mode !== "driving" && <details className="cockpit-card cockpit-tools" open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)}>
         <summary><span>{t('inspectionTools')}</span><ChevronDown size={18} aria-hidden="true" /></summary>
         {prefs.mode === 'engineering' && <div className="v7-modebar">
           <label><input data-testid="stationary-demo" type="checkbox" checked={product.stationaryDemo} onChange={e=>product.setStationaryDemo(e.target.checked)} />{t('parked')}</label>
           <small>{t('demoGate')}</small>
         </div>}
-          <div className="vision-controls" aria-label="Camera overlay controls">
-            <label>Overlay <select aria-label="Face overlay mode" value={overlayMode} onChange={event => setOverlayMode(event.target.value)}>
-              <option value="full">Full Face Mesh</option><option value="eyes">Eyes &amp; Iris</option><option value="mouth">Mouth</option>
-              <option value="pose">Head Pose</option><option value="hide">Hide Overlay</option></select></label>
-            <label><input type="checkbox" checked={phoneBoxes} onChange={event => setPhoneBoxes(event.target.checked)} /> Phone boxes</label>
-            <label><input type="checkbox" checked={showGaze} onChange={event => setShowGaze(event.target.checked)} /> Iris direction</label>
-            {runtime.l2csGaze && <label><input type="checkbox" disabled={prefs.lowPower} checked={runtime.l2csGaze.settings.enabled} onChange={e=>runtime.l2csGaze.updateSettings(s=>({...s,enabled:e.target.checked}))} /> L2CS gaze</label>}
-            <label><input type="checkbox" checked={showHands} onChange={e=>setShowHands(e.target.checked)} /> Hand landmarks</label>
-            <label><input type="checkbox" checked={showHead} onChange={e=>setShowHead(e.target.checked)} /> 3D head model</label>
-            <label><input type="checkbox" checked={showDebug} onChange={e=>setShowDebug(e.target.checked)} /> Debug AI</label>
-            <span className="hand-control-shortcut">Hands: {runtime.hand?.state || "UNKNOWN"} · {runtime.hand?.gesture?.label || "UNKNOWN"}</span>
-            <label><input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} /> Virtual controls</label>
-          </div>
+        {prefs.mode === 'engineering' && <ModelRegistryPanel apiBase={runtime.apiBase} />}
         <div className="cockpit-technical-grid">
-          <section className="cockpit-card driver-visual"><div className="card-label">DRIVER 3D <span>{cameraOn ? runtime.faceState.state : "NO FACE"}</span></div>
-            {toolsOpen && showHead && !prefs.lowPower && !privatePreview && <Suspense fallback={<p>Đang nạp 3D…</p>}><DriverHead3D reducedMotion={prefs.reducedMotion} observationRef={runtime.observationRef} metricsRef={runtime.vision.metricsRef} gazeRef={runtime.l2csGaze?.gazeRef} /></Suspense>}
+          <section className="cockpit-card driver-visual"><div className="card-label">BIOMETRIC TELEMETRY <span>{cameraOn ? runtime.faceState.state : "NO FACE"}</span></div>
             <Metric label="Mắt" value={EYE_LABELS[attention.eye_state] || "Chưa xác định"} />
-            <Metric label="Ngáp" value={attention.mouth?.state || "UNKNOWN"} detail={`Thời gian mở miệng ${finite(attention.mouth?.duration_seconds, "s")}`} />
+            <Metric label="Eye baseline quality" value={attention.eye_calibration_quality || "UNKNOWN"}
+              detail="INVALID cần hiệu chuẩn lại; chỉ lưu scalar trong phiên hiện tại." />
+            <Metric label="Ngáp" value={attention.mouth?.state || "UNKNOWN"} detail={`Mở miệng ${finite(attention.mouth?.duration_seconds, "s")} · Lặp lại: ${attention.mouth?.yawn_count_window ?? 0}`} />
             <Metric label="Thời gian nhắm mắt" value={finite(attention.eye_closed_duration_seconds, "s")} detail={`Lim dim ${finite(attention.partial_eye_closure_duration_seconds, "s")}`} />
-            <Metric label="Head pose" value={attention.direction || "UNKNOWN"} detail={`Yaw ${finite(attention.head_pose?.yaw,"°")} · Pitch ${finite(attention.head_pose?.pitch,"°")} · Roll ${finite(attention.head_pose?.roll,"°")}`} />
+            <Metric label="Head pose" value={attention.direction || "UNKNOWN"} detail={`Yaw ${finite(attention.head_pose?.yaw,"°")} · Pitch ${finite(attention.head_pose?.pitch,"°")} · Roll ${finite(attention.head_pose?.roll,"°")} · Nods ${attention.head_pose?.candidates?.nod_count ?? 0}`} />
+            <Metric label="Hybrid Risk Fusion" value={attention.hybrid_fusion?.risk_state || "UNKNOWN"} detail={`Recovery: ${attention.hybrid_fusion?.recovery_state || "NONE"} · Shadow alerts OFF`} />
             <Metric label="L2CS gaze" value={runtime.l2csGaze?.valid ? runtime.l2csGaze.direction : "UNKNOWN"} />
           </section>
           <section className="cockpit-card identity-card"><div className="card-label">01 <span>DRIVER PROFILE</span></div>
@@ -495,6 +556,137 @@ export default function CockpitView({ runtime, setupOnly }) {
             <div className="identity-footnote">{registered ? "Driver registered · " : ""}{fallbackSession ? "Phê duyệt dự phòng; mặt chưa khớp hồ sơ" : "App session hợp lệ · FaceMesh prototype"}<br />Liveness / PAD chưa kiểm chứng</div>
           </section>
         </div>
+        {prefs.mode === "engineering" && <details className="cockpit-card" data-testid="eye-cnn-diagnostics">
+          <summary>Eye State V1 · AI Diagnostics · CANDIDATE ONLY</summary>
+          <p>CNN không cấp quyền cảnh báo; EAR/PERCLOS hiện tại vẫn quyết định DMS.</p>
+          <div className="cockpit-technical-grid">
+            <Metric label="CNN status" value={attention.eye_cnn?.status || "DISABLED"}
+              detail={attention.eye_cnn?.reason || "Bật cả backend và client flag để thử nghiệm đứng yên."} />
+            <Metric label="Model version" value={attention.eye_cnn?.version || "--"} />
+            <Metric label="Left / Right" value={`${attention.eye_cnn?.left?.state || "UNKNOWN"} / ${attention.eye_cnn?.right?.state || "UNKNOWN"}`} />
+            <Metric label="Closed confidence L / R" value={[attention.eye_cnn?.left?.closed_probability, attention.eye_cnn?.right?.closed_probability]
+              .map(value => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "--").join(" / ")} />
+            <Metric label="EAR / Hybrid" value={`${attention.eye_state || "UNKNOWN"} / ${attention.eye_cnn?.hybrid?.state || "UNKNOWN"}`}
+              detail={attention.eye_cnn?.hybrid?.reason || "No validated hybrid decision"} />
+            <Metric label="PERCLOS" value={finite(Number.isFinite(attention.perclos) ? attention.perclos * 100 : null, "%")} />
+            <Metric label="Closure duration" value={finite(attention.eye_cnn?.hybrid?.closed_duration_seconds, " s")} />
+            <Metric label="Inference L / R" value={[attention.eye_cnn?.left?.inference_ms, attention.eye_cnn?.right?.inference_ms]
+              .map(value => Number.isFinite(value) ? `${value.toFixed(1)} ms` : "--").join(" / ")} />
+            <Metric label="Camera FPS" value={finite(runtime.cameraFps)} />
+            <Metric label="Evidence quality" value={["OPEN", "CLOSED"].includes(attention.eye_cnn?.hybrid?.state) ? "CANDIDATE" : "INSUFFICIENT"} />
+          </div>
+        </details>}
+        {prefs.mode === "engineering" && <details className="cockpit-card" data-testid="yawning-cnn-diagnostics">
+          <summary>Yawning V1 · AI Diagnostics · SHADOW ONLY</summary>
+          <p>MAR hiện tại quyết định cảnh báo. CNN và hybrid chỉ là bằng chứng thử nghiệm.</p>
+          <div className="cockpit-technical-grid">
+            <Metric label="Model status / version" value={`${attention.yawning_cnn?.status || "DISABLED"} / ${attention.yawning_cnn?.version || "--"}`}
+              detail={attention.yawning_cnn?.reason || "Cần bật cả backend và client flag; BlazeFace asset phải có."} />
+            <Metric label="Face ROI" value={attention.yawning_cnn?.roi_status || "UNKNOWN"} />
+            <Metric label="Yawn / No Yawn" value={[attention.yawning_cnn?.cnn?.yawn_probability, attention.yawning_cnn?.cnn?.no_yawn_probability]
+              .map(value => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "--").join(" / ")} />
+            <Metric label="CNN state / confidence" value={`${attention.yawning_cnn?.cnn?.state || "UNKNOWN"} / ${finite(attention.yawning_cnn?.cnn?.confidence)}`} />
+            <Metric label="MAR / state" value={`${finite(attention.yawning_cnn?.mar)} / ${attention.mouth?.state || "UNKNOWN"}`} />
+            <Metric label="Hybrid candidate" value={attention.yawning_cnn?.hybrid?.state || "UNKNOWN"}
+              detail={attention.yawning_cnn?.hybrid?.reason || attention.yawning_cnn?.reason || "No fresh candidate evidence"} />
+            <Metric label="Duration / events" value={`${finite(attention.yawning_cnn?.hybrid?.duration_seconds, " s")} / ${attention.yawning_cnn?.hybrid?.event_count ?? 0}`} />
+            <Metric label="Inference latency" value={finite(attention.yawning_cnn?.cnn?.inference_ms, " ms")} />
+            <Metric label="MAR baseline" value={attention.mouth?.state || "UNKNOWN"} />
+          </div>
+        </details>}
+        <section className="cockpit-card" data-testid="driver-intelligence-panel" aria-label="Driver state evidence">
+          <div className="card-label">AI STATE · BASELINE SYNTHETIC ONLY</div>
+          <Metric label="What AI sees" value={runtime.driverIntelligence?.features?.eyeState || "UNKNOWN"}
+            detail={`Head ${runtime.driverIntelligence?.features?.headDirection || "UNKNOWN"} · Phone ${typeof runtime.driverIntelligence?.features?.phoneVisible !== "boolean" ? "UNKNOWN" : runtime.driverIntelligence.features.phoneVisible ? "VISIBLE" : "NOT DETECTED"} · Gaze ${runtime.driverIntelligence?.features?.gazeDirection || "UNKNOWN"}`} />
+          <Metric label="What AI understands" value={runtime.driverIntelligence?.state || "UNKNOWN"}
+            detail={`Recovery ${runtime.driverIntelligence?.recoveryState || "NONE"} · ${runtime.driverIntelligence?.validationStatus || "UNAVAILABLE"}`} />
+          <details data-testid="object-recognition-panel"><summary>Object recognition · phone-only model</summary>
+            {Object.entries(runtime.driverIntelligence?.objectCandidates?.classes || {}).map(([name,result])=><p key={name}>
+              {name}: {result.status} · {result.boxes.length} box(es)
+            </p>)}
+          </details>
+          <Metric label="Action candidate" value={runtime.driverIntelligence?.actionCandidate?.action || "UNKNOWN"}
+            detail="RULE CANDIDATE / NOT VALIDATED · không tự tạo cảnh báo" />
+          <Metric label="Temporal sequence" value={runtime.driverIntelligence?.temporalSequence?.modelStatus || "UNAVAILABLE"}
+            detail={`10s eye coverage ${finite((runtime.driverIntelligence?.temporalSequence?.windows?.medium?.coverage?.ear ?? 0)*100,"%")} · no temporal model inference`} />
+          <Metric label="Gaze reference zone" value={runtime.driverIntelligence?.gazeZone?.zone || "UNKNOWN"}
+            detail="Vùng tương đối với camera; không xác nhận nhìn điện thoại hoặc gương" />
+          <details data-testid="gaze-reference-heatmap"><summary>Gaze reference heatmap · camera-relative</summary>
+            <p>Calibrated reference dwell only; no screen or phone fixation claim.</p>
+            {Object.entries(runtime.driverIntelligence?.gazeZone?.referenceHeatmap?.timeSpentMs || {}).map(([zone,ms])=><p key={zone}>
+              {zone}: {finite(ms/1000,"s")}
+            </p>)}
+            <p>UNKNOWN coverage {finite((runtime.driverIntelligence?.gazeZone?.referenceHeatmap?.unknownCoverage ?? 1)*100,"%")}</p>
+          </details>
+          <Metric label="Personal baseline" value={cameraOn?runtime.personalBaseline?.status||"GLOBAL_FALLBACK":"GLOBAL_FALLBACK"}
+            detail={`${runtime.personalBaseline?.reason||"calibration_not_requested"} · Không thay đổi ngưỡng cảnh báo backend`} />
+          <Metric label="Evidence quality" value={runtime.driverIntelligence?.insights?.quality?.status || "INSUFFICIENT"}
+            detail={(runtime.driverIntelligence?.insights?.quality?.reasons || ["NO_OBSERVATION"]).join(" · ")} />
+          <Metric label="Session anomaly candidate" value={runtime.driverIntelligence?.insights?.anomaly?.status || "INSUFFICIENT_BASELINE"}
+            detail="Robust session reference · UNVALIDATED · không tự tạo cảnh báo" />
+          <Metric label="Distribution shift" value={runtime.driverIntelligence?.insights?.distributionShift?.status || "UNKNOWN"}
+            detail="Session reference heuristic only; no trained OOD detector or error probability" />
+          <Metric label="Observed fatigue trend" value={runtime.driverIntelligence?.insights?.trend?.status || "UNKNOWN"}
+            detail="Chỉ mô tả PERCLOS đã quan sát; không dự báo rủi ro tương lai" />
+          <button type="button" className="button-secondary" disabled={!cameraOn||!runtime.sessionId}
+            onClick={runtime.calibratePersonalBaseline}>Hiệu chuẩn baseline phiên này</button>
+          <Metric label="Why AI state" value={(runtime.driverIntelligence?.evidenceSources || []).map(item => item.code).join(", ") || "NO CONFIRMED RISK EVIDENCE"}
+            detail={[...(runtime.driverIntelligence?.evidenceSources || []).map(item =>
+              `${item.source} ${finite(item.ageMs,"ms")} ago${Number.isFinite(item.observedDurationSeconds) ? ` · ${finite(item.observedDurationSeconds,"s")} observed` : ""}`),
+              ...(runtime.driverIntelligence?.reasonCodes || [])].join(" · ") ||
+              "Chỉ giải thích bằng dữ liệu quan sát được; safety alerts dùng logic hiện tại."} />
+          <p>{runtime.driverIntelligence?.insights?.event?.current?.explanation?.vi || "Chưa có bằng chứng quan sát"} / {runtime.driverIntelligence?.insights?.event?.current?.explanation?.en || "No observation yet"}</p>
+          <details><summary>Driver state transitions</summary><ol>
+            {(runtime.driverIntelligence?.insights?.event?.timeline || []).map((item,index)=><li key={`${item.observedAtMs}-${index}`}>
+              {finite(item.observedAtMs,"ms")} · {item.transitionFrom} → {item.state} · {item.reasonCode} · {item.quality}
+            </li>)}
+          </ol></details>
+          <details data-testid="scenario-lab"><summary>Scenario Lab · SYNTHETIC DEMO</summary>
+            <p>Replay fixture cố định; kết quả không đo accuracy trên người thật và không gửi cảnh báo production.</p>
+            <label htmlFor="scenario-lab-select">Tình huống </label>
+            <select id="scenario-lab-select" value={scenarioName} onChange={event=>setScenarioName(event.target.value)}>
+              {SCENARIO_NAMES.map(name=><option key={name} value={name}>{name}</option>)}
+            </select>
+            <button type="button" className="button-secondary" onClick={()=>setScenarioReport(replayScenario(syntheticScenario(scenarioName),{measurePerformance:true}))}>Replay</button>
+            {scenarioReport&&<div role="status">
+              <p>{scenarioReport.validationStatus} · {scenarioReport.timeline.length} frames · simulated warnings {scenarioReport.warningCount}</p>
+              <p>Final: {scenarioReport.timeline.at(-1)?.state} · Action {scenarioReport.timeline.at(-1)?.action} · Gaze {scenarioReport.timeline.at(-1)?.gazeZone}</p>
+              <p>Compared labels {scenarioReport.errorAnalysis.compared} · FP {scenarioReport.errorAnalysis.falsePositive} · FN {scenarioReport.errorAnalysis.falseNegative}</p>
+              <p>Output {scenarioReport.modelOutputSource} · Candidate {scenarioReport.candidateModel} · Replay {finite(scenarioReport.processingMs,"ms")} ({scenarioReport.performanceScope})</p>
+              <p>Expected {scenarioReport.timeline.at(-1)?.expectedState || "UNLABELED"} · Quality {scenarioReport.timeline.at(-1)?.quality} · Anomaly {scenarioReport.timeline.at(-1)?.anomaly} · Trend {scenarioReport.timeline.at(-1)?.trend}</p>
+              <p>Unavailable: {scenarioReport.timeline.at(-1)?.modelUnavailable?.join(", ") || "none observed"}</p>
+              <details><summary>Simulated alert transitions ({scenarioReport.alertEvents.length})</summary><ol>
+                {scenarioReport.alertEvents.map((item,index)=><li key={`${item.timestampMs}-${index}`}>
+                  {finite(item.timestampMs/1000,"s")} · {item.from} → {item.to} · {item.reason} · {item.severity}
+                </li>)}
+              </ol></details>
+              <details><summary>Event timeline ({scenarioReport.timeline.length} frames)</summary>
+                <ol>{scenarioReport.timeline.map(row=><li key={row.timestampMs}>
+                  {finite(row.timestampMs/1000,"s")} · {row.state} · {row.action} · {row.gazeZone} · {row.alertPhase} · {row.reason} · {row.quality}
+                </li>)}</ol>
+              </details>
+              <pre>{JSON.stringify(scenarioReport.confusionMatrix,null,2)}</pre>
+            </div>}
+          </details>
+          <details data-testid="counterfactual-panel"><summary>What-if · hypothetical rule replay</summary>
+            <p>Uses a copy of the latest scalar features. No real event, model prediction, or alert is changed.</p>
+            <select aria-label="What-if condition" value={whatIfKind} onChange={event=>setWhatIfKind(event.target.value)}>
+              {WHAT_IF_KINDS.map(kind=><option key={kind}>{kind}</option>)}
+            </select>
+            <button type="button" className="button-secondary" disabled={!cameraOn}
+              onClick={()=>{try{setWhatIfReport(runtime.analyzeWhatIf(whatIfKind));}
+                catch(error){setWhatIfReport({status:error.message});}}}>Run what-if</button>
+            {whatIfReport&&<p role="status">{whatIfReport.status} · {whatIfReport.before?.state||"UNKNOWN"} → {whatIfReport.after?.state||"UNKNOWN"}
+              · {whatIfReport.after?.reason||"NO_EVIDENCE"}</p>}
+          </details>
+          <details data-testid="model-health"><summary>Model Health · runtime status</summary>
+            {modelHealthFromFeatures({window:runtime.driverIntelligence?.measurementWindow,
+              modelAvailability:runtime.driverIntelligence?.modelAvailability},
+              {phoneInferenceMs:runtime.phone?.inferenceMs}).models.map(model=><p key={model.name}>
+                {model.name}: {model.availability} · {model.validationStatus} · latency {finite(model.inferenceLatencyMs,"ms")}
+              </p>)}
+          </details>
+        </section>
         <div className="cockpit-technical-grid"><section data-testid="phone-attention-panel" className={`cockpit-card ${runtime.phoneAttention?.warning ? "phone-danger" : ""}`}><div className="card-label"><span>Điện thoại và hướng nhìn</span></div>
           <Metric label="PERCLOS" value={finite(Number.isFinite(attention.perclos)?attention.perclos*100:null,"%")} />
           <Metric label="Blink rate" value={Number.isFinite(attention.blink?.count_last_minute)?`${attention.blink.count_last_minute} / phút`:"UNKNOWN"} />
@@ -504,8 +696,14 @@ export default function CockpitView({ runtime, setupOnly }) {
           <Metric label="Gaze-to-phone" value={runtime.phoneAttention?.gazeToPhone || "UNKNOWN"} detail={PHONE_REASONS[runtime.phoneAttention?.reason] || "Chưa xác nhận được điểm nhìn trên điện thoại."} />
           <Metric label="Attention duration" value={`${finite(runtime.phoneAttention?.durationSeconds, "s")} / ${finite(runtime.phoneAttention?.thresholdSeconds ?? 2.5,"s")}`} />
           <Metric label="Phone / L2CS fusion" value={runtime.l2csGaze?.fusion?.state || "GAZE_TARGET_UNKNOWN"} detail={runtime.l2csGaze?.fusion?.reason || "target_mapping_unvalidated"} />
+          <Metric label="Phone+Gaze+Hand Engine (Shadow)" value={runtime.phoneIntelligence?.state || "NO_PHONE"} detail={(runtime.phoneIntelligence?.reason_codes || runtime.phoneIntelligence?.reasons || ["awaiting_backend_sync"]).join(" · ")} />
+          <p data-testid="phone-candidate-label"><strong>EXPERIMENTAL / NOT VALIDATED</strong> · {PHONE_CANDIDATE_LABELS[runtime.l2csGaze?.candidate?.state] || "Không đủ dữ liệu"}</p>
+          <Metric label="Candidate evidence" value={finite(runtime.l2csGaze?.candidate?.durationSeconds,"s")}
+            detail={runtime.l2csGaze?.candidate?.reason || "L2CS chưa bật hoặc chưa có frame đồng bộ."} />
+          <Metric label="Phone / gaze sync" value={finite(runtime.l2csGaze?.synchronization?.gapMs," ms")}
+            detail={runtime.l2csGaze?.synchronization?.matchedHistory ? "Đã ghép frame cùng stream" : "Chưa ghép được frame cùng stream"} />
           <Metric label="Alert status" value={runtime.phoneAttention?.warning ? "PHONE DISTRACTION WARNING" : "Chưa có cảnh báo điện thoại xác nhận"} />
-          <p>Điện thoại xuất hiện không đồng nghĩa mất tập trung. Ngưỡng 2,5 giây đang thử nghiệm.</p>
+          <p>Ứng viên 2D và thời gian quan sát không chứng minh mắt nhìn điện thoại; không phát cảnh báo thật. Điện thoại xuất hiện không đồng nghĩa mất tập trung. Ngưỡng 2,5 giây đang thử nghiệm.</p>
           <button className="button-secondary" disabled={!cameraOn || runtime.faceState.state !== "FACE_DETECTED"} onClick={runtime.calibrateGaze}>Hiệu chuẩn nhìn thẳng</button>
           <p>{runtime.gaze?.calibrating ? `Giữ mắt nhìn thẳng · ${runtime.gaze.calibrationSamples}/12 mẫu` : runtime.gaze?.calibrated ? "Iris đã hiệu chuẩn; target điện thoại chưa được xác minh." : "Nhìn thẳng, mở mắt và giữ đầu ổn định trước khi hiệu chuẩn."}</p>
           <div className="subtle-row"><span>Inference</span><b>{finite(runtime.phone.inferenceMs, " ms")}</b></div></section>
@@ -523,13 +721,14 @@ export default function CockpitView({ runtime, setupOnly }) {
 
       <ValidationPanel runtime={runtime} />
       <PhoneStudyPanel runtime={runtime} enabled={prefs.mode==='engineering' && monitorVisible} />
+      <ActiveLearningStudio runtime={runtime} enabled={prefs.mode==='engineering' && monitorVisible} />
       <section className="cockpit-card performance-strip" aria-label="Pipeline measurements">
         <span>Camera: {cameraOn ? "ON" : "OFF"} · {finite(runtime.cameraFps)} processed fps</span>
         <span>FaceMesh {finite(runtime.faceMeshFps)} / Hands {finite(runtime.hand?.fps)} / L2CS {finite(runtime.l2csGaze?.fps)} results/s</span>
         <span>YOLO TX/RX {runtime.phone.sendFps || 0}/{runtime.phone.receiveFps || 0} fps · {finite(runtime.phone.inferenceMs," ms")}</span>
         <span>Attention age {finite(attention.transport?.observation_age_ms," ms")} · Gaze HTTP {finite(runtime.l2csGaze?.performance?.medianMs," ms")}</span>
       </section>
-      </details>
+      </details>}
       <footer className="cockpit-footer">
         <section className="session-counter">
           <div>{t('savedAlerts')}</div><strong>{sessionActive || totalAlerts > 0 ? totalAlerts : "—"}</strong>

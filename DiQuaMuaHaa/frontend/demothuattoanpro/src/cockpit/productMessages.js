@@ -90,7 +90,7 @@ export const MESSAGES={
  title:['Driver Intelligence','Driver Intelligence','드라이버 인텔리전스'],subtitle:['Đồng hành cùng sự tập trung','A clearer view of driver attention','운전자 주의 상태를 명확하게'],
  prototype:['NGHIÊN CỨU & DEMO','RESEARCH & DEMO','연구 및 데모'],
  monitor:['Giám sát','Live cockpit','실시간 모니터링'],driver:['Tài xế','Driver setup','운전자 설정'],calibration:['Hiệu chuẩn','Calibration studio','보정 스튜디오'],
- sessions:['Phiên lái','Driving sessions','운전 세션'],analytics:['Báo cáo','Analytics','분석'],privacy:['Quyền riêng tư','Security & privacy','보안 및 개인정보'],settings:['Cài đặt','Settings','설정'],diagnostics:['Chẩn đoán','Diagnostics','진단'],
+ sessions:['Phiên lái','Driving sessions','운전 세션'],analytics:['Báo cáo','Analytics','분석'],privacy:['Quyền riêng tư','Security & privacy','보안 및 개인정보'],settings:['Cài đặt','Settings','설정'],diagnostics:['Chẩn đoán','Diagnostics','진단'],testCenter:['Trung tâm AI','AI Test Center','AI 테스트 센터'],
  driving:['Tập trung lái xe','Driving mode','주행 모드'],engineering:['Demo / kỹ thuật','Demo / engineering','데모 / 엔지니어링'],privateMode:['Ẩn hình ảnh','Privacy mode','개인정보 보호 모드'],
  mode:['Chế độ hiển thị','Display mode','표시 모드'],language:['Ngôn ngữ','Language','언어'],skip:['Đến nội dung chính','Skip to main content','본문으로 건너뛰기'],
  start:['Khởi động DMS','Start monitoring','모니터링 시작'],stop:['Dừng camera','Stop camera','카메라 중지'],retry:['Thử lại','Retry','다시 시도'],

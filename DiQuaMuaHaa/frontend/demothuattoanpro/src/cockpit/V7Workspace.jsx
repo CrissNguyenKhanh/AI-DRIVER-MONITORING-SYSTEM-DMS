@@ -3,6 +3,7 @@ import {useProduct} from './ProductContext.js';
 import {useLocale} from './useLocale.js';
 import {diagnosticSnapshot} from '../dms/diagnostics.js';
 import {edgeRuntimeCapabilities} from '../dms/edgeRuntime.js';
+import ModelRegistryPanel from './ModelRegistryPanel.jsx';
 function modelState(model){
   if(!model || typeof model!=='object') return 'UNKNOWN';
   if(model.enabled===false) return 'DISABLED';
@@ -66,5 +67,6 @@ export function ProductDiagnostics({runtime,health}){
     <dl className="v7-model-strip">{[['database',health?.database?.available===true?'AVAILABLE':health?.database?.available===false?'UNAVAILABLE':'UNKNOWN'],['phone',modelState(health?.models?.phone)],['hand',modelState(health?.models?.hand)],['landmark',modelState(health?.models?.landmark)]].map(([key,value])=><div key={key}><dt>{key}</dt><dd className={value==='LOADED'||value==='AVAILABLE'?'':'is-unknown'}>{value}</dd></div>)}</dl>
     <p data-testid="edge-runtime-capabilities">Edge readiness · current {edge.currentInference} · WebGPU {edge.webgpu?'AVAILABLE':'UNAVAILABLE'} · WebNN {edge.webnn?'AVAILABLE':'UNAVAILABLE'} · WebCodecs {edge.webcodecs?'AVAILABLE':'UNAVAILABLE'} · isolated {edge.crossOriginIsolated?'YES':'NO'}</p>
     <button className="button-secondary" onClick={download}>Export sanitized telemetry</button><p>{t('offlineNote')}</p>
+    <ModelRegistryPanel apiBase={runtime.apiBase} />
   </section>;
 }

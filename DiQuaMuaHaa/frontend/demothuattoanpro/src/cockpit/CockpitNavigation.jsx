@@ -4,11 +4,14 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  Car,
+  Cpu,
   Crosshair,
   Gauge,
   History,
   KeyRound,
   Menu,
+  Route,
   ScanLine,
   Settings,
   Shield,
@@ -24,6 +27,7 @@ const mainViews = [
 const moreViews = [
   ["analytics", BarChart3, true],
   ["calibration", Crosshair, true],
+  ["testCenter", Cpu, true],
   ["privacy", Shield],
   ["settings", Settings],
   ["diagnostics", Activity, true],
@@ -82,6 +86,14 @@ export default function CockpitNavigation({ view, onNavigate, restricted }) {
 
       <div className="cockpit-nav-secondary" id="cockpit-more-views" data-expanded={expanded}>
         {moreViews.map(renderView)}
+        <Link to="/adas-simulation" title="ADAS Road Video Simulation (Simulation Only)">
+          <Route className="v7-nav-icon" aria-hidden="true" strokeWidth={1.75} />
+          <span>ADAS Sim</span>
+        </Link>
+        <Link to="/demo/road-driving" title="Integrated Road Driving Simulation (Simulation Only)">
+          <Car className="v7-nav-icon" aria-hidden="true" strokeWidth={1.75} />
+          <span>Road Sim</span>
+        </Link>
         <Link to="/dms/admin/enrollment">
           <KeyRound className="v7-nav-icon" aria-hidden="true" strokeWidth={1.75} />
           <span>Admin</span>

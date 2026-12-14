@@ -52,17 +52,26 @@ export function LeftDriverHud({
   const eyeState = attention?.eye_state || "UNKNOWN";
   const mouthState = attention?.mouth?.state || "UNKNOWN";
   const distractionState = attention?.distraction?.state || "UNKNOWN";
+  const attentionState = attention?.attention_state || "UNKNOWN";
+  const headNodding = Boolean(attention?.head_pose?.candidates?.head_nodding);
   const perclosPct = Number.isFinite(attention?.perclos) ? attention.perclos * 100 : 0;
   const phoneRatioPct = Number.isFinite(phoneAttention?.durationSeconds)
     ? (phoneAttention.durationSeconds / (phoneAttention.thresholdSeconds || 2.5)) * 100
     : 0;
   const distractionPct =
-    distractionState === "DISTRACTED" ? 85 : distractionState === "WARNING" ? 50 : cameraOn ? 18 : 0;
+    distractionState === "DISTRACTED"
+      ? 90
+      : distractionState === "SHORT_GLANCE"
+        ? 45
+        : distractionState === "FORWARD" && cameraOn
+          ? 12
+          : 0;
 
   const phoneActive = phoneStatus === "PHONE_DETECTED" || Boolean(phoneAttention?.warning);
   const eyesClosed = eyeState === "CLOSED";
-  const yawning = mouthState === "YAWN";
+  const yawning = mouthState === "YAWNING";
   const distracted = distractionState === "DISTRACTED";
+  const drowsyOrHigh = attentionState === "DROWSY" || attentionState === "HIGH_RISK" || headNodding;
   const handActive = hand?.state === "HAND_DETECTED";
   const gazeValid = Boolean(l2csGaze?.valid);
 
@@ -88,7 +97,7 @@ export function LeftDriverHud({
             <ScanFace size={16} aria-hidden="true" />
             <span>Face ID</span>
           </div>
-          <div className={`hud-chip-icon ${cameraOn && !eyesClosed ? "is-active" : eyesClosed ? "is-alert" : ""}`}>
+          <div className={`hud-chip-icon ${cameraOn && eyeState === "OPEN" ? "is-active" : eyesClosed ? "is-alert" : ""}`}>
             <Eye size={16} aria-hidden="true" />
             <span>Eyes</span>
           </div>
@@ -115,7 +124,7 @@ export function LeftDriverHud({
             label="Head Distraction"
             valueLabel={cameraOn ? distractionState : "IDLE"}
             percent={distractionPct}
-            tone={distracted ? "red" : "blue"}
+            tone={distracted ? "red" : distractionState === "SHORT_GLANCE" ? "amber" : "blue"}
           />
           <SegmentedBar
             label="Drowsiness (PERCLOS)"
@@ -148,11 +157,11 @@ export function LeftDriverHud({
             </span>
             <small>Ngáp: {mouthState}</small>
           </div>
-          <div className={`hud-circle-stat ${attention?.state === "DROWSY" ? "is-alert" : sessionActive ? "is-ok" : ""}`}>
+          <div className={`hud-circle-stat ${drowsyOrHigh ? "is-alert" : attentionState === "NORMAL" && sessionActive ? "is-ok" : ""}`}>
             <span className="hud-circle-ring">
               <Moon size={15} />
             </span>
-            <small>{attention?.state || "STANDBY"}</small>
+            <small>{cameraOn ? attentionState : "STANDBY"}</small>
           </div>
         </div>
       </section>
@@ -178,9 +187,9 @@ export function LeftDriverHud({
             <Smile size={16} aria-hidden="true" />
             <span>Yawning</span>
           </div>
-          <div className={`hud-behavior-item ${distracted ? "is-warn" : ""}`}>
+          <div className={`hud-behavior-item ${distracted || headNodding ? "is-warn" : ""}`}>
             <AlertTriangle size={16} aria-hidden="true" />
-            <span>Distracted</span>
+            <span>{headNodding ? "Head Nodding" : "Distracted"}</span>
           </div>
           <div className={`hud-behavior-item ${handActive ? "is-active" : ""}`}>
             <Hand size={16} aria-hidden="true" />
@@ -246,29 +255,17 @@ export function GazeWindshieldHud({ gaze, l2csGaze, attention }) {
               <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.45" />
             </linearGradient>
           </defs>
-          {/* Windshield frame */}
           <path
             d="M 28 24 L 232 24 L 210 76 L 50 76 Z"
             fill="rgba(15, 23, 42, 0.85)"
             stroke="#2a3952"
             strokeWidth="1.5"
           />
-          {/* Active zone highlight */}
-          {isLeft && (
-            <path d="M 28 24 L 96 24 L 96 76 L 50 76 Z" fill="url(#windshieldGlow)" />
-          )}
-          {isCenter && (
-            <path d="M 96 24 L 164 24 L 164 76 L 96 76 Z" fill="url(#windshieldGlow)" />
-          )}
-          {isRight && (
-            <path d="M 164 24 L 232 24 L 210 76 L 164 76 Z" fill="url(#windshieldGlow)" />
-          )}
-          {isDown && (
-            <rect x="92" y="76" width="76" height="16" rx="4" fill="rgba(245, 158, 11, 0.4)" />
-          )}
-          {/* Rearview mirror */}
+          {isLeft && <path d="M 28 24 L 96 24 L 96 76 L 50 76 Z" fill="url(#windshieldGlow)" />}
+          {isCenter && <path d="M 96 24 L 164 24 L 164 76 L 96 76 Z" fill="url(#windshieldGlow)" />}
+          {isRight && <path d="M 164 24 L 232 24 L 210 76 L 164 76 Z" fill="url(#windshieldGlow)" />}
+          {isDown && <rect x="92" y="76" width="76" height="16" rx="4" fill="rgba(245, 158, 11, 0.4)" />}
           <rect x="112" y="29" width="36" height="9" rx="3" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-          {/* Steering wheel silhouette */}
           <circle cx="72" cy="92" r="14" fill="none" stroke="#475569" strokeWidth="2.5" />
           <line x1="58" y1="92" x2="86" y2="92" stroke="#475569" strokeWidth="2" />
           <line x1="72" y1="92" x2="72" y2="105" stroke="#475569" strokeWidth="2" />
