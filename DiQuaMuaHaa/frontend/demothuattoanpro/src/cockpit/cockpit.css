@@ -448,7 +448,7 @@
 .camera-stage video {
   width: 100% !important;
   height: 100% !important;
-  object-fit: cover !important;
+  object-fit: contain !important;
   display: block;
 }
 .camera-card-actions {
@@ -491,9 +491,13 @@
 /* ── Center Bottom 2-Column Subgrid (Gaze + 3D Head) ───────── */
 .cockpit-center-subgrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.cockpit-center-subgrid > * { min-width: 0; }
+.hud-gaze-calibration { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #b6c9d7; font-size: 11px; line-height: 1.45; }
+.hud-gaze-calibration .hud-mini-btn { flex: none; }
+.hud-status-reason { margin: 0; color: #b6c9d7; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .cockpit-center-subgrid {
     grid-template-columns: 1fr;
@@ -821,7 +825,6 @@
 }
 .cockpit-body {
   min-width: 0;
-  overflow-x: hidden;
 }
 .cockpit-grid {
   grid-template-columns: minmax(250px, 280px) minmax(0, 1fr) minmax(270px, 300px) !important;

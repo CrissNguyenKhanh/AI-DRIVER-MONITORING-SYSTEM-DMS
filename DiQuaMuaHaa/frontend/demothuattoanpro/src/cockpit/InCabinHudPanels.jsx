@@ -44,6 +44,8 @@ export function LeftDriverHud({
   sessionActive,
   cameraOn,
   attention,
+  attentionError,
+  faceState,
   phoneStatus,
   phoneAttention,
   hand,
@@ -164,6 +166,11 @@ export function LeftDriverHud({
             <small>{cameraOn ? attentionState : "STANDBY"}</small>
           </div>
         </div>
+        {cameraOn && attentionState === "UNKNOWN" && (
+          <p className="hud-status-reason" role="status">
+            Chưa đủ dữ liệu: {attentionError || attention?.reason || faceState?.reason || "đang chờ quan sát mới"}.
+          </p>
+        )}
       </section>
 
       {/* 3. Behavior Detection Grid */}
@@ -231,7 +238,7 @@ export function LeftDriverHud({
   );
 }
 
-export function GazeWindshieldHud({ gaze, l2csGaze, attention }) {
+export function GazeWindshieldHud({ gaze, l2csGaze, attention, cameraOn, faceReady, onCalibrate }) {
   const dir = (l2csGaze?.valid ? l2csGaze.direction : gaze?.direction || "UNKNOWN").toUpperCase();
   const isLeft = dir.includes("LEFT");
   const isRight = dir.includes("RIGHT");
@@ -282,6 +289,16 @@ export function GazeWindshieldHud({ gaze, l2csGaze, attention }) {
         <span>
           Iris: <b>{gaze?.direction || "UNKNOWN"}</b>
         </span>
+      </div>
+      <div className="hud-gaze-calibration" role="status">
+        <span>{gaze?.calibrating ? `Đang hiệu chuẩn (${gaze.calibrationSamples || 0}/12)`
+          : gaze?.valid ? "Iris đã hiệu chuẩn · hướng nhìn tương đối"
+            : !cameraOn ? "Bật camera để đo hướng nhìn."
+              : !faceReady ? "Cần thấy rõ một khuôn mặt và hai mắt."
+                : "Nhìn thẳng, rồi hiệu chuẩn iris để hiển thị hướng nhìn."}</span>
+        {cameraOn && faceReady && !gaze?.valid && !gaze?.calibrating && (
+          <button type="button" className="hud-mini-btn" onClick={onCalibrate}>Hiệu chuẩn nhìn thẳng</button>
+        )}
       </div>
     </section>
   );

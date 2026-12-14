@@ -354,6 +354,8 @@ export default function CockpitView({ runtime, setupOnly }) {
           sessionActive={sessionActive}
           cameraOn={cameraOn}
           attention={attention}
+          attentionError={runtime.attentionError}
+          faceState={runtime.faceState}
           phoneStatus={phoneStatus}
           phoneAttention={runtime.phoneAttention}
           hand={runtime.hand}
@@ -449,7 +451,9 @@ export default function CockpitView({ runtime, setupOnly }) {
           </p>
 
           <div className="cockpit-center-subgrid">
-            <GazeWindshieldHud gaze={runtime.gaze} l2csGaze={runtime.l2csGaze} attention={attention} />
+            <GazeWindshieldHud gaze={runtime.gaze} l2csGaze={runtime.l2csGaze} attention={attention}
+              cameraOn={cameraOn} faceReady={runtime.faceState.state === "FACE_DETECTED"}
+              onCalibrate={runtime.calibrateGaze} />
             <section className="hud-card driver-visual hud-head3d-card">
               <div className="hud-card-title">
                 <span>3D HEAD &amp; POSE</span>
@@ -468,7 +472,8 @@ export default function CockpitView({ runtime, setupOnly }) {
                   />
                 </Suspense>
               ) : (
-                <p className="hud-loading">3D Head đang tắt hoặc ở chế độ riêng tư.</p>
+                <p className="hud-loading">{privatePreview ? "3D Head ẩn trong chế độ riêng tư."
+                  : prefs.lowPower ? "3D Head tạm tắt bởi Low Power." : "3D Head đang tắt; bật trong Camera overlay controls."}</p>
               )}
               <div className="hud-windshield-meta">
                 <span>Pose: <b>{attention.direction || "UNKNOWN"}</b></span>
@@ -696,7 +701,7 @@ export default function CockpitView({ runtime, setupOnly }) {
           <Metric label="Gaze-to-phone" value={runtime.phoneAttention?.gazeToPhone || "UNKNOWN"} detail={PHONE_REASONS[runtime.phoneAttention?.reason] || "Chưa xác nhận được điểm nhìn trên điện thoại."} />
           <Metric label="Attention duration" value={`${finite(runtime.phoneAttention?.durationSeconds, "s")} / ${finite(runtime.phoneAttention?.thresholdSeconds ?? 2.5,"s")}`} />
           <Metric label="Phone / L2CS fusion" value={runtime.l2csGaze?.fusion?.state || "GAZE_TARGET_UNKNOWN"} detail={runtime.l2csGaze?.fusion?.reason || "target_mapping_unvalidated"} />
-          <Metric label="Phone+Gaze+Hand Engine (Shadow)" value={runtime.phoneIntelligence?.state || "NO_PHONE"} detail={(runtime.phoneIntelligence?.reason_codes || runtime.phoneIntelligence?.reasons || ["awaiting_backend_sync"]).join(" · ")} />
+          <Metric label="Phone+Gaze+Hand Engine (Shadow)" value={runtime.phoneIntelligence?.state || "UNKNOWN"} detail={(runtime.phoneIntelligence?.reason_codes || runtime.phoneIntelligence?.reasons || ["awaiting_backend_sync"]).join(" · ")} />
           <p data-testid="phone-candidate-label"><strong>EXPERIMENTAL / NOT VALIDATED</strong> · {PHONE_CANDIDATE_LABELS[runtime.l2csGaze?.candidate?.state] || "Không đủ dữ liệu"}</p>
           <Metric label="Candidate evidence" value={finite(runtime.l2csGaze?.candidate?.durationSeconds,"s")}
             detail={runtime.l2csGaze?.candidate?.reason || "L2CS chưa bật hoặc chưa có frame đồng bộ."} />
