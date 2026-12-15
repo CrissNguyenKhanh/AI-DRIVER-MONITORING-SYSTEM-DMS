@@ -1,5 +1,6 @@
 """Offline unit tests for the visualization-only road ADAS pipeline."""
 import base64
+import hashlib
 import tempfile
 import unittest
 from dataclasses import replace
@@ -159,6 +160,37 @@ class ModelAvailabilityTests(unittest.TestCase):
             result = pipeline.process(np.zeros((360, 640, 3), dtype=np.uint8))
             self.assertTrue(result["simulation_only"])
             self.assertEqual(result["object_detector"]["reason"], "model_missing")
+
+    def test_local_pt_requires_explicit_trust_and_matching_hash_before_loader(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "road.pt"
+            path.write_bytes(b"synthetic test bytes; never deserialized")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            loader = MagicMock(return_value=MagicMock())
+            frame = np.zeros((180, 320, 3), dtype=np.uint8)
+            for allowed, expected, reason in [
+                (False, digest, "trust_not_granted"),
+                (True, "", "sha256_required"),
+                (True, "0" * 64, "sha256_mismatch"),
+            ]:
+                config = replace(ADASConfig(), object_model_path=path,
+                                 allow_trusted_pt_models=allowed,
+                                 object_model_sha256=expected)
+                detector = RoadObjectDetector(config, model_loader=loader)
+                if reason != "sha256_mismatch":
+                    self.assertEqual(detector.status()["reason"], reason)
+                detections, status = detector.detect(frame)
+                self.assertEqual(detections, [])
+                self.assertEqual(status["reason"], reason)
+                loader.assert_not_called()
+                result = ADASPipeline(config, obstacle_detector=detector).process(frame)
+                self.assertTrue(result["simulation_only"])
+                self.assertEqual(result["risk"]["level"], "UNCERTAIN")
+            reviewed = replace(ADASConfig(), object_model_path=path,
+                               allow_trusted_pt_models=True,
+                               object_model_sha256=digest)
+            self.assertTrue(RoadObjectDetector(reviewed, model_loader=loader).ensure_loaded())
+            loader.assert_called_once_with(str(path))
 
 
 class ADASApiTests(unittest.TestCase):

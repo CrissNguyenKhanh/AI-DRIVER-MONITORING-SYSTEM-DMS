@@ -28,7 +28,7 @@ class SimulatedPathPlanner:
             return "UNKNOWN"
         if not risk.get("obstacles") or risk.get("level") == "LOW":
             return "KEEP_LANE"
-        if risk.get("level") == "MEDIUM" or not risk.get("corridor_blocked"):
+        if risk.get("level") in ("CAUTION", "MEDIUM") or not risk.get("corridor_blocked"):
             return "SLOW_DOWN"
 
         side_risk = risk.get("side_risk") or {}
@@ -58,9 +58,9 @@ class SimulatedPathPlanner:
 
     def visualize(self, decision: str, lane: dict[str, Any]) -> dict[str, Any]:
         center = lane.get("lane_center") or []
-        target_x = center[1]["x"] if len(center) == 2 else 0.5
+        target_x = center[-1]["x"] if len(center) >= 2 else 0.5
         start = (0.5, 0.96)
-        end_y = center[1]["y"] if len(center) == 2 else 0.55
+        end_y = center[-1]["y"] if len(center) >= 2 else 0.55
         stop_marker = None
 
         if decision == "SHIFT_LEFT":

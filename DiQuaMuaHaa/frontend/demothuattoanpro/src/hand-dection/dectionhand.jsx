@@ -7,7 +7,8 @@ import HandQuickAppsMenu, {
   HAND_LABEL_CLOSES_MENU,
   HAND_LABEL_OPENS_MENU,
 } from "../systeamdetectface/HandQuickAppsMenu";
-import { createCameraSession } from "../utils/cameraSession.js";
+import { acquireDmsCameraLease, createCameraSession } from "../utils/cameraSession.js";
+import { dmsAuthHeaders } from "../utils/authApi.js";
 
 const API_INTERVAL_MS = 1000; // ms, tần suất gọi API khi webcam bật
 
@@ -140,6 +141,7 @@ function DectionHand() {
 
   useEffect(() => {
     const camera = createCameraSession({
+      acquireLease: () => acquireDmsCameraLease(navigator.locks),
       getUserMedia: (constraints) =>
         navigator.mediaDevices.getUserMedia(constraints),
       getVideo: () => videoRef.current,
@@ -156,12 +158,12 @@ function DectionHand() {
       onError: setErrorMsg,
     });
     cameraRef.current = camera;
-    camera.start();
     return () => {
       camera.dispose();
       cameraRef.current = null;
     };
   }, []);
+  useEffect(() => { cameraRef.current?.syncVideo(); });
 
   // Gọi API hand liên tục khi webcam đang bật
   useEffect(() => {
@@ -196,9 +198,9 @@ function DectionHand() {
           {
             method: "POST",
             signal: controller.signal,
-            headers: {
+            headers: dmsAuthHeaders({
               "Content-Type": "application/json",
-            },
+            }),
             body: JSON.stringify({ image: imageBase64 }),
           },
         );

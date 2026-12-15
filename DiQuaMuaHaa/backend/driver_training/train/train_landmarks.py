@@ -14,8 +14,11 @@ Cách dùng (từ thư mục backend):
     cd backend
     python -m driver_training.train.train_landmarks
 
-Sau khi train xong, model sẽ được lưu tại:
-    backend/driver_training/models/landmark_model.pkl
+Mặc định chỉ tạo candidate tại:
+    backend/driver_training/models/landmark_model.candidate.pkl
+
+Training bắt buộc có landmarks_manifest.csv với subject_id/session_id để
+train/validation/test không chứa các frame gần nhau của cùng phiên.
 
 File .pkl chứa một dict:
     {
@@ -27,13 +30,15 @@ File .pkl chứa một dict:
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
 import joblib
 import numpy as np
 from sklearn.metrics import classification_report, confusion_matrix
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -45,7 +50,82 @@ except ImportError:
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL_PATH = ROOT_DIR / "models" / "landmark_model.pkl"
+PRODUCTION_MODEL_PATH = ROOT_DIR / "models" / "landmark_model.pkl"
+DEFAULT_MODEL_PATH = ROOT_DIR / "models" / "landmark_model.candidate.pkl"
+DEFAULT_GROUPS_PATH = ROOT_DIR / "collect" / "data" / "landmarks_manifest.csv"
+REQUIRED_LABELS = frozenset({"safe", "drowsy", "yawning"})
+
+
+def load_group_manifest(path: Path, expected_rows: int) -> np.ndarray:
+    """Load one subject/session group per CSV row to prevent frame leakage."""
+
+    if not path.is_file():
+        raise ValueError(
+            f"Missing group manifest: {path}. Expected columns subject_id and "
+            "session_id with one row per landmark CSV sample. Random frame splits "
+            "are intentionally disabled because adjacent webcam frames leak."
+        )
+    groups: list[str] = []
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        required = {"subject_id", "session_id"}
+        if not required.issubset(reader.fieldnames or []):
+            raise ValueError("Group manifest must contain subject_id and session_id")
+        for row in reader:
+            subject = (row.get("subject_id") or "").strip()
+            session = (row.get("session_id") or "").strip()
+            if not subject or not session:
+                raise ValueError("Group manifest contains an empty subject/session")
+            groups.append(f"{subject}/{session}")
+    if len(groups) != expected_rows:
+        raise ValueError(
+            f"Group manifest rows ({len(groups)}) do not match samples ({expected_rows})"
+        )
+    if len(set(groups)) < 3:
+        raise ValueError("At least 3 independent subject/session groups are required")
+    return np.asarray(groups)
+
+
+def grouped_train_val_test_split(
+    X: np.ndarray,
+    y: np.ndarray,
+    groups: np.ndarray,
+    *,
+    holdout_size: float,
+    random_state: int,
+) -> tuple[np.ndarray, ...]:
+    """Create deterministic 70/15/15-ish group-exclusive partitions."""
+
+    outer = GroupShuffleSplit(
+        n_splits=1, test_size=holdout_size, random_state=random_state
+    )
+    train_idx, holdout_idx = next(outer.split(X, y, groups))
+    holdout_groups = groups[holdout_idx]
+    if len(set(holdout_groups)) < 2:
+        raise ValueError("Holdout needs at least 2 groups for validation and test")
+    inner = GroupShuffleSplit(n_splits=1, test_size=0.5, random_state=random_state)
+    val_rel, test_rel = next(
+        inner.split(X[holdout_idx], y[holdout_idx], holdout_groups)
+    )
+    val_idx = holdout_idx[val_rel]
+    test_idx = holdout_idx[test_rel]
+    expected_classes = set(np.unique(y))
+    for name, indices in (("train", train_idx), ("validation", val_idx), ("test", test_idx)):
+        missing = expected_classes - set(np.unique(y[indices]))
+        if missing:
+            raise ValueError(
+                f"{name} split is missing class ids {sorted(missing)}; collect more "
+                "independent subjects/sessions for every class"
+            )
+    return train_idx, val_idx, test_idx
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def build_model(random_state: int = 42) -> Pipeline:
@@ -77,8 +157,10 @@ def build_model(random_state: int = 42) -> Pipeline:
 def train_landmark_model(
     csv_path: Path | str = DEFAULT_CSV_PATH,
     model_path: Path | str = DEFAULT_MODEL_PATH,
-    test_size: float = 0.2,
+    groups_path: Path | str = DEFAULT_GROUPS_PATH,
+    holdout_size: float = 0.3,
     random_state: int = 42,
+    allow_production_output: bool = False,
 ) -> Tuple[Pipeline, Dict[str, int]]:
     """
     Train model landmark từ CSV và lưu ra file .pkl.
@@ -88,6 +170,15 @@ def train_landmark_model(
     """
     csv_path = Path(csv_path)
     model_path = Path(model_path)
+    groups_path = Path(groups_path)
+    if (
+        model_path.resolve() == PRODUCTION_MODEL_PATH.resolve()
+        and not allow_production_output
+    ):
+        raise ValueError(
+            "Refusing to overwrite the runtime model. Train a candidate, benchmark "
+            "it on an independent test set, then promote it explicitly."
+        )
     model_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"🔎 Đọc dữ liệu landmarks từ: {csv_path}")
@@ -101,17 +192,29 @@ def train_landmark_model(
     if X.shape[0] < 50:
         print("⚠ Dữ liệu quá ít (< 50 mẫu). Nên thu thêm trước khi train.")
 
-    # Nếu chỉ có 1 class → không train, tránh model luôn dự đoán 1 nhãn
-    if len(label_to_idx) < 2:
+    missing_labels = REQUIRED_LABELS - set(label_to_idx)
+    if missing_labels:
         raise ValueError(
-            "Dataset landmarks chỉ có 1 class. Hãy thu thêm dữ liệu cho ít nhất 2 trạng thái "
-            "(ví dụ 'safe' và 'drowsy'), mỗi class ~50 mẫu trở lên trước khi train."
+            "Dataset cannot produce the requested DMS candidate; missing labels: "
+            f"{sorted(missing_labels)}"
         )
 
-    # Cân bằng dataset bằng cách oversample các class ít mẫu hơn class lớn nhất.
-    # Áp dụng cho tất cả label hiện có (safe, drowsy, angry, stressed, ...)
+    groups = load_group_manifest(groups_path, X.shape[0])
+    train_idx, val_idx, test_idx = grouped_train_val_test_split(
+        X,
+        y,
+        groups,
+        holdout_size=holdout_size,
+        random_state=random_state,
+    )
+    X_train, y_train = X[train_idx], y[train_idx]
+    X_val, y_val = X[val_idx], y[val_idx]
+    X_test, y_test = X[test_idx], y[test_idx]
+
+    # Oversample the training partition only. Oversampling before splitting leaks
+    # duplicate frames into validation/test and inflates metrics.
     idx_to_label = {v: k for k, v in label_to_idx.items()}
-    counts = {idx: int((y == idx).sum()) for idx in idx_to_label.keys()}
+    counts = {idx: int((y_train == idx).sum()) for idx in idx_to_label.keys()}
     max_count = max(counts.values())
 
     print("📈 Phân bố trước khi oversample:")
@@ -119,37 +222,32 @@ def train_landmark_model(
         print(f"   - {idx_to_label[idx]:<10}: {c}")
 
     rng = np.random.RandomState(random_state)
-    X_list = [X]
-    y_list = [y]
+    X_list = [X_train]
+    y_list = [y_train]
 
     for idx, c in counts.items():
         if c == 0:
             continue
         if c < max_count:
             need = max_count - c
-            src_indices = np.where(y == idx)[0]
+            src_indices = np.where(y_train == idx)[0]
             extra_idx = rng.choice(src_indices, size=int(need), replace=True)
-            X_list.append(X[extra_idx])
-            y_list.append(y[extra_idx])
+            X_list.append(X_train[extra_idx])
+            y_list.append(y_train[extra_idx])
             print(
                 f"   Oversample {idx_to_label[idx]}: +{len(extra_idx)} mẫu "
                 f"→ {c + len(extra_idx)} (cân bằng với class lớn nhất)"
             )
 
     if len(X_list) > 1:
-        X = np.vstack(X_list)
-        y = np.concatenate(y_list)
-        print(f"   Tổng sau oversample: {len(y)} mẫu")
+        X_train = np.vstack(X_list)
+        y_train = np.concatenate(y_list)
+        print(f"   Tổng train sau oversample: {len(y_train)} mẫu")
 
-    X_train, X_val, y_train, y_val = train_test_split(
-        X,
-        y,
-        test_size=test_size,
-        random_state=random_state,
-        stratify=y if len(np.unique(y)) > 1 else None,
+    print(
+        f"📊 Train: {X_train.shape[0]} | Val: {X_val.shape[0]} | "
+        f"Test: {X_test.shape[0]} samples (group-exclusive)"
     )
-
-    print(f"📊 Train: {X_train.shape[0]} mẫu  |  Val: {X_val.shape[0]} mẫu")
 
     model = build_model(random_state=random_state)
 
@@ -157,25 +255,50 @@ def train_landmark_model(
     model.fit(X_train, y_train)
     print("✅ Train xong.")
 
-    # Đánh giá trên tập validation
-    y_pred = model.predict(X_val)
-    print("\n=== REPORT TRÊN TẬP VAL ===")
-    print(
-        classification_report(
-            y_val,
-            y_pred,
-            target_names=[k for k, _ in sorted(label_to_idx.items(), key=lambda kv: kv[1])],
+    target_names = [
+        key for key, _ in sorted(label_to_idx.items(), key=lambda item: item[1])
+    ]
+    evaluation: dict[str, Any] = {}
+    for split_name, split_X, split_y in (
+        ("validation", X_val, y_val),
+        ("test", X_test, y_test),
+    ):
+        prediction = model.predict(split_X)
+        report = classification_report(
+            split_y,
+            prediction,
+            target_names=target_names,
             digits=3,
+            output_dict=True,
+            zero_division=0,
         )
-    )
-
-    print("Confusion matrix:")
-    print(confusion_matrix(y_val, y_pred))
+        matrix = confusion_matrix(split_y, prediction).tolist()
+        evaluation[split_name] = {"report": report, "confusion_matrix": matrix}
+        print(f"\n=== {split_name.upper()} REPORT ===")
+        print(
+            classification_report(
+                split_y,
+                prediction,
+                target_names=target_names,
+                digits=3,
+                zero_division=0,
+            )
+        )
+        print("Confusion matrix:")
+        print(np.asarray(matrix))
 
     # Lưu model + mapping
     artifact: Dict[str, Any] = {
         "model": model,
         "label_to_idx": label_to_idx,
+        "metadata": {
+            "artifact_status": "candidate",
+            "random_state": random_state,
+            "dataset_sha256": _sha256(csv_path),
+            "group_manifest_sha256": _sha256(groups_path),
+            "split": "subject_session_grouped",
+            "evaluation": evaluation,
+        },
     }
     joblib.dump(artifact, model_path)
     print(f"\n💾 Đã lưu model vào: {model_path}")
@@ -195,13 +318,19 @@ def parse_args() -> argparse.Namespace:
         "--output",
         type=str,
         default=str(DEFAULT_MODEL_PATH),
-        help="Đường dẫn file .pkl để lưu model",
+        help="Đường dẫn candidate .pkl; mặc định không ghi đè model runtime",
     )
     parser.add_argument(
-        "--test-size",
+        "--groups",
+        type=str,
+        default=str(DEFAULT_GROUPS_PATH),
+        help="CSV subject_id,session_id có một hàng cho mỗi mẫu landmark",
+    )
+    parser.add_argument(
+        "--holdout-size",
         type=float,
-        default=0.2,
-        help="Tỷ lệ data dùng cho validation (default: 0.2)",
+        default=0.3,
+        help="Tỷ lệ group dành cho validation + test (default: 0.3)",
     )
     parser.add_argument(
         "--seed",
@@ -217,7 +346,8 @@ def main() -> None:
     train_landmark_model(
         csv_path=args.csv_path,
         model_path=args.output,
-        test_size=args.test_size,
+        groups_path=args.groups,
+        holdout_size=args.holdout_size,
         random_state=args.seed,
     )
 

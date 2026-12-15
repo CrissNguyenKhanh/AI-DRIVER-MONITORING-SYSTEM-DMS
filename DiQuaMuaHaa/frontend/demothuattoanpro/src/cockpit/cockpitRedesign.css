@@ -1,0 +1,889 @@
+/* ============================================================
+   SafeDrive AI — Unified Automotive Cockpit Layout & Shell CSS
+   Built strictly on SafeDrive Design System tokens (#0B1018 / #121A25 / #192431 / #283544 / #55D6BE)
+   ============================================================ */
+
+.v7-cockpit.sd-cockpit {
+  --bg: var(--sd-bg-base);
+  --panel: var(--sd-bg-surface);
+  --line: var(--sd-border);
+  --muted: var(--sd-text-secondary);
+  --text: var(--sd-text-primary);
+  --cyan: var(--sd-accent);
+  --success: var(--sd-normal);
+  --amber: var(--sd-warning);
+  --red: var(--sd-critical);
+  --radius: var(--sd-radius-lg);
+  --elevation: var(--sd-shadow-md);
+  background: var(--sd-bg-base) !important;
+  color: var(--sd-text-primary);
+  font-family: var(--sd-font-sans);
+  min-height: 100dvh;
+}
+
+/* ── 1. Desktop Application Shell Grid ──────────────────────── */
+@media (min-width: 1024px) {
+  .v7-cockpit.sd-cockpit {
+    display: grid !important;
+    grid-template-columns: var(--sd-sidebar-expanded) minmax(0, 1fr) !important;
+    transition: grid-template-columns var(--sd-motion-base);
+  }
+  .v7-cockpit.sd-cockpit[data-sidebar-collapsed="true"] {
+    grid-template-columns: var(--sd-sidebar-collapsed) minmax(0, 1fr) !important;
+  }
+  .v7-cockpit.sd-cockpit .cockpit-body {
+    padding: 14px 20px 28px !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}
+
+/* ── 2. Grouped Collapsible Sidebar ─────────────────────────── */
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  padding: 14px 10px !important;
+  background: #0D141F !important;
+  border-right: 1px solid var(--sd-border) !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: var(--sd-z-sticky);
+}
+
+.sd-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--sd-border-muted);
+}
+
+.v7-cockpit.sd-cockpit .cockpit-brand {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 0 !important;
+  min-width: 0;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--sd-border-accent);
+  background: var(--sd-accent-bg);
+  color: var(--sd-accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-brand-copy {
+  display: grid !important;
+  min-width: 0;
+  line-height: 1.15;
+}
+.v7-cockpit.sd-cockpit .cockpit-brand-copy strong {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--sd-text-primary);
+  white-space: nowrap;
+}
+.v7-cockpit.sd-cockpit .cockpit-brand-copy span {
+  font-size: 0.65rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sd-accent);
+}
+
+.sd-sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  border-radius: var(--sd-radius-xs) !important;
+  border: 1px solid var(--sd-border) !important;
+  background: var(--sd-bg-surface) !important;
+  color: var(--sd-text-secondary) !important;
+  flex-shrink: 0;
+}
+.sd-sidebar-collapse-btn:hover {
+  background: var(--sd-bg-elevated) !important;
+  color: var(--sd-text-primary) !important;
+  border-color: var(--sd-border-strong) !important;
+}
+
+.sd-mobile-nav-bar {
+  display: none !important;
+}
+
+.sd-sidebar-groups {
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.sd-nav-group {
+  display: grid;
+  gap: 4px;
+}
+
+.sd-nav-group-label {
+  padding: 0 10px 2px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sd-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sd-nav-group-items {
+  display: grid;
+  gap: 2px;
+}
+
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .sd-nav-item {
+  position: relative;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 38px !important;
+  padding: 8px 10px !important;
+  border-radius: var(--sd-radius-sm) !important;
+  border: 1px solid transparent !important;
+  background: transparent;
+  color: var(--sd-text-secondary) !important;
+  font-size: 0.84rem !important;
+  font-weight: 500;
+  text-decoration: none;
+  text-align: left;
+  transition: background-color var(--sd-motion-fast), color var(--sd-motion-fast), border-color var(--sd-motion-fast);
+}
+
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .sd-nav-item:hover:not(:disabled) {
+  background: var(--sd-bg-elevated) !important;
+  color: var(--sd-text-primary) !important;
+}
+
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .sd-nav-item.is-active,
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .sd-nav-item[aria-current="page"] {
+  background: var(--sd-accent-bg) !important;
+  border-color: var(--sd-border-accent) !important;
+  color: var(--sd-accent) !important;
+  font-weight: 600;
+}
+
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .sd-nav-label {
+  font-size: 0.83rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: none !important;
+}
+
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar .v7-nav-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+/* Collapsed sidebar mode on desktop */
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-sidebar-top {
+  flex-direction: column;
+  padding: 0 0 10px;
+}
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .cockpit-brand-copy,
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-nav-group-label,
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-nav-label {
+  display: none !important;
+}
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-nav-group {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sd-border-muted);
+}
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-nav-group:last-child {
+  border-bottom: 0;
+}
+.v7-cockpit.sd-cockpit .sd-cockpit-sidebar.is-collapsed .sd-nav-item {
+  justify-content: center !important;
+  padding: 9px 0 !important;
+}
+
+/* Mobile & Tablet Navigation (<1024px) */
+@media (max-width: 1023px) {
+  .v7-cockpit.sd-cockpit {
+    display: block !important;
+  }
+  .v7-cockpit.sd-cockpit .sd-cockpit-sidebar {
+    position: static;
+    height: auto;
+    max-height: none;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--sd-border) !important;
+    padding: 10px 14px !important;
+    overflow: visible;
+  }
+  .sd-sidebar-top {
+    border-bottom: 0;
+    padding: 0;
+  }
+  .sd-sidebar-collapse-btn {
+    display: none !important;
+  }
+  .sd-mobile-nav-bar {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sd-mobile-nav-bar .sd-nav-item {
+    justify-content: center !important;
+    padding: 8px 6px !important;
+  }
+  .sd-sidebar-groups {
+    display: none;
+    padding-top: 10px;
+    border-top: 1px solid var(--sd-border-muted);
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+  .sd-sidebar-groups[data-expanded="true"] {
+    display: grid;
+  }
+  .v7-cockpit.sd-cockpit .cockpit-body {
+    padding: 14px 14px 24px !important;
+  }
+}
+
+/* ── 3. Clean Top Header Bar ────────────────────────────────── */
+.v7-cockpit.sd-cockpit .sd-cockpit-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 0 0 12px !important;
+  margin-bottom: 14px !important;
+  border-bottom: 1px solid var(--sd-border-muted) !important;
+}
+
+.sd-header-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.v7-cockpit.sd-cockpit .sd-header-left h1 {
+  margin: 0 !important;
+  font-size: clamp(1.1rem, 1.55vw, 1.38rem) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+  color: var(--sd-text-primary) !important;
+  line-height: 1.2 !important;
+}
+
+.sd-header-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sd-header-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--sd-radius-full);
+  border: 1px solid var(--sd-border);
+  background: var(--sd-bg-surface);
+  color: var(--sd-text-secondary);
+  font-size: 0.74rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sd-header-pill[data-tone="normal"] {
+  border-color: rgba(52, 211, 153, 0.36);
+  background: var(--sd-emerald-bg);
+  color: var(--sd-normal);
+}
+.sd-header-pill[data-tone="accent"] {
+  border-color: var(--sd-border-accent);
+  background: var(--sd-accent-bg);
+  color: var(--sd-accent);
+}
+.sd-header-pill[data-tone="warning"] {
+  border-color: var(--sd-amber-border);
+  background: var(--sd-amber-bg);
+  color: var(--sd-warning);
+}
+
+.v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary).sd-btn-sm {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 0.78rem;
+}
+.v7-cockpit.sd-cockpit .button-primary:disabled,
+.v7-cockpit.sd-cockpit .button-secondary:disabled {
+  opacity: 0.38 !important;
+  filter: saturate(0.25);
+  cursor: not-allowed !important;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-preferences .sd-header-select-wrap,
+.sd-header-select-wrap {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 0 8px 0 10px !important;
+  min-height: 36px !important;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid var(--sd-border);
+  background: var(--sd-bg-surface);
+  color: var(--sd-text-secondary);
+  font-size: 0.76rem;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-preferences .sd-header-select-wrap span {
+  white-space: nowrap;
+  font-size: 0.74rem;
+  color: var(--sd-text-muted);
+}
+
+.v7-cockpit.sd-cockpit .sd-header-select-wrap select {
+  min-height: 32px !important;
+  padding: 4px 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--sd-text-primary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.v7-cockpit.sd-cockpit .sd-header-select-wrap select option {
+  background: var(--sd-bg-surface);
+  color: var(--sd-text-primary);
+}
+
+.sd-header-icon-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: var(--sd-radius-sm) !important;
+  border: 1px solid var(--sd-border) !important;
+  background: var(--sd-bg-surface) !important;
+  color: var(--sd-text-secondary) !important;
+}
+.sd-header-icon-btn:hover:not(:disabled) {
+  background: var(--sd-bg-elevated) !important;
+  color: var(--sd-text-primary) !important;
+  border-color: var(--sd-border-strong) !important;
+}
+
+/* ── 4. Primary Driver Cockpit 2-Column Workspace ─────────────── */
+.v7-cockpit.sd-cockpit .sd-cockpit-primary-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.58fr) minmax(320px, 0.92fr) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+
+@media (max-width: 1180px) {
+  .v7-cockpit.sd-cockpit .sd-cockpit-primary-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr) !important;
+    gap: 14px !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .v7-cockpit.sd-cockpit .sd-cockpit-primary-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+.sd-cockpit-main-col,
+.sd-cockpit-side-col {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+
+/* ── 5. Camera Panel & Overlay Controls Popover ─────────────── */
+.v7-cockpit.sd-cockpit .monitor-camera-card {
+  background: var(--sd-bg-surface) !important;
+  border: 1px solid var(--sd-border) !important;
+  border-radius: var(--sd-radius-lg) !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  box-shadow: var(--sd-shadow-md);
+}
+
+.v7-cockpit.sd-cockpit .camera-card-header {
+  position: relative;
+  z-index: 60;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--sd-border-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.v7-cockpit.sd-cockpit .camera-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--sd-accent-bg);
+  border: 1px solid var(--sd-border-accent);
+  color: var(--sd-accent);
+}
+
+.v7-cockpit.sd-cockpit .camera-card-header h2 {
+  font-size: 0.92rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  text-transform: none !important;
+  color: var(--sd-text-primary) !important;
+}
+
+.sd-camera-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  position: relative;
+}
+
+.v7-cockpit.sd-cockpit .camera-stage {
+  aspect-ratio: 16 / 9;
+  min-height: 280px !important;
+  max-height: clamp(330px, 50vh, 520px) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #06090F !important;
+}
+
+/* Preserve Codex object-fit: contain invariant */
+.v7-cockpit.sd-cockpit .camera-stage video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+}
+
+.v7-cockpit.sd-cockpit .camera-card-actions {
+  padding: 10px 14px !important;
+  border-top: 1px solid var(--sd-border-muted);
+  background: rgba(11, 16, 24, 0.45);
+  border-radius: 0 0 var(--sd-radius-lg) var(--sd-radius-lg);
+}
+
+/* Compact Overlay Controls Menu */
+.sd-overlay-menu-wrap {
+  position: relative;
+  z-index: 65;
+}
+
+.v7-cockpit.sd-cockpit .sd-overlay-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, 88vw);
+  z-index: 120;
+  background: #192431 !important;
+  border: 1px solid #3A4B5E !important;
+  border-radius: var(--sd-radius-md);
+  padding: 12px 14px;
+  box-shadow: 0 18px 44px rgba(2, 6, 12, 0.72);
+  color: var(--sd-text-primary);
+  display: grid !important;
+  gap: 10px;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.sd-overlay-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sd-text-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.sd-overlay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.sd-overlay-grid label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: var(--sd-text-primary);
+  cursor: pointer;
+}
+
+.sd-overlay-select-row {
+  display: grid;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--sd-text-secondary);
+}
+
+/* ── 6. Behavioral Monitoring 8-Item Grid ───────────────────── */
+.sd-behavior-section {
+  background: var(--sd-bg-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-lg);
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.sd-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sd-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sd-text-primary);
+}
+.sd-section-title svg {
+  color: var(--sd-accent);
+}
+
+.sd-behavior-grid-8 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 1120px) {
+  .sd-behavior-grid-8 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sd-behavior-tile {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--sd-radius-md);
+  background: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border);
+  min-width: 0;
+  transition: border-color var(--sd-motion-fast), background-color var(--sd-motion-fast);
+}
+
+.sd-behavior-tile[data-tone="normal"] {
+  border-color: rgba(52, 211, 153, 0.32);
+}
+.sd-behavior-tile[data-tone="info"],
+.sd-behavior-tile[data-tone="shadow"] {
+  border-color: var(--sd-info-border);
+  background: rgba(96, 165, 250, 0.06);
+}
+.sd-behavior-tile[data-tone="warning"] {
+  border-color: var(--sd-amber-border);
+  background: rgba(251, 191, 36, 0.07);
+}
+.sd-behavior-tile[data-tone="critical"] {
+  border-color: var(--sd-red-border);
+  background: rgba(248, 113, 113, 0.09);
+}
+.sd-behavior-tile[data-tone="disabled"] {
+  opacity: 0.65;
+}
+
+.sd-behavior-tile-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--sd-text-secondary);
+}
+
+.sd-behavior-tile-top > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sd-behavior-tile-value {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--sd-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sd-behavior-tile-meta {
+  font-size: 0.7rem;
+  color: var(--sd-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 7. Right Column Cards: Driver Status, 3D Head, Hand Entry ─ */
+.v7-cockpit.sd-cockpit .cockpit-card,
+.v7-cockpit.sd-cockpit .hud-card {
+  background: var(--sd-bg-surface) !important;
+  border: 1px solid var(--sd-border) !important;
+  border-radius: var(--sd-radius-lg) !important;
+  padding: 14px 16px !important;
+  box-shadow: var(--sd-shadow-sm);
+}
+
+/* 3D Head Prominent Card */
+.sd-head3d-card {
+  display: grid;
+  gap: 10px;
+}
+
+.sd-head3d-stage {
+  border-radius: var(--sd-radius-md);
+  border: 1px solid var(--sd-border-muted);
+  background: radial-gradient(circle at 50% 42%, #182534 0%, #0D141E 78%);
+  overflow: hidden;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-top: 0;
+  padding: 6px 8px;
+  border-top: 1px solid var(--sd-border-muted);
+  overflow-x: auto;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls .hud-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls .hud-mini-check {
+  gap: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sd-head3d-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sd-head3d-metric {
+  padding: 6px 8px;
+  border-radius: var(--sd-radius-xs);
+  background: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border-muted);
+  display: grid;
+  gap: 2px;
+}
+
+.sd-head3d-metric span {
+  font-size: 0.66rem;
+  color: var(--sd-text-muted);
+  text-transform: uppercase;
+}
+.sd-head3d-metric strong {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--sd-text-primary);
+}
+
+/* Virtual Hand Entry Card */
+.sd-hand-entry-card {
+  display: grid;
+  gap: 10px;
+}
+
+.sd-hand-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-hand-status-line {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--sd-radius-sm);
+  background: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border-muted);
+  font-size: 0.78rem;
+  color: var(--sd-text-secondary);
+  line-height: 1.45;
+}
+
+/* Gesture Guide SVG Grid */
+.sd-gesture-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.sd-gesture-guide-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--sd-radius-md);
+  background: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border);
+}
+
+.sd-gesture-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sd-gesture-svg-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--sd-accent-bg);
+  border: 1px solid var(--sd-border-accent);
+  color: var(--sd-accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sd-gesture-guide-item strong {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--sd-text-primary);
+}
+.sd-gesture-guide-item small {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--sd-text-secondary);
+  line-height: 1.4;
+}
+
+/* Phone Model Comparison Card in AI Test Center */
+.sd-phone-compare-card {
+  background: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-md);
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.sd-phone-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .sd-phone-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sd-phone-model-box {
+  background: var(--sd-bg-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.sd-phone-model-box dl {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+.sd-phone-model-box dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sd-phone-model-box dt { color: var(--sd-text-muted); }
+.sd-phone-model-box dd { margin: 0; color: var(--sd-text-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Strict User Mode clarity: keep primary 3D Head visible, hide engineering-only panels */
+.v7-cockpit.sd-cockpit.mode-driving .sd-engineering-only {
+  display: none !important;
+}
+.v7-cockpit.sd-cockpit.mode-driving .sd-head3d-card {
+  display: grid !important;
+}

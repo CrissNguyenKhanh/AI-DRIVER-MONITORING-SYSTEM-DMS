@@ -1,0 +1,9 @@
+{
+  "name": "SafeDrive AI Cockpit",
+  "short_name": "SafeDrive",
+  "start_url": "/test3",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B1018",
+  "theme_color": "#0B1018"
+}

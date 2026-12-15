@@ -1,0 +1,12 @@
+{
+    "hardware": "Kaggle CPU",
+    "input_size": [
+        640,
+        480
+    ],
+    "iterations": 100,
+    "benchmark_type": "no_hand_image",
+    "mean_latency_ms": 21.131487700009757,
+    "p95_latency_ms": 21.697434049968933,
+    "theoretical_fps": 47.32274481552656
+}

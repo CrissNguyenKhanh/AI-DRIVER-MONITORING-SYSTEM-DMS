@@ -12,14 +12,15 @@ import { getDmsApiBase } from "../config/apiEndpoints";
 import {
   clearDmsAuthSession,
   dmsAuthHeaders,
-  getDmsAuthToken,
 } from "../utils/authApi";
+import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
 import {
   ADAS_CAPTURE_MAX_WIDTH,
   decisionLabel,
   shouldSubmitAdasFrame,
 } from "./adasFrameScheduler";
 import "./ADASSimulation.css";
+import { depthLabel, isCurrentAdasResult, objectLabel } from "./adasPresentation";
 
 const API_BASE = getDmsApiBase();
 const DEMO_VIDEO_PATH = "/samples/road_demo.mp4";
@@ -75,11 +76,11 @@ function drawOverlay(canvas, video, analysis) {
   };
 
   const corridor = analysis.lane?.corridor || [];
-  if (corridor.length === 4) {
+  if (corridor.length >= 4) {
     const riskColor =
       analysis.risk?.level === "HIGH"
         ? "rgba(255, 55, 85, 0.23)"
-        : analysis.risk?.level === "MEDIUM"
+        : ["CAUTION", "MEDIUM"].includes(analysis.risk?.level)
           ? "rgba(255, 190, 55, 0.18)"
           : "rgba(29, 255, 178, 0.13)";
     context.save();
@@ -114,15 +115,17 @@ function drawOverlay(canvas, video, analysis) {
     context.lineWidth = danger ? 4 : 3;
     context.strokeRect(x, y, width, height);
     context.fillStyle = "rgba(3, 10, 18, 0.82)";
-    context.fillRect(x, Math.max(rect.y, y - 24), Math.max(112, width), 24);
+    const label = objectLabel(item);
+    context.fillRect(x, Math.max(rect.y, y - 24), Math.min(rect.width, Math.max(160, label.length * 7)), 24);
     context.fillStyle = color;
     context.font = "700 12px system-ui";
     context.fillText(
-      `${String(item.class || "OBJECT").toUpperCase()} ${Math.round((item.confidence || 0) * 100)}%`,
+      label,
       x + 6,
       Math.max(rect.y + 16, y - 7),
     );
     context.restore();
+    strokePath(item.history, "rgba(87,216,255,.55)", 1);
   }
 
   const path = analysis.planned_path?.points || [];
@@ -163,6 +166,7 @@ function riskClass(level) {
 }
 
 export default function ADASSimulation() {
+  const dmsSession = useDmsSessionContext();
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const captureCanvasRef = useRef(null);
@@ -175,6 +179,8 @@ export default function ADASSimulation() {
   const runIdRef = useRef(0);
   const objectUrlRef = useRef(null);
   const analysisRef = useRef(null);
+  const streamIdRef = useRef(null);
+  const lastResponseAtRef = useRef(0);
 
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceName, setSourceName] = useState("No road video selected");
@@ -182,7 +188,9 @@ export default function ADASSimulation() {
   const [status, setStatus] = useState("IDLE");
   const [analysis, setAnalysis] = useState(null);
   const [error, setError] = useState("");
-  const hasAuth = Boolean(getDmsAuthToken());
+  const [debug, setDebug] = useState(false);
+  const [showDepth, setShowDepth] = useState(false);
+  const hasAuth = Boolean(dmsSession?.principal);
 
   const stopLoop = useCallback(({ pauseVideo = true } = {}) => {
     runningRef.current = false;
@@ -209,6 +217,9 @@ export default function ADASSimulation() {
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const currentRun = runIdRef.current;
+    const capturedTime = video.currentTime;
+    const requestedAt = performance.now();
+    streamIdRef.current ||= crypto.randomUUID();
     const controller = new AbortController();
     abortRef.current = controller;
     inFlightRef.current = true;
@@ -220,30 +231,49 @@ export default function ADASSimulation() {
         body: JSON.stringify({
           image: canvas.toDataURL("image/jpeg", 0.72),
           reset: resetNextFrameRef.current,
+          stream_id: streamIdRef.current,
+          timestamp_s: capturedTime,
         }),
         signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
       if (currentRun !== runIdRef.current) return;
       if (response.status === 401) {
-        clearDmsAuthSession();
+        clearDmsAuthSession({ preserveDriver: true });
         setError("DMS authorization expired. Enroll again before running ADAS.");
         setStatus("AUTHORIZATION REQUIRED");
         stopLoop();
+        dmsSession?.invalidate("Phiên DMS đã hết hạn hoặc bị thu hồi.");
         return;
       }
       if (response.status === 429) {
+        analysisRef.current = null;
+        setAnalysis(null);
         setStatus("FRAME DROPPED — PROCESSOR BUSY");
         return;
       }
       if (!response.ok) throw new Error(data.error || "Road frame processing failed");
       resetNextFrameRef.current = false;
-      analysisRef.current = data;
-      setAnalysis(data);
+      if (!isCurrentAdasResult(data, video.currentTime)) {
+        analysisRef.current = null;
+        setAnalysis(null);
+        setStatus("STALE FRAME — WAITING FOR CURRENT ANALYSIS");
+        return;
+      }
+      const receivedAt = performance.now();
+      const result = { ...data, metrics: { ...data.metrics,
+        request_latency_ms: Math.round(receivedAt - requestedAt),
+        analysis_fps: lastResponseAtRef.current ? (1000 / (receivedAt - lastResponseAtRef.current)).toFixed(1) : "--",
+      } };
+      lastResponseAtRef.current = receivedAt;
+      analysisRef.current = result;
+      setAnalysis(result);
       setError("");
       setStatus("RUNNING — SIMULATION ONLY");
     } catch (requestError) {
       if (requestError.name !== "AbortError" && currentRun === runIdRef.current) {
+        analysisRef.current = null;
+        setAnalysis(null);
         setError(requestError.message || "Road frame processing failed");
         setStatus("PROCESSING ERROR");
       }
@@ -253,11 +283,16 @@ export default function ADASSimulation() {
         abortRef.current = null;
       }
     }
-  }, [stopLoop]);
+  }, [dmsSession, stopLoop]);
 
   const frameLoop = useCallback(
     (now) => {
       if (!runningRef.current) return;
+      if (analysisRef.current && !isCurrentAdasResult(analysisRef.current, videoRef.current?.currentTime)) {
+        analysisRef.current = null;
+        setAnalysis(null);
+        drawOverlay(overlayRef.current, videoRef.current, null);
+      }
       animationRef.current = requestAnimationFrame(frameLoop);
       if (
         !shouldSubmitAdasFrame({
@@ -306,6 +341,8 @@ export default function ADASSimulation() {
     stopLoop();
     if (videoRef.current) videoRef.current.currentTime = 0;
     resetNextFrameRef.current = true;
+    streamIdRef.current = crypto.randomUUID();
+    lastResponseAtRef.current = 0;
     analysisRef.current = null;
     setAnalysis(null);
     setError("");
@@ -323,11 +360,39 @@ export default function ADASSimulation() {
       setAnalysis(null);
       analysisRef.current = null;
       resetNextFrameRef.current = true;
+      streamIdRef.current = crypto.randomUUID();
+      lastResponseAtRef.current = 0;
       setError("");
       setStatus("READY");
     },
     [stopLoop],
   );
+
+  const loadLocalDemoSource = useCallback(async () => {
+    try {
+      const response = await fetch(DEMO_VIDEO_PATH, { method: "HEAD" });
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || !/^video\//i.test(contentType)) {
+        stopLoop();
+        setSourceUrl("");
+        setSourceName("No road video selected");
+        setAnalysis(null);
+        analysisRef.current = null;
+        setStatus("DEMO VIDEO MISSING");
+        setError(
+          "Chưa có file video mẫu public/samples/road_demo.mp4 trong workspace. Vui lòng bấm 'Select road video' để chọn file MP4/WebM đường bộ từ máy.",
+        );
+        return;
+      }
+      selectSource(DEMO_VIDEO_PATH, "public/samples/road_demo.mp4");
+    } catch {
+      stopLoop();
+      setStatus("DEMO VIDEO MISSING");
+      setError(
+        "Không thể kiểm tra file video mẫu public/samples/road_demo.mp4. Hãy bấm 'Select road video' để chọn video đường bộ local.",
+      );
+    }
+  }, [selectSource, stopLoop]);
 
   useEffect(() => {
     drawOverlay(overlayRef.current, videoRef.current, analysis);
@@ -358,12 +423,12 @@ export default function ADASSimulation() {
     <main className="adas-page">
       <header className="adas-header">
         <div>
-          <div className="adas-kicker">ROAD-FACING DRIVER ASSISTANCE VISUALIZATION</div>
+          <div className="adas-kicker">MÔ PHỎNG HỖ TRỢ LÁI XE ĐƯỜNG BỘ · ROAD-FACING ADAS</div>
           <h1>ADAS Road Simulation</h1>
-          <p>Lane geometry, image-space obstacle risk and simulated path visualization.</p>
+          <p>Theo dõi phương tiện, độ sâu tương đối, hình học làn đường và đánh giá rủi ro mô phỏng.</p>
         </div>
         <div className="adas-simulation-badge">
-          <AlertTriangle size={18} /> SIMULATION ONLY — NO VEHICLE CONTROL
+          <AlertTriangle size={16} /> MÔ PHỎNG — KHÔNG ĐIỀU KHIỂN XE (SIMULATION ONLY)
         </div>
       </header>
 
@@ -390,12 +455,12 @@ export default function ADASSimulation() {
         <button
           type="button"
           className="adas-control-button"
-          onClick={() => selectSource(DEMO_VIDEO_PATH, "public/samples/road_demo.mp4")}
+          onClick={() => void loadLocalDemoSource()}
         >
           Load local demo source
         </button>
         <button type="button" className="adas-control-button adas-control-button--start" onClick={startSimulation} disabled={running}>
-          <CirclePlay size={18} /> Start
+          <CirclePlay size={18} /> {status === "IDLE" || status === "READY" ? "Start" : "Resume"}
         </button>
         <button type="button" className="adas-control-button" onClick={() => stopLoop()} disabled={!running}>
           <CirclePause size={18} /> Pause
@@ -403,6 +468,8 @@ export default function ADASSimulation() {
         <button type="button" className="adas-control-button" onClick={resetSimulation}>
           <RotateCcw size={18} /> Reset
         </button>
+        <label className="adas-toggle"><input type="checkbox" checked={showDepth} onChange={(event) => setShowDepth(event.target.checked)} /> Depth heatmap</label>
+        <label className="adas-toggle"><input type="checkbox" checked={debug} onChange={(event) => setDebug(event.target.checked)} /> Debug</label>
         <div className="adas-source-name" title={sourceName}>{sourceName}</div>
       </section>
 
@@ -437,6 +504,7 @@ export default function ADASSimulation() {
                 <span>Select an MP4, WebM or browser-supported road video</span>
               </div>
             )}
+            {showDepth && analysis?.depth?.heatmap && <img className="adas-depth-overlay" src={analysis.depth.heatmap} alt="Uncalibrated relative depth heatmap" />}
             <canvas ref={overlayRef} className="adas-overlay" aria-label="ADAS simulation overlay" />
             <div className="adas-watermark">SIMULATION ONLY</div>
           </div>
@@ -451,7 +519,7 @@ export default function ADASSimulation() {
           <div className={riskClass(risk?.level)}>
             <span>ROAD RISK</span>
             <strong>{risk?.level || "UNCERTAIN"}</strong>
-            <small>Image-space estimate — not physical distance</small>
+            <small>{risk?.reason || "Waiting for current observations"} · {Math.round((risk?.confidence || 0) * 100)}% heuristic confidence</small>
           </div>
           <div className="adas-decision">
             <span>SIMULATED DECISION</span>
@@ -463,9 +531,26 @@ export default function ADASSimulation() {
             <div><dt>Lane confidence</dt><dd>{lane ? `${Math.round((lane.confidence || 0) * 100)}%` : "--"}</dd></div>
             <div><dt>Objects</dt><dd>{analysis?.detections?.length ?? 0}</dd></div>
             <div><dt>Object detector</dt><dd>{detector?.available ? "available" : detector?.reason || "not loaded"}</dd></div>
+            <div><dt>ByteTrack</dt><dd>{analysis?.tracking?.available ? `${analysis.tracking.active_count} tracked / ${analysis.tracking.lost_count} lost` : analysis?.tracking?.reason || "not loaded"}</dd></div>
+            <div><dt>Depth model</dt><dd>{analysis?.depth?.available ? (analysis.depth.fresh ? "available" : "cached heatmap") : analysis?.depth?.reason || "not loaded"}</dd></div>
+            <div><dt>Calibration</dt><dd>{analysis?.calibration?.status || "UNCALIBRATED"}</dd></div>
+            <div><dt>Distance / TTC</dt><dd>UNKNOWN</dd></div>
+            <div><dt>Analysis FPS</dt><dd>{metrics?.analysis_fps ?? "--"}</dd></div>
             <div><dt>Processing FPS</dt><dd>{metrics?.processing_fps ?? "--"}</dd></div>
             <div><dt>Latency</dt><dd>{metrics?.latency_ms != null ? `${metrics.latency_ms} ms` : "--"}</dd></div>
+            <div><dt>Request latency</dt><dd>{metrics?.request_latency_ms != null ? `${metrics.request_latency_ms} ms` : "--"}</dd></div>
           </dl>
+          {(analysis?.detections?.length ?? 0) > 0 && <ul className="adas-tracks" aria-label="Tracked road objects">
+            {analysis.detections.slice(0, 8).map((item, index) => <li key={item.track_id ?? `untracked-${index}`}>
+              <strong>{item.track_id == null ? "?" : `#${item.track_id}`} {item.class}</strong>
+              <span>{depthLabel(item.depth)} · {item.depth?.trend || "UNKNOWN"}</span>
+            </li>)}
+          </ul>}
+          {debug && <pre className="adas-debug" aria-label="ADAS debug details">{JSON.stringify({
+            timestamp_s: analysis?.timestamp_s, lane_reason: lane?.reason, lane_debug: lane?.debug,
+            tracking: analysis?.tracking, depth_reason: analysis?.depth?.reason,
+            depth_age_s: analysis?.depth?.age_s, risk_reason: risk?.reason,
+          }, null, 2)}</pre>}
           {!detector?.available && (
             <p className="adas-model-note">
               Object detection unavailable. Lane simulation remains active; no detections are fabricated.
@@ -476,7 +561,10 @@ export default function ADASSimulation() {
             <span><i className="adas-key adas-key--path" /> Simulated planned path</span>
             <span><i className="adas-key adas-key--danger" /> Image-space danger</span>
           </div>
-          <Link className="adas-home-link" to="/">Back to application home</Link>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: "auto" }}>
+            <Link className="adas-home-link" to="/test3">Về Cockpit DMS</Link>
+            <Link className="adas-home-link" to="/">Về trang chủ</Link>
+          </div>
         </aside>
       </section>
     </main>

@@ -1,0 +1,155 @@
+/* ============================================================
+   SafeDrive AI — Unified Design System Tokens
+   Theme: Graphite / Midnight Automotive Cockpit
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* ── Surface & Background Palette ─────────────────────────── */
+  --sd-bg-base:       #0B1018;
+  --sd-bg-surface:    #121A25;
+  --sd-bg-elevated:   #192431;
+  --sd-bg-hover:      #1F2D3D;
+  --sd-bg-active:     #253649;
+  --sd-bg-input:      #0D1520;
+  --sd-bg-backdrop:   rgba(5, 9, 15, 0.72);
+
+  /* ── Borders ──────────────────────────────────────────────── */
+  --sd-border:        #283544;
+  --sd-border-muted:  #1D2836;
+  --sd-border-strong: #3A4B5E;
+  --sd-border-accent: rgba(85, 214, 190, 0.42);
+
+  /* ── Primary Accent (Automotive Mint / Cyan) ──────────────── */
+  --sd-accent:        #55D6BE;
+  --sd-accent-bright: #7AE5D2;
+  --sd-accent-dim:    #2D8F7F;
+  --sd-accent-bg:     rgba(85, 214, 190, 0.1);
+  --sd-accent-ring:   rgba(85, 214, 190, 0.24);
+
+  /* Backward-compatible accent aliases */
+  --sd-cyan:          var(--sd-accent);
+  --sd-cyan-bright:   var(--sd-accent-bright);
+  --sd-cyan-dim:      var(--sd-accent-dim);
+  --sd-cyan-glow:     var(--sd-accent-ring);
+  --sd-cyan-bg:       var(--sd-accent-bg);
+
+  /* ── Semantic Status Colors (Strict Automotive Semantics) ─── */
+  /* Information / Active Detection (non-alarm) */
+  --sd-info:          #60A5FA;
+  --sd-info-border:   rgba(96, 165, 250, 0.42);
+  --sd-info-bg:       rgba(96, 165, 250, 0.12);
+
+  /* Normal / Verified / Safe (NEVER used for UNKNOWN) */
+  --sd-normal:        #34D399;
+  --sd-emerald:       #34D399;
+  --sd-emerald-dim:   #1D8A65;
+  --sd-emerald-bg:    rgba(52, 211, 153, 0.11);
+
+  /* Warning / Caution / Object Visibility */
+  --sd-warning:       #FBBF24;
+  --sd-amber:         #FBBF24;
+  --sd-amber-bright:  #FCD34D;
+  --sd-amber-border:  rgba(251, 191, 36, 0.45);
+  --sd-amber-bg:      rgba(251, 191, 36, 0.11);
+
+  /* Critical / Confirmed Danger Alert ONLY */
+  --sd-critical:      #F87171;
+  --sd-red:           #F87171;
+  --sd-red-bright:    #FCA5A5;
+  --sd-red-border:    rgba(248, 113, 113, 0.5);
+  --sd-red-bg:        rgba(248, 113, 113, 0.12);
+
+  /* Unknown / Unavailable / Disabled (Neutral Slate) */
+  --sd-unknown:       #64748B;
+  --sd-unknown-text:  #94A3B8;
+  --sd-unknown-border:rgba(100, 116, 139, 0.4);
+  --sd-unknown-bg:    rgba(100, 116, 139, 0.14);
+
+  /* ── Text Hierarchy ───────────────────────────────────────── */
+  --sd-text-primary:   #F1F5F9;
+  --sd-text-secondary: #A0AEC0;
+  --sd-text-muted:     #73859B;
+  --sd-text-disabled:  #4C5D72;
+  --sd-text-on-accent: #06211D;
+
+  /* ── Typography ───────────────────────────────────────────── */
+  --sd-font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --sd-font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+
+  --sd-size-page:    clamp(1.25rem, 1.8vw, 1.625rem);
+  --sd-size-section: 1.0625rem;
+  --sd-size-card:    0.9375rem;
+  --sd-size-body:    0.875rem;
+  --sd-size-sm:      0.8125rem;
+  --sd-size-xs:      0.75rem;
+  --sd-size-micro:   0.6875rem;
+
+  /* ── Spacing Scale (4px grid) ─────────────────────────────── */
+  --sd-space-1:  4px;
+  --sd-space-2:  8px;
+  --sd-space-3:  12px;
+  --sd-space-4:  16px;
+  --sd-space-5:  20px;
+  --sd-space-6:  24px;
+  --sd-space-7:  32px;
+  --sd-space-8:  40px;
+
+  /* ── Layout Dimensions ────────────────────────────────────── */
+  --sd-sidebar-expanded:  232px;
+  --sd-sidebar-collapsed: 72px;
+  --sd-header-height:     60px;
+
+  /* ── Border Radius ────────────────────────────────────────── */
+  --sd-radius-xs:   6px;
+  --sd-radius-sm:   8px;
+  --sd-radius-md:   10px;
+  --sd-radius-lg:   14px;
+  --sd-radius-xl:   18px;
+  --sd-radius-full: 9999px;
+
+  /* ── Subtle Elevation Shadows ─────────────────────────────── */
+  --sd-shadow-sm:   0 1px 2px rgba(2, 6, 12, 0.45);
+  --sd-shadow-md:   0 6px 20px rgba(2, 6, 12, 0.42);
+  --sd-shadow-lg:   0 16px 40px rgba(2, 6, 12, 0.56);
+  --sd-shadow-focus: 0 0 0 3px var(--sd-accent-ring);
+
+  /* ── Z-Index Layers ───────────────────────────────────────── */
+  --sd-z-sticky:  20;
+  --sd-z-popover: 40;
+  --sd-z-drawer:  60;
+  --sd-z-modal:   80;
+
+  /* ── Motion ───────────────────────────────────────────────── */
+  --sd-motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --sd-motion-base: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --sd-motion-slow: 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Base document styling (never hides horizontal overflow on body) */
+html {
+  background-color: var(--sd-bg-base);
+  color: var(--sd-text-primary);
+  font-family: var(--sd-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--sd-bg-base);
+  color: var(--sd-text-primary);
+  font-family: var(--sd-font-sans);
+  font-size: var(--sd-size-body);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sd-motion-fast: 0ms linear;
+    --sd-motion-base: 0ms linear;
+    --sd-motion-slow: 0ms linear;
+  }
+}

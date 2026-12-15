@@ -1,0 +1,28 @@
+{
+    "enabled_by_default": false,
+    "minimum_confidence": 0.8,
+    "activation_hold_ms": 800,
+    "command_hold_ms": 500,
+    "command_cooldown_ms": 1500,
+    "release_required": true,
+    "lost_hand_timeout_ms": 500,
+    "auto_close_timeout_sec": 10,
+    "gesture_mapping": {
+        "Open_Palm": "OPEN_PANEL",
+        "Closed_Fist": "CLOSE_PANEL",
+        "Thumb_Up": "CONFIRM",
+        "Thumb_Down": "CANCEL",
+        "Pointing_Up": "SELECT",
+        "Victory": "SWITCH_VIEW"
+    },
+    "allow_real_vehicle_control": false,
+    "allowed_contexts": [
+        "PARKED_DEMO",
+        "SIMULATION"
+    ],
+    "pinch_close_threshold": 0.3,
+    "pinch_open_threshold": 0.45,
+    "swipe_min_distance": 0.2,
+    "swipe_window_ms": 600,
+    "swipe_cooldown_ms": 1000
+}

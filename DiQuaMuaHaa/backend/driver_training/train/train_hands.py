@@ -34,6 +34,7 @@ Tuỳ chọn:
 from __future__ import annotations
 
 import argparse
+import inspect
 import os
 import time
 from pathlib import Path
@@ -192,6 +193,28 @@ def build_model(random_state: int = 42) -> Pipeline:
     ])
 
 
+def _balanced_resample(
+    X: np.ndarray,
+    y: np.ndarray,
+    random_state: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Balance classes when the installed sklearn cannot consume sample weights."""
+
+    rng = np.random.RandomState(random_state)
+    classes, counts = np.unique(y, return_counts=True)
+    target_count = int(counts.max())
+    sampled_indices = []
+    for class_id, count in zip(classes, counts):
+        indices = np.flatnonzero(y == class_id)
+        if count < target_count:
+            extra = rng.choice(indices, size=target_count - int(count), replace=True)
+            indices = np.concatenate((indices, extra))
+        sampled_indices.append(indices)
+    combined = np.concatenate(sampled_indices)
+    rng.shuffle(combined)
+    return X[combined], y[combined]
+
+
 # ══════════════════════════════════════════════
 # TRAIN
 # ══════════════════════════════════════════════
@@ -235,7 +258,19 @@ def train_hand_model(
     model = build_model(random_state)
 
     t0 = time.time()
-    model.fit(X_train, y_train, clf__sample_weight=sample_weight)
+    classifier_fit = model.named_steps["clf"].fit
+    if "sample_weight" in inspect.signature(classifier_fit).parameters:
+        model.fit(X_train, y_train, clf__sample_weight=sample_weight)
+    else:
+        # MLPClassifier gained sample_weight support after older supported
+        # runtimes.  Keep training functional and preserve minority classes
+        # without asking users to mutate their global Python installation.
+        X_fit, y_fit = _balanced_resample(X_train, y_train, random_state)
+        print(
+            "[COMPAT] sklearn MLP has no sample_weight; "
+            f"using deterministic balanced resampling ({len(X_fit)} rows).",
+        )
+        model.fit(X_fit, y_fit)
     elapsed = time.time() - t0
 
     n_iter = model.named_steps["clf"].n_iter_

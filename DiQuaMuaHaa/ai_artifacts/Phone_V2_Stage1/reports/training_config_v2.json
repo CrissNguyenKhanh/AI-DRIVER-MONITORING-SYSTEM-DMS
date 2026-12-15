@@ -1,0 +1,15 @@
+{
+    "model": "yolo11s.pt",
+    "dataset": "/kaggle/working/SafeDrive_Phone_V2/dataset/data.yaml",
+    "imgsz": 960,
+    "epochs": 20,
+    "batch": 4,
+    "optimizer": "AdamW",
+    "lr0": 0.0005,
+    "patience": 7,
+    "seed": 42,
+    "amp": true,
+    "dataset_version": "v2",
+    "stage": 1,
+    "driver_independent_verified": false
+}

@@ -19,8 +19,12 @@ với toạ độ chuẩn hoá [0,1]. Ví dụ chỉ có 1 class "phone" → cla
 
 Script này sẽ:
   - Tạo file data YAML tạm thời (phone_yolo.yaml) trỏ đến dataset trên.
-  - Train YOLO và lưu weights vào:
-      backend/driver_training/models/phone_yolo.pt
+  - Kiểm tra provenance/license và split theo subject/session.
+  - Train YOLO và lưu candidate vào:
+      backend/driver_training/models/phone_yolo.candidate.pt
+
+Dataset phải có train/val/test và dataset_manifest.csv; script không ghi đè
+runtime weights. Candidate chỉ được promote sau benchmark độc lập.
 
 Chạy (từ thư mục backend):
   python -m driver_training.train.train_phone_yolo
@@ -29,17 +33,90 @@ Chạy (từ thư mục backend):
 from __future__ import annotations
 
 import argparse
+import csv
 from pathlib import Path
-
-from ultralytics import YOLO  # type: ignore
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent  # .../backend/driver_training
 BACKEND_DIR = ROOT_DIR.parent
 
 DEFAULT_DATASET_DIR = BACKEND_DIR / "dataset" / "phone-yolo"
-DEFAULT_MODEL_OUT = ROOT_DIR / "models" / "phone_yolo.pt"
+PRODUCTION_MODEL_OUT = ROOT_DIR / "models" / "phone_yolo.pt"
+DEFAULT_MODEL_OUT = ROOT_DIR / "models" / "phone_yolo.candidate.pt"
 DEFAULT_YAML_PATH = ROOT_DIR / "dataset" / "phone_yolo.yaml"
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def validate_phone_dataset(dataset_dir: Path) -> dict[str, int]:
+    """Reject incomplete, unlicensed or group-leaking YOLO datasets."""
+
+    manifest_path = dataset_dir / "dataset_manifest.csv"
+    if not manifest_path.is_file():
+        raise ValueError(
+            "Missing dataset_manifest.csv with columns relative_path, split, "
+            "subject_id, session_id, source, license"
+        )
+    required_columns = {
+        "relative_path",
+        "split",
+        "subject_id",
+        "session_id",
+        "source",
+        "license",
+    }
+    manifest: dict[str, dict[str, str]] = {}
+    group_splits: dict[str, str] = {}
+    with manifest_path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if not required_columns.issubset(reader.fieldnames or []):
+            raise ValueError(f"Dataset manifest requires {sorted(required_columns)}")
+        for row in reader:
+            normalized = (row.get("relative_path") or "").replace("\\", "/").strip()
+            split = (row.get("split") or "").strip().lower()
+            group = f"{(row.get('subject_id') or '').strip()}/{(row.get('session_id') or '').strip()}"
+            if not normalized or split not in {"train", "val", "test"}:
+                raise ValueError("Manifest has an invalid path or split")
+            if group == "/" or not (row.get("source") or "").strip() or not (row.get("license") or "").strip():
+                raise ValueError("Every image needs group, source and license metadata")
+            previous_split = group_splits.setdefault(group, split)
+            if previous_split != split:
+                raise ValueError(f"Subject/session group leaks across splits: {group}")
+            manifest[normalized] = row
+
+    counts: dict[str, int] = {}
+    discovered: set[str] = set()
+    for split in ("train", "val", "test"):
+        image_dir = dataset_dir / "images" / split
+        label_dir = dataset_dir / "labels" / split
+        if not image_dir.is_dir() or not label_dir.is_dir():
+            raise ValueError(f"Missing images/{split} or labels/{split}")
+        images = sorted(
+            path for path in image_dir.iterdir() if path.suffix.lower() in IMAGE_SUFFIXES
+        )
+        if not images:
+            raise ValueError(f"No images in {image_dir}")
+        counts[split] = len(images)
+        for image_path in images:
+            relative = image_path.relative_to(dataset_dir).as_posix()
+            discovered.add(relative)
+            label_path = label_dir / f"{image_path.stem}.txt"
+            if not label_path.is_file():
+                raise ValueError(f"Missing label for {relative}")
+            for line in label_path.read_text(encoding="utf-8").splitlines():
+                values = line.split()
+                if len(values) != 5 or values[0] != "0":
+                    raise ValueError(f"Invalid phone YOLO label: {label_path}")
+                coordinates = [float(value) for value in values[1:]]
+                if not all(0.0 <= value <= 1.0 for value in coordinates):
+                    raise ValueError(f"Out-of-range YOLO box: {label_path}")
+    if discovered != set(manifest):
+        missing_metadata = sorted(discovered - set(manifest))
+        stale_metadata = sorted(set(manifest) - discovered)
+        raise ValueError(
+            f"Manifest/image mismatch; missing={missing_metadata[:3]}, "
+            f"stale={stale_metadata[:3]}"
+        )
+    return counts
 
 
 def ensure_yaml(
@@ -61,6 +138,7 @@ def ensure_yaml(
         f"path: {dataset_dir.as_posix()}",
         f"train: images/train",
         f"val: images/val",
+        f"test: images/test",
         "",
         f"nc: {nc}",
         "names:",
@@ -93,10 +171,21 @@ def train_phone_yolo(
             f"Hãy tổ chức dataset theo cấu trúc YOLO (images/train, images/val, labels/train, labels/val)."
         )
 
+    if model_out.resolve() == PRODUCTION_MODEL_OUT.resolve():
+        raise ValueError(
+            "Refusing to overwrite runtime weights. Train and benchmark the candidate, "
+            "then promote it through an explicit reviewed step."
+        )
+
+    counts = validate_phone_dataset(dataset_dir)
+    print(f"✅ Dataset validated (group-exclusive): {counts}")
+
     yaml_path = ensure_yaml(yaml_path, dataset_dir, nc=1, class_names=["phone"])
 
     # Dùng YOLOv8n (nhẹ) cho realtime
     print("🚀 Bắt đầu train YOLO (yolov8n) detect phone...")
+    from ultralytics import YOLO  # type: ignore  # noqa: PLC0415
+
     model = YOLO("yolov8n.pt")  # type: ignore[arg-type]
     results = model.train(
         data=str(yaml_path),
@@ -105,6 +194,8 @@ def train_phone_yolo(
         project=str(ROOT_DIR / "runs" / "detect"),
         name="phone_yolo",
         exist_ok=True,
+        seed=42,
+        deterministic=True,
     )
 
     # Lấy best weights (Ultralytics có thể trả path qua results.best hoặc chỉ lưu dưới runs/)

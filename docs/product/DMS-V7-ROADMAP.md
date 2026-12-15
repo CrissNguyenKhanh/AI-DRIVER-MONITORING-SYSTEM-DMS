@@ -1,0 +1,40 @@
+# DMS V7 — Roadmap và backlog
+
+Ước lượng effort là person-days cho prototype, chưa gồm thu dữ liệu/approval pháp lý. Không tự triển khai toàn bộ backlog. Metrics bên dưới là **cần đo**, chưa là kết quả hay release threshold được phê duyệt.
+
+| Priority / feature / effort | User problem → user story / scope | Dependencies / acceptance / metrics | Privacy / dữ liệu |
+|---|---|---|---|
+| P0 Phone target evaluation,10–20d + thu dữ liệu | Không cảnh báo khi nhìn phone → phân biệt visibility và looking; adapter thay thế có release record | Mười scenario, labels độc lập, camera protocol, split người/phiên; đo target precision/recall/UNKNOWN/false-warning runs theo exposure và onset/release. Chỉ nối warning khi đạt tiêu chí đăng ký trước | Consent, scalar study; ground truth box/gaze cần protocol ảnh riêng; không tự promote |
+| P0 Adaptive fatigue,8–15d | Mắt/kính/ánh sáng khác nhau → calibration cá nhân, không ngưỡng demo | EAR/PERCLOS/yawn labels/open baseline; đo false alerts/phút, recall temporal, coverage và delay theo nhóm; giữ UNKNOWN khi thiếu nguồn | Không dùng clinical score; template cá nhân chỉ lưu khi consent và version binding |
+| P0 Smart alert manager,4–8d | Spam và khó hiểu → tiers/reason/ack/release thống nhất | V7 evidence RAM đã có; còn policy review/audio thật và durable event schema. Đo duplicate rate, false alerts/time, acknowledge usability, stale-warning count | Event allowlist, không ảnh/raw identity; retention cần owner quyết định |
+| P0 Live regression/performance,5–10d | Mock PASS nhưng trải nghiệm chưa rõ → manual protocol và profile trên máy demo | DB demo, người/camera có consent; đủ tất cả nhóm Test Plan, p50/p95/accepted Hz/stale/RSS/CPU/onset delay | Không unattended enrollment/Telegram; chỉ báo aggregate đã khử định danh |
+| P0 AI evaluation pipeline,8–15d | Không biết cần train gì → provenance/splits/versioned holdout/report | Study/evaluator có sẵn; thêm artifact schema/label review/CI read-only. Đo leakage violations, scenario coverage, model baseline/candidate deltas/CI; không auto release | Licensed data, pinned hashes, weights ngoài Git; rollback trước promotion |
+| P1 Personalized calibration,5–10d | Mỗi lần đổi camera phải đo lại → profile binding rõ | Current RAM references; future consented persistence theo driver/camera/version, reset trên mismatch. Đo completion/rejection rate và drift/angular error có ground truth | Gaze references có tính cá nhân; export/delete/version/retention trước persistence |
+| P1 Privacy & data management,8–15d | Không biết lưu gì/xóa ở đâu → authenticated data request và retention | V7 checklist/clear RAM đã có; cần owner policy, auth audit, reviewed migration/dry-run trước DB thật. Đo deletion/export coverage/audit completeness và retention compliance | Không xóa enrollment/DB thật tự động; encryption-at-rest và access audit phải đánh giá |
+| P1 Safety reports,5–10d | Chỉ tổng đếm, khó đọc diễn biến → timeline/UNKNOWN periods/technical quality | V7 aggregate reports/CSV/print đã có; cần versioned event schema/migration demo+consent, pagination. Đo missing fields/coverage accuracy/idempotency/permission failures | Privacy filters mặc định, không safety score thiếu rubric, không ảnh |
+| P1 VI/EN/KO & audio,5–8d + review | Legacy copy còn lẫn ngôn ngữ → toàn bộ luồng hiểu được | V7 catalog workspace/local speech đã có; dịch enrollment/technical errors với native review, voice/device matrix. Đo untranslated keys/task success/voice availability và alert comprehension | Local voice only; không gửi nội dung tới dịch vụ giọng cloud |
+| P1 Offline-first,10–20d | Mất mạng dừng nguồn backend → local/degraded monitoring minh bạch | Loaded graphs chạy local; cần packaging/license assets, local attention adapter, bounded protected queue và consented sync. Đo cold-offline availability/queue bounds/replay/idempotency | Không cache raw biometrics/token/API responses trong SW; không offline authorization giả |
+| P1 Low-light support,8–15d + phần cứng | Camera thường mất mắt trong tối → đánh giá NIR/IR camera | Chọn camera/dataset có license và consent; benchmark held-out ánh sáng/kính. Đo coverage/false alerts/recall/latency theo lux, không hứa hỗ trợ trước đo | Thiết bị/ảnh nhạy cảm, protocol retention riêng; không mua/cài driver tự động |
+| P2 Mobile companion,15–30d | Muốn xem report sau chuyến → app read-only có quyền | P0 stable, API version/auth refresh/device revocation, UX review. Đo task completion/sync reliability/permission regressions | Không live distraction controls; consent/link thiết bị, TLS/deployment review |
+| P2 Fleet management,25–50d | Owner cần quản lý nhiều thiết bị → future tenant-scoped authorized summaries | Sau P0 + threat model/roles/tenant isolation/migrations reviewed. Đo cross-tenant leaks=0 trong test, report latency/access audit | Không mặc định chia raw biometrics; retention/market review trước triển khai |
+
+## Các thử nghiệm công nghệ tiếp theo
+
+| Ưu tiên | Thử nghiệm | Bài kiểm tra để quyết định |
+|---|---|---|
+| P0 · OpenTelemetry cho Flask và camera-to-alert | Thêm trace ID và spans cho nhận request, auth/DB, đợi inference, model forward và ACK đóng phiên. Chỉ gửi số đo, loại lỗi và context kỹ thuật tối thiểu. | Đo p50/p95 từ capture tới cảnh báo, tỷ lệ stale và thời gian phục hồi khi mất mạng trên Windows. So overhead khi bật trace, kiểm tra redaction trước khi nối collector. [OpenTelemetry Python](https://opentelemetry.io/docs/languages/python/instrumentation/) |
+| P1 · MediaPipe Face Landmarker trong Web Worker | Thử adapter cho một nhánh camera. Đóng gói WASM/model theo version và dùng frame gate hiện tại, hàng chờ giữ frame mới nhất. | So số tác vụ dài trên main thread, dropped frames, độ trễ, UNKNOWN và độ ổn định landmarks với baseline ở cùng camera. Rollback về pipeline đang có nếu quality giảm. [Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Web) · [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) |
+| P1 · ONNX Runtime Web cho phone visibility | Thử cùng checkpoint, preprocessing và NMS trong browser. WebGPU là một biến thể benchmark, có WASM hoặc Flask hiện tại làm đường dự phòng. | So boxes, accepted inference rate, p95, CPU/GPU/RSS và precision/recall trên tập có nhãn. Pin artifacts sau kiểm tra quyền phân phối. Giữ gate độc lập cho xác nhận ánh nhìn vào điện thoại. [ONNX Runtime WebGPU](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html) |
+| P1 · Timeline không video | Dùng event IDs, khoảng coverage và IndexedDB có transaction cho queue nhiều bản ghi. Thử server heartbeat/lease để phân biệt người dùng đã dừng và tab bị kill trước khi gửi yêu cầu. | Diễn tập crash, hai tab, thu hồi phiên, restart và retry. Hiển thị khoảng mất quan sát và reason. Chốt thời hạn lưu và migration additive trước khi thay đổi DB. [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) |
+
+Ở A02, mỗi yêu cầu đóng phiên chỉ chứa vài trường scalar. Web Storage lưu snapshot đồng bộ trước khi POST, kể cả lúc trang sắp đóng. IndexedDB dành cho giai đoạn có hàng đợi nhiều sự kiện. Hướng có tác động người dùng sớm nhất là nghiệm thu Camera-to-Alert trên Windows, rồi dùng trace để chọn tối ưu camera, model hay mạng.
+
+## Lộ trình
+
+- **V7 hiện tại:** product workspace/modes/evidence/reports/privacy/local catalog và QA local. Chưa full product acceptance, webcam/accuracy còn thiếu.
+- **V7.1:** P0 live protocol + data/target evaluation, profile CPU contention; giải quyết input/camera/signs trước nghĩ training.
+- **V7.2:** target adapter candidate riêng và fatigue/alerts theo holdout; không bật phone warning cho tới independent review/release record.
+- **V7.3:** hoàn tất localization, authenticated privacy workflow/retention và reviewed event schema trên DB demo; hardening auth/CDN/dependencies/deployment.
+- **V8 tương lai:** offline packaging, low-light hardware study rồi mobile/fleet sau khi core đạt acceptance. Chưa có lịch/nguồn lực được cam kết.
+
+Handoff tiếp: ưu tiên dữ liệu và nghiệm thu thật thay vì thêm tên phiên bản hoặc train lại thiếu căn cứ.

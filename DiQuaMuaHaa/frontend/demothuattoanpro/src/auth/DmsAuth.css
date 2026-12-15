@@ -1,0 +1,353 @@
+/* ============================================================
+   SafeDrive AI — Unified Auth, Enrollment & Admin Styles
+   Graphite / Midnight Automotive Design System
+   ============================================================ */
+
+.dms-auth-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(85, 214, 190, 0.08), transparent 65%),
+    var(--sd-bg-base, #0B1018);
+  color: var(--sd-text-primary, #F1F5F9);
+  font-family: var(--sd-font-sans, Inter, system-ui, sans-serif);
+}
+
+.dms-auth-card {
+  width: min(100%, 540px);
+  padding: clamp(22px, 4.5vw, 34px);
+  box-sizing: border-box;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-xl, 18px);
+  background: var(--sd-bg-surface, #121A25);
+  box-shadow: var(--sd-shadow-lg, 0 16px 40px rgba(2, 6, 12, 0.56));
+}
+
+.dms-driver-auth .dms-auth-card {
+  width: min(100%, 496px);
+}
+
+.dms-auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.dms-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dms-auth-brand > span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--sd-border-accent, rgba(85, 214, 190, 0.42));
+  border-radius: 10px;
+  background: var(--sd-accent-bg, rgba(85, 214, 190, 0.1));
+  color: var(--sd-accent, #55D6BE);
+  flex-shrink: 0;
+}
+
+.dms-auth-brand strong {
+  display: block;
+  color: var(--sd-text-primary, #F1F5F9);
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.dms-auth-brand small {
+  display: block;
+  color: var(--sd-text-muted, #73859B);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dms-auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--sd-radius-xs, 6px);
+  border: 1px solid var(--sd-border, #283544);
+  background: var(--sd-bg-elevated, #192431);
+  color: var(--sd-text-secondary, #A0AEC0);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.dms-auth-back:hover {
+  color: var(--sd-text-primary, #F1F5F9);
+  border-color: var(--sd-border-strong, #3A4B5E);
+}
+
+.dms-auth-kicker {
+  margin: 0 0 8px;
+  color: var(--sd-accent, #55D6BE);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dms-auth-card h1,
+.dms-auth-card h2 {
+  margin: 0 0 8px;
+  color: var(--sd-text-primary, #F1F5F9);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.dms-auth-card h1 {
+  font-size: clamp(1.38rem, 2.5vw, 1.7rem);
+}
+
+.dms-auth-card p {
+  margin: 0;
+  color: var(--sd-text-secondary, #A0AEC0);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.dms-auth-subtitle {
+  color: var(--sd-text-secondary, #A0AEC0);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin-bottom: 16px;
+}
+
+.dms-auth-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.dms-auth-field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.dms-auth-form .dms-auth-field {
+  margin: 0;
+}
+
+.dms-auth-field label,
+.dms-auth-field span {
+  color: var(--sd-text-primary, #F1F5F9);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.dms-auth-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.dms-auth-field input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 13px;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-sm, 8px);
+  background: var(--sd-bg-input, #0D1520);
+  color: var(--sd-text-primary, #F1F5F9);
+  font: inherit;
+  font-size: 0.95rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.dms-auth-field input:focus {
+  outline: none;
+  border-color: var(--sd-accent, #55D6BE);
+  box-shadow: var(--sd-shadow-focus, 0 0 0 3px rgba(85, 214, 190, 0.24));
+}
+
+.dms-auth-field input[aria-invalid="true"] {
+  border-color: var(--sd-critical, #F87171);
+}
+
+.dms-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.dms-auth-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--sd-accent, #55D6BE);
+  border-radius: var(--sd-radius-sm, 8px);
+  background: var(--sd-accent, #55D6BE);
+  color: var(--sd-text-on-accent, #06211D);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.dms-auth-button:hover:not(:disabled) {
+  background: var(--sd-accent-bright, #7AE5D2);
+  border-color: var(--sd-accent-bright, #7AE5D2);
+}
+
+.dms-auth-button.secondary {
+  background: var(--sd-bg-elevated, #192431);
+  border-color: var(--sd-border, #283544);
+  color: var(--sd-text-primary, #F1F5F9);
+}
+
+.dms-auth-button.secondary:hover:not(:disabled) {
+  background: var(--sd-bg-hover, #1F2D3D);
+  border-color: var(--sd-border-strong, #3A4B5E);
+}
+
+.dms-auth-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dms-auth-button:focus-visible,
+.dms-auth-shell a:focus-visible {
+  outline: 2px solid var(--sd-accent, #55D6BE);
+  outline-offset: 2px;
+}
+
+.dms-reveal-code {
+  flex: 0 0 44px;
+  padding: 0;
+}
+
+.dms-signin-submit {
+  width: 100%;
+  min-height: 46px;
+}
+
+.dms-auth-status {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: var(--sd-radius-sm, 8px);
+  border: 1px solid var(--sd-border, #283544);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dms-auth-form .dms-auth-status {
+  margin-top: 0;
+}
+.dms-auth-status.error {
+  background: var(--sd-red-bg, rgba(248, 113, 113, 0.12));
+  border-color: var(--sd-red-border, rgba(248, 113, 113, 0.5));
+  color: #FCA5A5;
+}
+.dms-auth-status.success {
+  background: var(--sd-emerald-bg, rgba(52, 211, 153, 0.11));
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6EE7B7;
+}
+.dms-auth-status.info {
+  background: var(--sd-info-bg, rgba(96, 165, 250, 0.12));
+  border-color: var(--sd-info-border, rgba(96, 165, 250, 0.42));
+  color: #93C5FD;
+}
+
+.dms-auth-help {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sd-border-muted, #1D2836);
+  font-size: 0.85rem;
+}
+
+.dms-auth-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 7px;
+  color: var(--sd-accent, #55D6BE);
+  font-weight: 600;
+  text-decoration: none;
+  padding-block: 4px;
+}
+.dms-auth-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dms-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--sd-bg-surface, #121A25);
+  border-bottom: 1px solid var(--sd-border, #283544);
+  color: var(--sd-text-primary, #F1F5F9);
+  font: 600 13px/1.4 var(--sd-font-sans, Inter, system-ui, sans-serif);
+}
+
+.dms-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin-bottom: 12px;
+  border-radius: 9999px;
+  background: var(--sd-amber-bg, rgba(251, 191, 36, 0.11));
+  border: 1px solid var(--sd-amber-border, rgba(251, 191, 36, 0.45));
+  color: var(--sd-warning, #FBBF24);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.dms-admin-issued {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: var(--sd-radius-md, 10px);
+  background: var(--sd-bg-elevated, #192431);
+  border: 1px solid var(--sd-border-accent, rgba(85, 214, 190, 0.42));
+  display: grid;
+  gap: 10px;
+}
+
+.dms-admin-meta {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--sd-text-secondary, #A0AEC0);
+}
+
+.dms-admin-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--sd-border-muted, #1D2836);
+}
+
+.dms-auth-footer {
+  margin-top: 18px;
+}
+
+@media (max-width: 600px) {
+  .dms-auth-shell { padding: 14px; }
+  .dms-session-bar { align-items: flex-start; flex-direction: column; }
+}

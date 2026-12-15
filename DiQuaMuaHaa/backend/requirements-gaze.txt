@@ -1,0 +1,5 @@
+# Optional. Install inside a project virtualenv, not global Python.
+# Existing environment verified with torch 2.10.0+cpu / torchvision 0.25.0+cpu.
+torch>=2.6,<3
+torchvision>=0.21,<1
+safetensors>=0.7,<1

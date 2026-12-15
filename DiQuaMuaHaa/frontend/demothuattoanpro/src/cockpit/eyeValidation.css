@@ -1,0 +1,15 @@
+.eye-validation { margin-top: 1rem; }
+.eye-validation > summary { cursor: pointer; font-weight: 700; }
+.eye-validation p { line-height: 1.5; }
+.eye-shadow-switch { display: inline-flex; gap: .5rem; align-items: center; font-weight: 700; }
+.eye-crops { display: flex; flex-wrap: wrap; gap: .8rem; margin: .8rem 0; }
+.eye-crops figure { margin: 0; width: min(170px, 45%); text-align: center; }
+.eye-crops img, .eye-crop-empty { box-sizing: border-box; width: 100%; height: 96px; object-fit: contain; border: 1px solid currentColor; border-radius: 8px; }
+.eye-crop-empty { display: grid; place-items: center; padding: .5rem; font-size: .8rem; opacity: .7; }
+.eye-diagnostics, .eye-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .5rem; }
+.eye-diagnostics span, .eye-results > div { padding: .45rem .6rem; border: 1px solid currentColor; border-radius: 6px; overflow-wrap: anywhere; }
+.eye-wizard { margin-top: 1.5rem; border-top: 1px solid currentColor; padding-top: .8rem; }
+.eye-wizard label { display: grid; gap: .25rem; margin: .6rem 0; max-width: 680px; }
+.eye-wizard input, .eye-wizard select { width: 100%; box-sizing: border-box; min-height: 2.2rem; }
+.eye-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .7rem 0; }
+.eye-instruction { font-weight: 700; }

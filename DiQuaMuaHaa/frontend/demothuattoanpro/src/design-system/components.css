@@ -1,0 +1,797 @@
+/* ============================================================
+   SafeDrive AI — Unified Component Library
+   Graphite / Midnight Automotive Design System
+   ============================================================ */
+
+/* ── 1. Utilities & Scrollbar ─────────────────────────────────── */
+.sd-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-mono {
+  font-family: var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--sd-bg-base);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sd-border);
+  border-radius: var(--sd-radius-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sd-border-strong);
+}
+
+/* ── 2. Buttons & IconButtons ─────────────────────────────────── */
+.sd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sd-space-2);
+  padding: 9px 16px;
+  min-height: 40px;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid transparent;
+  font-family: var(--sd-font-sans);
+  font-size: var(--sd-size-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  user-select: none;
+  white-space: nowrap;
+  transition: background-color var(--sd-motion-fast), border-color var(--sd-motion-fast), color var(--sd-motion-fast);
+}
+
+.sd-btn:disabled,
+.sd-btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.sd-btn:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 2px;
+}
+
+.sd-btn-primary {
+  background-color: var(--sd-accent);
+  border-color: var(--sd-accent);
+  color: var(--sd-text-on-accent);
+}
+.sd-btn-primary:hover:not(:disabled) {
+  background-color: var(--sd-accent-bright);
+  border-color: var(--sd-accent-bright);
+}
+
+.sd-btn-secondary {
+  background-color: var(--sd-bg-elevated);
+  border-color: var(--sd-border);
+  color: var(--sd-text-primary);
+}
+.sd-btn-secondary:hover:not(:disabled) {
+  background-color: var(--sd-bg-hover);
+  border-color: var(--sd-border-strong);
+}
+
+.sd-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--sd-text-secondary);
+}
+.sd-btn-ghost:hover:not(:disabled) {
+  background-color: var(--sd-bg-elevated);
+  color: var(--sd-text-primary);
+}
+
+.sd-btn-danger {
+  background-color: var(--sd-red-bg);
+  border-color: var(--sd-red-border);
+  color: var(--sd-red);
+}
+.sd-btn-danger:hover:not(:disabled) {
+  background-color: rgba(248, 113, 113, 0.2);
+}
+
+.sd-btn-sm {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: var(--sd-size-xs);
+}
+
+.sd-btn-lg {
+  min-height: 48px;
+  padding: 12px 22px;
+  font-size: 0.9375rem;
+}
+
+.sd-btn-icon {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+  border-radius: var(--sd-radius-sm);
+}
+.sd-btn-icon.sd-btn-sm {
+  min-height: 30px;
+  width: 30px;
+}
+
+/* ── 3. StatusBadge (Icon + Text + Semantic Tone) ─────────────── */
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--sd-radius-full);
+  border: 1px solid var(--sd-unknown-border);
+  background-color: var(--sd-unknown-bg);
+  color: var(--sd-unknown-text);
+  font-size: var(--sd-size-micro);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sd-badge-normal {
+  background-color: var(--sd-emerald-bg);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: var(--sd-normal);
+}
+.sd-badge-info,
+.sd-badge-shadow {
+  background-color: var(--sd-info-bg);
+  border-color: var(--sd-info-border);
+  color: var(--sd-info);
+}
+.sd-badge-cyan,
+.sd-badge-accent {
+  background-color: var(--sd-accent-bg);
+  border-color: var(--sd-border-accent);
+  color: var(--sd-accent);
+}
+.sd-badge-warning {
+  background-color: var(--sd-amber-bg);
+  border-color: var(--sd-amber-border);
+  color: var(--sd-warning);
+}
+.sd-badge-critical {
+  background-color: var(--sd-red-bg);
+  border-color: var(--sd-red-border);
+  color: var(--sd-critical);
+}
+.sd-badge-unknown,
+.sd-badge-disabled {
+  background-color: var(--sd-unknown-bg);
+  border-color: var(--sd-unknown-border);
+  color: var(--sd-unknown-text);
+}
+
+.sd-badge-sm {
+  padding: 2px 8px;
+  font-size: 0.65rem;
+}
+.sd-badge-lg {
+  padding: 6px 13px;
+  font-size: var(--sd-size-xs);
+}
+
+.sd-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background-color: currentColor;
+}
+.sd-status-dot-normal { background-color: var(--sd-normal); }
+.sd-status-dot-active,
+.sd-status-dot-accent,
+.sd-status-dot-cyan { background-color: var(--sd-accent); }
+.sd-status-dot-info,
+.sd-status-dot-shadow { background-color: var(--sd-info); }
+.sd-status-dot-warning { background-color: var(--sd-warning); }
+.sd-status-dot-critical { background-color: var(--sd-critical); }
+.sd-status-dot-unknown,
+.sd-status-dot-disabled { background-color: var(--sd-unknown); }
+
+/* ── 4. Surface Cards & PageHeader ────────────────────────────── */
+.sd-card {
+  background-color: var(--sd-bg-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-lg);
+  padding: var(--sd-space-4);
+  box-shadow: var(--sd-shadow-sm);
+}
+
+.sd-card-elevated {
+  background-color: var(--sd-bg-elevated);
+}
+
+.sd-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-3);
+  margin-bottom: var(--sd-space-3);
+}
+
+.sd-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+  font-size: var(--sd-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sd-text-secondary);
+}
+
+.sd-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sd-space-3) var(--sd-space-5);
+  margin-bottom: var(--sd-space-4);
+  padding-bottom: var(--sd-space-3);
+  border-bottom: 1px solid var(--sd-border-muted);
+}
+
+.sd-page-header-kicker {
+  display: block;
+  font-size: var(--sd-size-micro);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sd-accent);
+  margin-bottom: 4px;
+}
+
+.sd-page-header h1,
+.sd-page-header h2 {
+  margin: 0;
+  font-size: var(--sd-size-page);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--sd-text-primary);
+  line-height: 1.2;
+}
+
+.sd-page-header p {
+  margin: 4px 0 0;
+  color: var(--sd-text-secondary);
+  font-size: var(--sd-size-sm);
+  max-width: 72ch;
+}
+
+.sd-page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-space-2);
+}
+
+/* ── 5. MetricCard ────────────────────────────────────────────── */
+.sd-metric {
+  background-color: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-md);
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sd-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sd-size-xs);
+  font-weight: 500;
+  color: var(--sd-text-secondary);
+}
+
+.sd-metric-value {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sd-text-primary);
+  line-height: 1.2;
+}
+
+.sd-metric-unit {
+  font-size: var(--sd-size-xs);
+  font-weight: 500;
+  color: var(--sd-text-muted);
+  margin-left: 4px;
+}
+
+.sd-metric-detail {
+  display: block;
+  font-size: var(--sd-size-xs);
+  color: var(--sd-text-muted);
+  line-height: 1.4;
+}
+
+.sd-metric-unavailable .sd-metric-value { color: var(--sd-unknown-text); }
+.sd-metric-normal .sd-metric-value { color: var(--sd-normal); }
+.sd-metric-info .sd-metric-value { color: var(--sd-info); }
+.sd-metric-warning .sd-metric-value { color: var(--sd-warning); }
+.sd-metric-critical .sd-metric-value { color: var(--sd-critical); }
+
+/* ── 6. AlertBanner ───────────────────────────────────────────── */
+.sd-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sd-space-3);
+  padding: 12px 14px;
+  border-radius: var(--sd-radius-md);
+  border: 1px solid var(--sd-border);
+  border-inline-start: 3px solid var(--sd-unknown);
+  background-color: var(--sd-bg-elevated);
+  color: var(--sd-text-primary);
+  font-size: var(--sd-size-sm);
+  line-height: 1.45;
+}
+
+.sd-alert-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.sd-alert-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.sd-alert-title {
+  font-weight: 600;
+  color: var(--sd-text-primary);
+}
+
+.sd-alert-desc {
+  color: var(--sd-text-secondary);
+  font-size: var(--sd-size-xs);
+  margin: 0;
+}
+
+.sd-alert-info {
+  background-color: var(--sd-info-bg);
+  border-color: var(--sd-info-border);
+  border-inline-start-color: var(--sd-info);
+}
+.sd-alert-info .sd-alert-icon { color: var(--sd-info); }
+
+.sd-alert-normal {
+  background-color: var(--sd-emerald-bg);
+  border-color: rgba(52, 211, 153, 0.35);
+  border-inline-start-color: var(--sd-normal);
+}
+.sd-alert-normal .sd-alert-icon { color: var(--sd-normal); }
+
+.sd-alert-warning {
+  background-color: var(--sd-amber-bg);
+  border-color: var(--sd-amber-border);
+  border-inline-start-color: var(--sd-warning);
+}
+.sd-alert-warning .sd-alert-icon { color: var(--sd-warning); }
+
+.sd-alert-critical {
+  background-color: var(--sd-red-bg);
+  border-color: var(--sd-red-border);
+  border-inline-start-color: var(--sd-critical);
+}
+.sd-alert-critical .sd-alert-icon { color: var(--sd-critical); }
+
+/* ── 7. EmptyState, LoadingState, ErrorState ──────────────────── */
+.sd-state-box {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--sd-space-2);
+  padding: var(--sd-space-6) var(--sd-space-4);
+  border-radius: var(--sd-radius-md);
+  border: 1px dashed var(--sd-border);
+  background-color: rgba(18, 26, 37, 0.6);
+  color: var(--sd-text-secondary);
+}
+
+.sd-state-box-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sd-radius-md);
+  background-color: var(--sd-bg-elevated);
+  border: 1px solid var(--sd-border);
+  color: var(--sd-accent);
+}
+
+.sd-state-box.is-error .sd-state-box-icon {
+  color: var(--sd-critical);
+  border-color: var(--sd-red-border);
+  background-color: var(--sd-red-bg);
+}
+
+.sd-state-box h3 {
+  margin: 0;
+  font-size: var(--sd-size-card);
+  color: var(--sd-text-primary);
+}
+
+.sd-state-box p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--sd-size-sm);
+  color: var(--sd-text-secondary);
+}
+
+.sd-skeleton {
+  border-radius: var(--sd-radius-sm);
+  background: linear-gradient(90deg, var(--sd-bg-elevated) 25%, var(--sd-bg-hover) 50%, var(--sd-bg-elevated) 75%);
+  background-size: 200% 100%;
+  animation: sd-shimmer 1.6s ease-in-out infinite;
+}
+
+/* ── 8. Form Controls: Input, Select, Toggle, Tabs ────────────── */
+.sd-field {
+  display: grid;
+  gap: 6px;
+}
+
+.sd-field-label {
+  font-size: var(--sd-size-xs);
+  font-weight: 600;
+  color: var(--sd-text-secondary);
+}
+
+.sd-input,
+.sd-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  background-color: var(--sd-bg-input);
+  color: var(--sd-text-primary);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  font-family: var(--sd-font-sans);
+  font-size: var(--sd-size-sm);
+  box-sizing: border-box;
+  transition: border-color var(--sd-motion-fast), box-shadow var(--sd-motion-fast);
+}
+
+.sd-input:focus,
+.sd-select:focus {
+  outline: none;
+  border-color: var(--sd-accent);
+  box-shadow: var(--sd-shadow-focus);
+}
+
+.sd-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--sd-size-sm);
+  color: var(--sd-text-primary);
+}
+
+.sd-toggle input[type="checkbox"] {
+  accent-color: var(--sd-accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.sd-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--sd-radius-md);
+  background-color: var(--sd-bg-input);
+  border: 1px solid var(--sd-border-muted);
+}
+
+.sd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--sd-radius-xs);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sd-text-secondary);
+  font-size: var(--sd-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--sd-motion-fast), color var(--sd-motion-fast);
+}
+
+.sd-tab:hover:not(:disabled) {
+  color: var(--sd-text-primary);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.sd-tab[aria-selected="true"],
+.sd-tab.is-active {
+  background-color: var(--sd-bg-elevated);
+  border-color: var(--sd-border-accent);
+  color: var(--sd-accent);
+}
+
+/* ── 9. ProgressIndicator & Tooltip ───────────────────────────── */
+.sd-progress {
+  display: grid;
+  gap: 6px;
+}
+
+.sd-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--sd-size-xs);
+  color: var(--sd-text-secondary);
+}
+
+.sd-progress-bar {
+  height: 6px;
+  border-radius: var(--sd-radius-full);
+  background-color: var(--sd-bg-input);
+  overflow: hidden;
+}
+
+.sd-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--sd-accent);
+  transition: width var(--sd-motion-base);
+}
+.sd-progress-fill.is-normal { background-color: var(--sd-normal); }
+.sd-progress-fill.is-info { background-color: var(--sd-info); }
+.sd-progress-fill.is-warning { background-color: var(--sd-warning); }
+.sd-progress-fill.is-critical { background-color: var(--sd-critical); }
+
+.sd-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.sd-tooltip-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: var(--sd-radius-xs);
+  background-color: #080D14;
+  border: 1px solid var(--sd-border-strong);
+  color: var(--sd-text-primary);
+  font-size: var(--sd-size-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  z-index: var(--sd-z-popover);
+  box-shadow: var(--sd-shadow-md);
+  transition: opacity var(--sd-motion-fast);
+}
+
+.sd-tooltip-wrap:hover .sd-tooltip-bubble,
+.sd-tooltip-wrap:focus-within .sd-tooltip-bubble {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ── 10. Modal & Drawer ───────────────────────────────────────── */
+.sd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: var(--sd-space-4);
+  background-color: rgba(5, 9, 15, 0.84);
+  opacity: 1;
+  visibility: visible;
+}
+
+.sd-modal {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 720px);
+  max-height: 88vh;
+  overflow-y: auto;
+  background-color: var(--sd-bg-surface, #121A25);
+  border: 1px solid var(--sd-border-strong, #3A4B5E);
+  border-radius: var(--sd-radius-xl);
+  box-shadow: var(--sd-shadow-lg);
+  color: var(--sd-text-primary, #F1F5F9);
+  display: grid;
+  gap: var(--sd-space-4);
+  padding: var(--sd-space-5);
+  opacity: 1;
+  visibility: visible;
+}
+
+.sd-modal-header,
+.sd-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-3);
+  padding-bottom: var(--sd-space-3);
+  border-bottom: 1px solid var(--sd-border-muted);
+}
+
+.sd-modal-header h2,
+.sd-drawer-header h2 {
+  margin: 0;
+  font-size: var(--sd-size-section);
+  color: var(--sd-text-primary);
+}
+
+.sd-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  justify-content: flex-end;
+  background-color: rgba(5, 9, 15, 0.84);
+  opacity: 1;
+  visibility: visible;
+}
+
+.sd-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 440px);
+  height: 100%;
+  overflow-y: auto;
+  background-color: var(--sd-bg-surface, #121A25);
+  border-inline-start: 1px solid var(--sd-border-strong, #3A4B5E);
+  color: var(--sd-text-primary, #F1F5F9);
+  padding: var(--sd-space-5);
+  box-shadow: var(--sd-shadow-lg);
+  display: grid;
+  align-content: start;
+  gap: var(--sd-space-4);
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ── 11. DataTable & Timeline ─────────────────────────────────── */
+.sd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-md);
+}
+
+.sd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sd-size-sm);
+  text-align: left;
+}
+
+.sd-table th,
+.sd-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sd-border-muted);
+  vertical-align: middle;
+}
+
+.sd-table th {
+  background-color: var(--sd-bg-elevated);
+  color: var(--sd-text-secondary);
+  font-size: var(--sd-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sd-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sd-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+
+.sd-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.sd-timeline-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.sd-timeline-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background-color: var(--sd-unknown);
+}
+.sd-timeline-dot.normal { background-color: var(--sd-normal); }
+.sd-timeline-dot.info { background-color: var(--sd-info); }
+.sd-timeline-dot.warning { background-color: var(--sd-warning); }
+.sd-timeline-dot.critical { background-color: var(--sd-critical); }
+
+/* ── 12. ModelStatusCard & Code Box ───────────────────────────── */
+.sd-model-card {
+  display: grid;
+  gap: var(--sd-space-3);
+  padding: var(--sd-space-4);
+  border-radius: var(--sd-radius-lg);
+  background-color: var(--sd-bg-surface);
+  border: 1px solid var(--sd-border);
+}
+
+.sd-code-box {
+  background-color: var(--sd-bg-base);
+  border: 1px solid var(--sd-border-accent);
+  border-radius: var(--sd-radius-md);
+  padding: 18px 20px;
+  font-family: var(--sd-font-mono);
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--sd-accent);
+  text-align: center;
+  word-break: break-all;
+  margin: var(--sd-space-3) 0;
+}
+
+/* ── 13. Responsive Grids & Keyframes ─────────────────────────── */
+.sd-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sd-space-4); }
+.sd-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sd-space-4); }
+.sd-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sd-space-4); }
+
+@media (max-width: 1024px) {
+  .sd-grid-4, .sd-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .sd-grid-2, .sd-grid-3, .sd-grid-4 { grid-template-columns: 1fr; }
+}
+
+@keyframes sd-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-skeleton { animation: none; }
+}

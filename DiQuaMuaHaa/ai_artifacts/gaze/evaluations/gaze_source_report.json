@@ -1,0 +1,15 @@
+{
+    "name": "SafeDrive Gaze V1",
+    "architecture": "L2CS-Net",
+    "training_dataset": "Gaze360",
+    "source_repository": "https://github.com/Ahmednull/L2CS-Net",
+    "source_commit": "a4d8f7fa5436a2b2b9f088471623b552a85811bd",
+    "checkpoint": "L2CSNet_gaze360.pkl",
+    "checkpoint_sha256": "8a7f3480d868dd48261e1d59f915b0ef0bb33ea12ea00938fb2168f212080665",
+    "checkpoint_bytes": 95849977,
+    "inference_verified": false,
+    "output_angle_contract_verified": false,
+    "onnx_exported": false,
+    "webcam_verified": false,
+    "production_ready": false
+}

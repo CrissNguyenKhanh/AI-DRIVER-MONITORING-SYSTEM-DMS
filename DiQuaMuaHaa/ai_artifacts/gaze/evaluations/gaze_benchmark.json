@@ -1,0 +1,12 @@
+{
+    "hardware": "Kaggle CPU",
+    "threads": 2,
+    "input_size": [
+        448,
+        448
+    ],
+    "batch_size": 1,
+    "mean_latency_ms": 262.04748203335083,
+    "p95_latency_ms": 272.06489494993775,
+    "theoretical_fps": 3.8161023042103865
+}
