@@ -20,7 +20,8 @@ export default function VisionOverlay({ videoRef, observationRef, metricsRef, ph
       ctx.setTransform(dpr,0,0,dpr,0,0);
     }
     const observer=new ResizeObserver(resize); observer.observe(video);
-    video.addEventListener("loadedmetadata",resize); window.addEventListener("resize",resize); resize();
+    video.addEventListener("loadedmetadata",resize); video.addEventListener("resize",resize);
+    window.addEventListener("resize",resize); window.addEventListener("orientationchange",resize); resize();
     function draw() {
       frame=requestAnimationFrame(draw);
       const now=performance.now();
@@ -38,8 +39,10 @@ export default function VisionOverlay({ videoRef, observationRef, metricsRef, ph
       canvas.dataset.faceBox=String(Boolean(stats.faceBox));
     }
     frame=requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); video.removeEventListener("loadedmetadata",resize);
-      window.removeEventListener("resize",resize); ctx.clearRect(0,0,width,height); };
+    return () => { cancelAnimationFrame(frame); observer.disconnect();
+      video.removeEventListener("loadedmetadata",resize); video.removeEventListener("resize",resize);
+      window.removeEventListener("resize",resize); window.removeEventListener("orientationchange",resize);
+      ctx.clearRect(0,0,width,height); };
   }, [videoRef, observationRef, metricsRef, phoneRef, gazeRef, handsRef, virtualPointerRef]);
   return <canvas ref={canvasRef} data-testid="vision-overlay" aria-label="Face geometry overlay; not identity verification"
     style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:2}} />;

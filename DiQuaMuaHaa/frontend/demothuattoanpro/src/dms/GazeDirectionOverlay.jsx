@@ -15,7 +15,9 @@ export default function GazeDirectionOverlay({videoRef,observationRef,gazeRef,en
       width=box.width;height=box.height;canvas.width=pixelWidth;canvas.height=pixelHeight;
       ctx.setTransform(dpr,0,0,dpr,0,0);canvas.dataset.valid="false";last=-Infinity;
     };
-    const observer=new ResizeObserver(resize);observer.observe(video);video.addEventListener("loadedmetadata",resize);resize();
+    const observer=new ResizeObserver(resize);observer.observe(video);
+    video.addEventListener("loadedmetadata",resize);video.addEventListener("resize",resize);
+    window.addEventListener("resize",resize);window.addEventListener("orientationchange",resize);resize();
     function draw(){
       const now=performance.now();
       frame=requestAnimationFrame(draw);if(now-last<1000/30)return;last=now;ctx.clearRect(0,0,width,height);
@@ -30,7 +32,10 @@ export default function GazeDirectionOverlay({videoRef,observationRef,gazeRef,en
       ctx.lineTo(end.x-9*Math.cos(angle-.5),end.y-9*Math.sin(angle-.5));ctx.lineTo(end.x-9*Math.cos(angle+.5),end.y-9*Math.sin(angle+.5));ctx.closePath();ctx.fill();
     }
     frame=requestAnimationFrame(draw);
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();video.removeEventListener("loadedmetadata",resize);ctx.clearRect(0,0,width,height);};
+    return()=>{cancelAnimationFrame(frame);observer.disconnect();
+      video.removeEventListener("loadedmetadata",resize);video.removeEventListener("resize",resize);
+      window.removeEventListener("resize",resize);window.removeEventListener("orientationchange",resize);
+      ctx.clearRect(0,0,width,height);};
   },[videoRef,observationRef,gazeRef,enabled]);
   return <canvas ref={canvasRef} data-testid="gaze-direction-overlay" aria-label="L2CS gaze image projection, not a target location"
     style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:3}} />;

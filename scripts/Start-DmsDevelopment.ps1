@@ -3,6 +3,8 @@ param(
     [switch]$IncludeMedical,
     [switch]$CheckOnly,
     [switch]$NoExternalIntegrations,
+    [switch]$EnableLan,
+    [string]$LanHost = '',
     [string]$PythonPath = ''
 )
 
@@ -142,6 +144,25 @@ foreach ($servicePort in @(8000, 5173) + $(if ($IncludeMedical) { @(5000) } else
 if ($env:PORT -and $env:PORT -ne '8000') { throw 'Local DMS proxy expects PORT=8000; use a separate environment for other deployments.' }
 $env:DMS_BIND_HOST = '127.0.0.1'
 
+$detectedLanIp = $LanHost.Trim()
+if ($EnableLan -and -not $detectedLanIp) {
+    $detectedLanIp = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
+        Sort-Object -Property InterfaceMetric |
+        Select-Object -ExpandProperty IPAddress -First 1) -join ''
+}
+if ($EnableLan -and $detectedLanIp) {
+    $baseCors = if ($env:CORS_ALLOWED_ORIGINS) { $env:CORS_ALLOWED_ORIGINS } else { 'http://localhost:5173,http://127.0.0.1:5173,https://localhost:5173,https://127.0.0.1:5173' }
+    $lanOrigin = "https://${detectedLanIp}:5173"
+    $originList = @($baseCors.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($originList -notcontains $lanOrigin) {
+        $originList += $lanOrigin
+    }
+    $env:CORS_ALLOWED_ORIGINS = ($originList -join ',')
+    Write-Host "LAN mobile mode enabled: Vite HTTPS proxy will listen on 0.0.0.0:5173 (origin $lanOrigin). Flask & MySQL remain loopback-only (127.0.0.1)."
+}
+$viteHost = if ($EnableLan) { '0.0.0.0' } else { '127.0.0.1' }
+
 New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
 $started = @()
 try {
@@ -155,7 +176,7 @@ try {
     }
 
     $nodeExe = ConvertTo-DmsExecutablePath (Get-Command node).Source
-    $frontendProcess = Start-Process -FilePath $nodeExe -ArgumentList @("`"$viteEntry`"", "--host", "127.0.0.1", "--port", "5173", "--strictPort") -WorkingDirectory $frontendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "frontend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "frontend.err.log") -WindowStyle Hidden -PassThru
+    $frontendProcess = Start-Process -FilePath $nodeExe -ArgumentList @("`"$viteEntry`"", "--host", $viteHost, "--port", "5173", "--strictPort") -WorkingDirectory $frontendRoot -RedirectStandardOutput (Join-Path $runtimeRoot "frontend.out.log") -RedirectStandardError (Join-Path $runtimeRoot "frontend.err.log") -WindowStyle Hidden -PassThru
     $started += [PSCustomObject]@{ Name = "frontend"; Id = $frontendProcess.Id; StartedAtUtc = $frontendProcess.StartTime.ToUniversalTime().ToString("o"); ExecutablePath = $nodeExe }
 
     Wait-DmsReady $started[-1] -Port 5173
@@ -168,7 +189,11 @@ try {
 
 Write-Host "Development services started in hidden background processes:"
 Write-Host "  Frontend:    https://127.0.0.1:5173"
-Write-Host "  DMS backend: http://127.0.0.1:8000"
+if ($EnableLan -and $detectedLanIp) {
+    Write-Host "  Mobile LAN:  https://${detectedLanIp}:5173/test3  (same-origin HTTPS proxy; API/WS proxied locally)"
+    Write-Host "  Note: On Android/iOS, accept the local HTTPS certificate (or configure mkcert via VITE_HTTPS_CERT/VITE_HTTPS_KEY) so getUserMedia camera works in a Secure Context."
+}
+Write-Host "  DMS backend: http://127.0.0.1:8000 (loopback only)"
 if ($IncludeMedical) { Write-Host "  Medical API: http://127.0.0.1:5000" }
 Write-Host "Logs and PID metadata: $runtimeRoot"
 Write-Host "Stop safely with: powershell -ExecutionPolicy Bypass -File scripts\Stop-DmsDevelopment.ps1"

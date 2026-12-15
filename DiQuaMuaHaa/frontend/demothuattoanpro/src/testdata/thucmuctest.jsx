@@ -2534,7 +2534,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       onStatus: setStatus,
       onError: setErrorMsg,
       constraints: {
-        video: { width: 640, height: 480, facingMode: "user" },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: "user" } },
         audio: false,
       },
       activeStatus: "auth",

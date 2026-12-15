@@ -168,12 +168,18 @@ export function createCameraSession({
         let acquisition;
         try { acquisition = getUserMedia(constraints); }
         catch (error) { acquisition = Promise.reject(error); }
-        const tracked = Promise.resolve(acquisition).then(acquired => {
+        const handleAcquired = acquired => {
           if (current.cancelled || current.expired || disposed || generation !== epoch) {
             release(acquired);
             return STALE;
           }
           return acquired;
+        };
+        const tracked = Promise.resolve(acquisition).then(handleAcquired, err => {
+          if (err?.name === "OverconstrainedError" && !current.cancelled && !current.expired && !disposed && generation === epoch) {
+            return Promise.resolve(getUserMedia({ video: { facingMode: "user" }, audio: false })).then(handleAcquired);
+          }
+          throw err;
         });
         const acquired = await Promise.race([tracked, timeout]);
         if (acquired === TIMEOUT || acquired === STALE) return;
@@ -201,6 +207,8 @@ export function createCameraSession({
           handlers.forEach(([track, handler]) => track.removeEventListener?.("ended", handler));
           detachEnded = () => {};
         };
+        video.playsInline = true;
+        video.muted = true;
         video.srcObject = acquired;
         boundVideo = video;
         current.playbackVideo = video;
@@ -235,6 +243,8 @@ export function createCameraSession({
     const video = getVideo();
     if (!video || video === boundVideo) return;
     if (boundVideo?.srcObject === owned) boundVideo.srcObject = null;
+    video.playsInline = true;
+    video.muted = true;
     video.srcObject = owned;
     boundVideo = video;
     try {
