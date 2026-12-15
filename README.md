@@ -2,67 +2,80 @@
 
 ![AI Driver Monitoring System - DMS](docs/images/dms-banner.png)
 
-# AI Driver Monitoring System (DMS)  
+# SafeDrive AI — Intelligent Driver Monitoring & Smart Driving Platform (v14.1 Demo)
 
-**Webcam-based behavior monitoring (phone, hand activity, drowsiness) + driver identity verification + Telegram owner approval + driving session logs (fleet demo). Smoking is fail-closed until a validated image detector is available.**
+**Real-time webcam Driver Monitoring System (DMS) + AI Runtime Profiles + 3D Driver Head + Parked-Only Virtual Hand Controls + Mobile / iPhone Automotive Display + Integrated Smart Driving Cockpit (Live DMS + 3D Virtual Road & ADAS Simulation).**
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-5173-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Three.js](https://img.shields.io/badge/Three.js-3D%20Cockpit-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
 
 </div>
 
 ---
 
-This README focuses on the DMS runtime plus its separate, visualization-only **ADAS Road Simulation**: backend entrypoint `app.py` on port **8000**, frontend under `DiQuaMuaHaa/frontend/demothuattoanpro/`, and the ML training pipeline in `driver_training/`.
+SafeDrive AI combines an authenticated full-stack **Driver Monitoring System** (Flask `:8000` + React/Vite `:5173` + MySQL) with interactive **Smart Driving** (`/smart-driving`), **ADAS Road Video Simulation** (`/adas-simulation`), and **Deterministic Road Driving Simulation** (`/demo/road-driving`).
 
-> **ADAS safety boundary:** the road feature is a prerecorded-video simulation. It has no CAN bus or vehicle actuator integration and produces no steering, brake, or throttle commands. See [ADAS_SIMULATION.md](ADAS_SIMULATION.md).
+> **Safety & Simulation Boundary (`SIMULATION ONLY`):** All ADAS overlays, 3D Virtual Road braking/lane-centering maneuvers, and Smart Driving reactions are strictly visualization/simulation-only. SafeDrive AI has **no CAN bus or real vehicle actuator control** and must only be tested in stationary/demo settings. Smoking detection remains fail-closed until a validated image detector is integrated. See [docs/SMART_DRIVING_GUIDE.md](docs/SMART_DRIVING_GUIDE.md) and [ADAS_SIMULATION.md](ADAS_SIMULATION.md).
 
-Operational and audit documentation:
+Operational, audit, and user documentation:
 
-- [SafeDrive AI V14 Stabilization Report](docs/SAFEDRIVE_V14_STABILIZATION_REPORT.md) · [Git Checkpoint Report](docs/reviews/SAFEDRIVE_GIT_CHECKPOINT_REPORT.md) · [V14 Live Webcam Validation Checklist](docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md)
+- [Smart Driving Cockpit Guide (`/smart-driving`)](docs/SMART_DRIVING_GUIDE.md) · [Current Handoff](docs/ai/CURRENT_HANDOFF.md)
+- [SafeDrive AI V14 Stabilization Report](docs/SAFEDRIVE_V14_STABILIZATION_REPORT.md) · [Git Checkpoint Report](docs/reviews/SAFEDRIVE_GIT_CHECKPOINT_REPORT.md) · [Live Webcam Validation Checklist](docs/ai/AI_LIVE_VALIDATION_CHECKLIST.md)
 - [SafeDrive AI V13 Final Integration Report](docs/SAFEDRIVE_V13_FINAL_INTEGRATION_REPORT.md) · [Phone V2 Evaluation](docs/ai/PHONE_V2_FINAL_EVALUATION.md) · [AI Model Promotion Matrix](docs/ai/AI_MODEL_PROMOTION_MATRIX.md)
 - [V13 6-Model Performance & 10-Min Soak Report](docs/reviews/V13_PERFORMANCE_REPORT.md) · [V13 Regression Report](docs/reviews/V13_REGRESSION_REPORT.md)
 - [SafeDrive AI V12 Finalization Report](docs/SAFEDRIVE_V12_FINALIZATION_REPORT.md) · [SafeDrive AI V11 Final Implementation Report](docs/SAFEDRIVE_FINAL_IMPLEMENTATION_REPORT.md)
-- [System Baseline Audit](docs/audit/SAFEDRIVE_SYSTEM_BASELINE.md)
-- [Central AI Model Registry](docs/ai/AI_MODEL_REGISTRY.md) · [AI Model Inventory](docs/ai/AI_MODEL_INVENTORY.md) · [Hybrid Fusion Architecture](docs/ai/HYBRID_FUSION_ARCHITECTURE.md)
-- [AI Model Evaluation & Parity Report](docs/ai/AI_EVALUATION_REPORT.md) · [Phone Stage 2 Integration Guide](docs/ai/PHONE_STAGE2_INTEGRATION_GUIDE.md)
-- [UI/UX Guide & Stationary Webcam Checklist](docs/product/SAFEDRIVE_UI_UX_GUIDE.md)
-- [Windows setup and runbook](docs/RUN_PROJECT.md)
-- [Actual system/runtime flows](docs/SYSTEM_RUNTIME_FLOW.md)
-- [Repository cleanup evidence](docs/REPOSITORY_CLEANUP_REPORT.md)
-- [Current feature/test/readiness status](docs/PROJECT_STATUS.md)
-- [Detailed 2026-11-19 project audit](docs/project-audit/FULL_PROJECT_AUDIT_2026-11-19.md)
+- [Central AI Model Registry](docs/ai/AI_MODEL_REGISTRY.md) · [Hybrid Fusion Architecture](docs/ai/HYBRID_FUSION_ARCHITECTURE.md) · [UI/UX Guide](docs/product/SAFEDRIVE_UI_UX_GUIDE.md)
+- [Windows Setup & Runbook](docs/RUN_PROJECT.md) · [System Runtime Flow](docs/SYSTEM_RUNTIME_FLOW.md) · [Project Status](docs/PROJECT_STATUS.md)
 
-### SafeDrive AI V14 Platform Highlights
+### SafeDrive AI v14.1 Demo Highlights
 
-- **Central AI Model Registry (`GET /api/dms/models/registry`)**: Tracks all 14 DMS/ADAS models with relative paths, SHA-256 pins, 8 runtime states, 6-stage promotion gates, latency mean/P95, error counters, and fallbacks.
-- **Live AI Engineering Test Mode (`AIEngineeringTestCenter.jsx`)**: Per-model live enable/disable toggles, one-click `Live Frame` sweep, bounded 2-second `Live Auto-Probe` (zero `.env` edits, `RAW WEBCAM STORAGE: OFF`, hardcoded `alert_authorized: false`), real `config.py` thresholds, and uniform `reason_codes`.
-- **Yawning BlazeFace Recovery**: Official Google MediaPipe Tasks `blaze_face_short_range.tflite` (`sha256 b4578f35...`, `training_hash_archived=false`) recovered and verified end-to-end (`15/15` real faces, `2,376` runs in 10-minute soak); `YAWNING_CNN_ENABLED=0` default, MAR remains authoritative.
-- **Phone V2 Stage 1 & Authentic Stage 2 ONNX Shadow Integration**: Reusable `scripts/Export-PhoneYoloOnnx.py`, exported parity-verified `phone_v2_stage1.onnx` (`e90360d5...`) and authentic 30-epoch `phone_v2_stage2.onnx` (`7481aca3...`, `0.0 px` positive box parity vs PyTorch, `0.0%` training-fit FP on 200 mouse/wallet images), cryptographic Stage 1 duplicate guard, and shadow selection inside AI Engineering Test Center (`phone_yolo.onnx` remains active visibility baseline until independent holdout & CPU latency gates pass).
-- **Bounded Async Inference Pipeline (`GET /api/dms/pipeline/metrics`)**: Capacity-1 latest-frame async workers with honest `execution_mode` (`async_worker` vs `inline_direct`), monotonic timestamps, staleness rejection, session isolation, and **600-second (10-minute) 6-model concurrent replay soak PASS** (`0` errors, `+13.78 MiB` RSS delta).
-- **Hardened Hand Control, Calibration Isolation & Desktop Polish**: Server-verified stationary context (`POST /api/dms/hand/context`), explicit `(Demo)` labels on Virtual Hand Maps/Music/Phone controls, schema-v2 calibration isolation by BOTH `driverId` and `sessionId`, and 3-resolution (`1366×768`, `1440×900`, `1920×1080`) browser layout PASS.
+- **DMS Core & False-Drowsiness Hardening (`/test3`):** Live MediaPipe FaceMesh, `EAR` / `PERCLOS`, posture-adaptive eye baseline (prevents upward baseline ratchet, sticky `PARTIAL` lock, and low-FPS Wi-Fi blink PERCLOS inflation while preserving real prolonged eye-closure detection), `MAR` yawning, orientation-aware `SolvePnP` Head Pose + explicit neutral calibration (`POST /api/dms/attention/calibrate-neutral`), Gaze, Phone visibility, server-backed returning-driver identity verification, Telegram owner approval, and driving session reports (CSV/PDF).
+- **AI Runtime Profiles & Engineering Test Center:** Switchable `Eco`, `Standard`, `Advanced AI Demo`, and `Custom Engineering` profiles; Central AI Model Registry (`GET /api/dms/models/registry`, 14 models with SHA-256 pins, telemetry, and bounded capacity-1 async inference); isolated `Trung tâm AI` probe (`alert_authorized: false`, `RAW WEBCAM STORAGE: OFF`).
+- **3D Driver Head & Parked-Only Virtual Hand Controls:** Real-time procedural Three.js 3D Driver Head with wireframe/axes/reset/NO-FACE safeguards; MediaPipe Gesture Recognizer + Virtual Hand Screen (`Open Palm`, `Pointer`, `Pinch`, `Swipe`, `Closed Fist`) strictly gated by server `PARKED_DEMO` authorization (`POST /api/dms/hand/context`) and automatically locked whenever the simulated car is moving.
+- **Mobile Responsive Cockpit & iPhone 15 Pro Max Automotive Display:** Touch-first bottom navigation + slide-out drawer, `VisualViewport` (`--sd-vvh` / `--sd-vv-top`) & safe-area support, `sd-auto-body-locked` scroll lock, standalone dark PWA manifest (`manifest.webmanifest`) for iOS Home Screen fullscreen, two-way `Mở rộng / Thu gọn` immersive expand fallback on iOS Safari, and token-free QR Code LAN launcher.
+- **Smart Driving Cockpit (`/smart-driving`):** Reuses the single `DriverMonitorDMS` camera/AI/auth runtime (zero duplicate camera streams or BroadcastChannel token hacks) side-by-side with the Three.js 3D Virtual Road, 3 operating modes (`Live DMS + Virtual Road`, `Offline Simulation`, `Live DMS + Road Video`), transparent Combined Risk Fusion decision table (BUG-018 transient-`UNKNOWN` deduplication + 2s Recovery Guard speed lock), `"Vì sao AI cảnh báo?"` explainability panel, and 13-scenario lab (`SD01`–`SD13`).
+- **Independent ADAS & Road Simulators Preserved:** `/adas-simulation` (authenticated road video analysis via `/api/adas/process-frame`) and `/demo/road-driving` (`S01`–`S20` deterministic showcase) remain intact and independent.
 
-### Quick Verification & Local Startup Commands
+### Quick Verification & Startup (Laptop + Phone over Wi-Fi LAN)
+
+#### 1) Laptop Local Development
 
 ```powershell
-# Preflight (D:\python\python.exe + MySQL read-only probe)
+# Preflight check (Python interpreter + read-only MySQL probe)
 powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly
 
-# Start Demo Mode (Telegram off; Frontend https://127.0.0.1:5173 | Backend http://127.0.0.1:8000)
+# Start Demo Mode on laptop (Telegram off; Frontend https://127.0.0.1:5173 | Backend http://127.0.0.1:8000)
 powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations
 
 # Stop owned development processes cleanly
 powershell -ExecutionPolicy Bypass -File scripts/Stop-DmsDevelopment.ps1
+```
 
-# Backend (288 tests: 287 PASS, 1 SKIP)
+#### 2) Phone / iPhone 15 Pro Max over Same Wi-Fi LAN
+
+```powershell
+# Expose ONLY Vite same-origin HTTPS proxy on LAN :5173 (Flask :8000 and MySQL :3306 stay bound to 127.0.0.1)
+powershell -ExecutionPolicy Bypass -File scripts/Start-DmsDevelopment.ps1 -NoExternalIntegrations -EnableLan
+```
+
+1. Ensure the phone and laptop are on the **same Wi-Fi network** and open the printed LAN HTTPS URL (e.g. `https://<LAN_IP>:5173/test3` or `https://<LAN_IP>:5173/smart-driving`), or scan the token-free **QR Code** from the desktop header.
+2. Trust the local development HTTPS certificate when prompted so mobile browsers allow `getUserMedia` front-camera access in a secure context.
+3. On **iPhone Safari**, tap **Share -> Add to Home Screen** (`Thêm vào Màn hình chính`) to launch SafeDrive as a full-screen standalone PWA without the Safari address bar, then rotate to landscape and tap **Chế độ Ô tô** (`Automotive Display`).
+4. On mobile devices, prefer the **Standard** AI Runtime Profile for balanced responsiveness.
+
+#### 3) Automated Verification Commands
+
+```powershell
+# Backend (299 tests: 298 PASS, 1 SKIP)
 cd DiQuaMuaHaa\backend
 D:\python\python.exe -B -m unittest discover -s tests -q
 
-# Frontend (316 tests, ESLint 0 errors, Vite build)
+# Frontend (355 tests, ESLint 0 errors, Vite build)
 cd ..\frontend\demothuattoanpro
-node --test tests/*.test.js
+node --test (Get-ChildItem tests\*.test.js).FullName
 npm.cmd run lint
 $env:VITE_API_BASE="/"; npm.cmd run build
 ```
@@ -411,10 +424,12 @@ stateDiagram-v2
 
 | Route | Purpose |
 |------|---------|
-| `/test3` | Protected extended DMS dashboard (REST + Socket + voice + session panel) |
+| `/test3` | Protected main DMS Cockpit (Live camera, FaceMesh, 3D Head, Calibration, AI Test Center, Virtual Hand Controls, Mobile Automotive Display) |
+| `/smart-driving` | Protected **Smart Driving Cockpit** (Live DMS + 3D Virtual Road / ADAS Video + Combined Risk Fusion + 13-Scenario Lab + Mobile Automotive Display) |
+| `/adas-simulation` | Protected ADAS road-video simulation and canvas overlay (`SIMULATION ONLY`) |
+| `/demo/road-driving` | Standalone deterministic 3D Road Driving Simulator (`S01`–`S20`, `SIMULATION ONLY`) |
 | `/test4` | Protected hand detection screen with explicit camera consent |
 | `/test5` | Protected enrollment and server-backed face identity screen |
-| `/adas-simulation` | Protected ADAS road-video simulation and canvas overlay |
 | `/dms/admin/enrollment` | Admin authentication and one-time driver-code issuance |
 | `/verifypro` | Verify flow testing |
 
@@ -485,9 +500,31 @@ dataset directories, and ad-hoc training outputs remain excluded by
 
 ---
 
+## Limitations & Honest AI / Simulation Boundaries
+
+- **Shadow / Candidate-Only Models:** `Eye State CNN`, `Yawning CNN`, `L2CS-Net Gaze`, `Phone V2 Stage 1/2 ONNX`, and `Phone-Gaze Target` association run in **shadow / candidate-only** mode (`alert_authorized: false`) until independent holdout evaluation and CPU latency gates are completed. Official alerts remain anchored to validated geometric/temporal baselines (`EAR`/`PERCLOS`, `MAR`, `SolvePnP` head pose).
+- **Phone Visibility vs. Confirmed Distraction:** Detecting a phone bounding box in frame reports `PHONE_VISIBILITY_ONLY` (informational) and does **not** automatically assert confirmed phone distraction without validated gaze/attention evidence.
+- **Smoking Detection:** Intentionally **fail-closed** (`UNAVAILABLE`) until a validated visual image classifier is provisioned.
+- **Biometric Liveness / PAD:** Face registration and verification do not include benchmarked presentation-attack detection (PAD) and must not be claimed as spoof-resistant.
+- **Simulation-Only Features:** `/smart-driving`, `/adas-simulation`, `/demo/road-driving`, and `PARKED_DEMO` Virtual Hand Controls are strictly for **academic demonstration and stationary testing**. Simulated braking, lane centering, and speed reductions operate only inside the virtual Three.js world and never connect to real vehicle actuators.
+- **Test Scope Distinction:** Passing unit tests, synthetic replay benchmarks, and Chromium viewport QA does not substitute for live physical webcam or real-device iPhone/Android field validation.
+
+---
+
+## Contributors & AI Development Credits
+
+SafeDrive AI was designed, directed, tested, and integrated by the project owner with transparent engineering assistance from multiple AI development tools (all Git commits retain authentic author history without fabricated authors or rewritten history):
+
+- **CrissNguyenKhanh** — Project Owner & Developer
+- **Claude (Anthropic)** — AI Development Assistant
+- **Google Antigravity** — AI Development Assistant
+- **OpenAI Codex** — AI Development Assistant
+
+---
+
 ## Acknowledgments
 
-Built with **MediaPipe**, **OpenCV**, **scikit-learn**, and optional **Ultralytics YOLO**. Identity decision flow integrates **Telegram Bot API** and **MySQL**.
+Built with **MediaPipe**, **OpenCV**, **scikit-learn**, **ONNX Runtime**, **Three.js**, and optional **Ultralytics YOLO**. Identity decision flow integrates **Telegram Bot API** and **MySQL**.
 
 ---
 
