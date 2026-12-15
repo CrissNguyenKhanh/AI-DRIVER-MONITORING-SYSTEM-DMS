@@ -10,6 +10,7 @@
 | V14-04 | P1 | Main Gaze HUD lacked an accessible calibration action although iris geometry requires explicit forward calibration; L2CS defaults OFF. | Calibration action and state guidance added. Actual gaze/3D rendering needs physical/browser check. |
 | V14-05 | P0 | Reported persistent Driver Status UNKNOWN and unstable Eye/Yawn have no captured observation, face/model reason, response age, EAR/MAR or pose values. The fail-closed source path can legitimately return UNKNOWN. | Root cause **NOT ESTABLISHED**; HUD now exposes the current reason. Stationary consented operator evidence required before altering geometry/thresholds. |
 | V14-06 | P1 | Existing phone-only ONNX can make persistent false positives; historical blank-frame concern is DMS-009 below. Three-frame UI confirmation handles transient spikes only. | Real independent negative/positive boxes and provenance required. No retraining or arbitrary confidence change. |
+| V14-07 | P0 | The vision pump accepts a new frame using `totalVideoFrames`, but the FaceMesh session previously skipped it when `video.currentTime` was unchanged. Reproduced with a controlled two-frame sequence: the second call returned `false` on the original code, leaving the face observation to expire. | Fixed in `4cc252d` by using the same decoded-frame gate in FaceMesh; focused and full synthetic regression PASS. Affected behavior on the operator's browser and resolution of reported UNKNOWN/Eye/Yawn/Gaze/3D symptoms remain NOT VERIFIED on a physical webcam. |
 
 
 ## Trạng thái hiện tại — V7, 28/11/2026

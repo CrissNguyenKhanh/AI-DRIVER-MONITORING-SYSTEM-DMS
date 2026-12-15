@@ -6,8 +6,9 @@
 | --- | --- | --- | --- |
 | P0 | SYNTHETIC FIX | Hand `open`/`Open_Palm` dwell and readiness consistency; retain session and stationary gates. | 26 focused and 317 full frontend tests PASS; real webcam gesture/panel behavior NOT VERIFIED. |
 | P0 | SYNTHETIC FIX | Phone raw versus confirmed presentation, UNKNOWN fallback, iris calibration action and camera framing. | Frontend 317 PASS, backend 287 PASS/1 optional SKIP, lint/build/preflight PASS. Browser visual and physical webcam NOT VERIFIED. |
+| P0 | SYNTHETIC FIX | FaceMesh now accepts a newly presented frame even when `video.currentTime` is static, matching the pump's decoded-frame identity. | Controlled regression failed before and passed after `4cc252d`; final frontend 318 PASS, backend 287 PASS/1 optional SKIP, lint/build/preflight PASS. Physical camera behavior NOT VERIFIED. |
 | P0 | PENDING | Run an authorized stationary `/test3` walkthrough: camera Start/Stop/Retry, Hand open, Phone positive/negative, gaze calibration, 3D pose, responsive cockpit. | Operator consent, authenticated/granted session, local browser with camera/WebGL; record scalar status/reason/latency/FPS, no biometric images in reports. |
-| P0 | BLOCKED | Determine the actual cause of persistent Driver Status UNKNOWN and unstable eye/yawn on the reported camera. | Consented live observation with face/model/transport reason, frame age, EAR/MAR/PnP values and a local authenticated session; do not force NORMAL. |
+| P0 | BLOCKED | Determine whether the frame-gate fix resolves persistent Driver Status UNKNOWN and unstable eye/yawn on the reported camera, or identify any remaining cause. | Consented live observation with face/model/transport reason, frame age, EAR/MAR/PnP values and a local authenticated session; do not force NORMAL. |
 | P1 | BLOCKED | Evaluate phone false positives, eye/yawn accuracy and gaze/head reliability on independently labeled participant/session-disjoint recordings. | Provenance, consent, labels and prespecified false-alert criteria; no retraining in V14. |
 
 ## Artifact audit follow-up (2026-12-13)

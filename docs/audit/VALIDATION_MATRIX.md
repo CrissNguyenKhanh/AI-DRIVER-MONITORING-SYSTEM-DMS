@@ -6,9 +6,12 @@
 | --- | --- | --- |
 | Initial branch/worktree state | CLEAN at `b1657f0`; active worktree identified | No reset, merge, model mutation or unrelated file change. |
 | Frontend baseline / after focused fixes | 316 / 317 PASS; focused Hand/Phone/contracts 26 PASS | Node synthetic/mock contracts. Hand label alias regression added; no real classifier gesture captured. |
+| FaceMesh decoded-frame gate regression | FAIL before / PASS after `4cc252d`; final frontend 318/318 PASS | Controlled same-`currentTime`, increasing-`totalVideoFrames` sample now produces two fresh face observations. This demonstrates the code defect and repair, not that the operator's browser exhibits that clock behavior. |
 | Backend baseline / final | 288 total, 287 PASS and 1 optional SKIP on both runs | In-process/synthetic tests; no real webcam quality metric. Private logs in ignored `.runtime/v14-audit/`. |
+| Backend after FaceMesh change | 288 total, 287 PASS and 1 optional SKIP | No backend behavior changed; repeated full suite after camera-gate fix. |
 | Lint / production build | 0 errors, 2 existing hook warnings / PASS | Build does not prove camera, WebGL or model accuracy. |
 | Startup preflight | PASS twice with `-NoExternalIntegrations -CheckOnly`; read-only MySQL probe PASS | App and camera were not started; no migration or external message. |
+| Final lint / build / startup preflight after camera-gate change | PASS / PASS / PASS | Lint retains 2 existing hook warnings; read-only MySQL probe PASS. Physical webcam and browser remain NOT VERIFIED. |
 | Hand alias dwell, Phone confirmed-state wiring, UNKNOWN fallback | Code trace and focused/full frontend tests PASS | Physical Hand panel and persistent phone false-positive rate NOT VERIFIED. |
 | Camera framing and responsive cockpit | `cover !important` corrected to `contain`; hidden body overflow removed | Static CSS source inspection; browser visual smoke NOT VERIFIED. `playwright-cli` was not locally available and desktop browser control failed at Windows sandbox initialization. |
 | Driver Status UNKNOWN, Eye/Yawn, Gaze and 3D Head on real webcam | **NOT VERIFIED** | No consented authenticated stationary camera run, observation trace, WebGL frame, independent labels or CPU/FPS profile. UNKNOWN is never rewritten to NORMAL. |

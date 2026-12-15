@@ -1,5 +1,11 @@
 # SafeDrive AI — current handoff
 
+## V14 FaceMesh frame-gate milestone (2026-12-15, Asia/Bangkok)
+
+- Found and reproduced a second camera gate mismatch: the vision pump accepts a new decoded frame using `getVideoPlaybackQuality().totalVideoFrames`, but `createFaceMeshSession.send` rejected it when `video.currentTime` stayed unchanged. A controlled test failed on the original code (second new frame returned `false`) and passes after the FaceMesh session uses the same decoded-frame gate. Duplicate frames, paused/ended video, single in-flight processing and reconnect reset remain guarded. Commit `4cc252d`.
+- This defect can leave landmarks stale, which propagates to `attention_observation_stale`/UNKNOWN and makes iris gaze/3D head unavailable. Whether it explains the operator's specific camera is **NOT VERIFIED**; no physical webcam or browser was available for this run. Eye/Yawn model quality and persistent Phone false positives remain unmeasured.
+- After this repair: frontend 318/318 PASS; backend 288 total (287 PASS, 1 optional SKIP); lint 0 errors/2 existing warnings; production build PASS; `Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly` PASS with read-only MySQL. No auth gate, model artifact, alert threshold or production database was changed.
+
 ## V14 phone and cockpit milestone (2026-12-15, Asia/Bangkok)
 
 - Phone HUD consumed raw one-frame `phone_result.status` even though `PhoneTracker` confirmed across three frames for the live icon. Cockpit telemetry now displays the tracker's state; a single candidate remains `TRACKING`. Missing Phone+Gaze+Hand shadow data now displays `UNKNOWN`, not `NO_PHONE`.
