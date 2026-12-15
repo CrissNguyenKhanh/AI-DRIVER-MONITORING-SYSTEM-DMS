@@ -368,6 +368,32 @@ export default function ADASSimulation() {
     [stopLoop],
   );
 
+  const loadLocalDemoSource = useCallback(async () => {
+    try {
+      const response = await fetch(DEMO_VIDEO_PATH, { method: "HEAD" });
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || !/^video\//i.test(contentType)) {
+        stopLoop();
+        setSourceUrl("");
+        setSourceName("No road video selected");
+        setAnalysis(null);
+        analysisRef.current = null;
+        setStatus("DEMO VIDEO MISSING");
+        setError(
+          "Chưa có file video mẫu public/samples/road_demo.mp4 trong workspace. Vui lòng bấm 'Select road video' để chọn file MP4/WebM đường bộ từ máy.",
+        );
+        return;
+      }
+      selectSource(DEMO_VIDEO_PATH, "public/samples/road_demo.mp4");
+    } catch {
+      stopLoop();
+      setStatus("DEMO VIDEO MISSING");
+      setError(
+        "Không thể kiểm tra file video mẫu public/samples/road_demo.mp4. Hãy bấm 'Select road video' để chọn video đường bộ local.",
+      );
+    }
+  }, [selectSource, stopLoop]);
+
   useEffect(() => {
     drawOverlay(overlayRef.current, videoRef.current, analysis);
   }, [analysis]);
@@ -429,7 +455,7 @@ export default function ADASSimulation() {
         <button
           type="button"
           className="adas-control-button"
-          onClick={() => selectSource(DEMO_VIDEO_PATH, "public/samples/road_demo.mp4")}
+          onClick={() => void loadLocalDemoSource()}
         >
           Load local demo source
         </button>
