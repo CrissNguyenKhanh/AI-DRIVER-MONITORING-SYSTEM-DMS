@@ -321,6 +321,7 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
     const desired = new THREE.Vector3();
     const desiredLook = new THREE.Vector3();
 
+    let resizeRaf = 0;
     const resize = () => {
       const width = mount.clientWidth;
       const height = mount.clientHeight;
@@ -332,7 +333,10 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
       renderer.render(scene, camera);
     };
     resize();
-    const resizeObserver = new ResizeObserver(resize);
+    const resizeObserver = new ResizeObserver(() => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(resize);
+    });
     resizeObserver.observe(mount);
     const clock = new THREE.Clock();
 
@@ -442,6 +446,7 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
     });
 
     return () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       renderer.setAnimationLoop(null);
       resizeObserver.disconnect();
       onCanvasReady?.(null);

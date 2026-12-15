@@ -178,6 +178,7 @@ export const MESSAGES={
   navGroupSim:['Mô phỏng','Simulation','시뮬레이션'],
   navGroupSystem:['Hệ thống','System','시스템'],
   handControl:['Điều khiển cử chỉ','Hand control','손 제스처 제어'],
+  smartDriving:['Lái xe thông minh','Smart Driving','스마트 주행'],
   adasSim:['ADAS Simulation','ADAS Simulation','ADAS 시뮬레이션'],
   roadSim:['Road Driving Sim','Road Driving Sim','주행 시뮬레이션'],
   adminArea:['Quản trị','Admin','관리자'],

@@ -13,6 +13,7 @@ import {
   KeyRound,
   Menu,
   MonitorSmartphone,
+  Navigation2,
   PanelLeftClose,
   PanelLeftOpen,
   QrCode,
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
     id: "sim",
     labelKey: "navGroupSim",
     items: [
+      { kind: "link", key: "smartDriving", to: "/smart-driving", icon: Navigation2, title: "Lái xe thông minh — Smart Driving Cockpit (Live DMS + ADAS Simulation)" },
       { kind: "link", key: "adasSim", to: "/adas-simulation", icon: Route, title: "ADAS Road Video Simulation (Simulation Only)" },
       { kind: "link", key: "roadSim", to: "/demo/road-driving", icon: Car, title: "Road Driving Simulation (Simulation Only)" },
     ],

@@ -18,6 +18,7 @@ const Khanhregister = lazy(() => import("./Khanhregister"));
 const ADASSimulation = lazy(() => import("./adas/ADASSimulation"));
 const DmsAdminEnrollment = lazy(() => import("./auth/DmsAdminEnrollment"));
 const RoadDrivingDemo = lazy(() => import("./simulation/RoadDrivingDemo"));
+const SmartDrivingPage = lazy(() => import("./smartDriving/SmartDrivingPage.jsx"));
 
 function RequireAdmin({ children }) {
   const user = getStoredMedicalUser();
@@ -48,6 +49,7 @@ function App() {
 
         <Route path="/test5" element={<DmsProtectedRoute hideSessionBar><RoutePage><SmartDriverCockpit setupOnly /></RoutePage></DmsProtectedRoute>} />
         <Route path="/adas-simulation" element={<DmsProtectedRoute><RoutePage><ADASSimulation /></RoutePage></DmsProtectedRoute>} />
+        <Route path="/smart-driving" element={<DmsProtectedRoute hideSessionBar><RoutePage><SmartDrivingPage /></RoutePage></DmsProtectedRoute>} />
         <Route path="/dms/admin/enrollment" element={<RoutePage><DmsAdminEnrollment /></RoutePage>} />
         <Route
           path="/demo/road-driving"
