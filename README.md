@@ -513,12 +513,16 @@ dataset directories, and ad-hoc training outputs remain excluded by
 
 ## Contributors & AI Development Credits
 
-SafeDrive AI was designed, directed, tested, and integrated by the project owner with transparent engineering assistance from multiple AI development tools (all Git commits retain authentic author history without fabricated authors or rewritten history):
+SafeDrive AI was designed, directed, verified on real devices, and integrated by the project owner with transparent engineering assistance from AI development tools. All Git commits preserve authentic commit history (no fabricated emails, no spoofed bot accounts, no history rewriting).
 
-- **CrissNguyenKhanh** — Project Owner & Developer
-- **Claude (Anthropic)** — AI Development Assistant
-- **Google Antigravity** — AI Development Assistant
-- **OpenAI Codex** — AI Development Assistant
+| Contributor / Tool | Badge & Link | Role & Contribution | GitHub `Co-authored-by` Status |
+|---|---|---|---|
+| **CrissNguyenKhanh** | [![CrissNguyenKhanh](https://img.shields.io/badge/GitHub-CrissNguyenKhanh-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/CrissNguyenKhanh) | **Project Owner & Lead Developer** — system vision, dataset training, physical webcam/iPhone validation, architecture & release decisions | Primary Git author (`CrissNguyenKhanh`) |
+| **Claude (Anthropic)** | [![Claude](https://img.shields.io/badge/Anthropic-Claude-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://claude.ai) | **AI Development Assistant** — architecture review, DMS planning, refactoring & technical documentation assistance | Official trailer supported for future Claude-assisted commits: `Co-Authored-By: Claude <noreply@anthropic.com>` |
+| **Google Antigravity** | [![Google Antigravity](https://img.shields.io/badge/Google-Antigravity-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://deepmind.google) | **AI Development Assistant** — UI/UX redesign, AI Runtime Profiles, Mobile/iPhone Automotive Display, Smart Driving Cockpit, false-drowsiness fix & Browser QA | Credited in README (no official GitHub contributor email published; do not use personal-linked addresses) |
+| **OpenAI Codex** | [![OpenAI Codex](https://img.shields.io/badge/OpenAI-Codex-412991?style=for-the-badge&logo=openai&logoColor=white)](https://openai.com/codex) | **AI Development Assistant** — backend stabilization, security hardening, regression test suites & engineering audits | Credited in README (no official CLI co-author contributor email; bot handle reserved for GitHub App only) |
+
+> **GitHub Contributors Sidebar Note:** GitHub's repository Contributors sidebar indexes only Git commit author/committer emails and `Co-authored-by:` trailers mapped to verified GitHub accounts on `main`. Because SafeDrive preserves original commit history without rewriting past commits and avoids unverified or spoofed emails, AI tools without an official GitHub contributor identity are documented transparently above; future commits directly co-authored by Claude Code may include `Co-Authored-By: Claude <noreply@anthropic.com>`.
 
 ---
 
