@@ -144,7 +144,7 @@ export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnaut
         const data = requireOk(result);
         if (alive(task) && !data.is_owner) {
           transientIdentityFails = 0;
-          emit({ step: "UNVERIFIED", error: "Khuôn mặt không khớp. Phiên đã tạm dừng." });
+          emit({ step: "UNVERIFIED", error: "Khuôn mặt không khớp. Phiên đã tạm dừng.", errorCode: "owner_mismatch" });
           onIdentityLost();
           return false;
         }
@@ -153,10 +153,6 @@ export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnaut
       } catch (error) {
         if (!alive(task)) return false;
         if (error?.name === "AbortError") return false;
-        if (transientIdentityFails < 1 && !error?.code) {
-          transientIdentityFails += 1;
-          return true;
-        }
         transientIdentityFails = 0;
         emit({ step: "UNVERIFIED", error: error.message, errorCode: error.code || null });
         onIdentityLost();
@@ -167,7 +163,7 @@ export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnaut
     })();
   }
   async function cancel() {
-    const task = active; active = null; task?.abort.abort();
+    const task = active; active = null; transientIdentityFails = 0; task?.abort.abort();
     emit({ step: "CAMERA_READY", authorizationSource: null, enrollment: state.profile?.has_registered ? "ENROLLED" : "NOT_ENROLLED", error: "", challenge: null });
     if (task?.challenge) await api.cancel(task.challenge.challenge_id).catch(() => {});
   }

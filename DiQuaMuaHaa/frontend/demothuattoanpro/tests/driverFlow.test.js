@@ -143,11 +143,18 @@ test("periodic checkIdentity tolerates one transient 422 quality miss, fails clo
   assert.equal(await flow.checkIdentity(), false);
   assert.equal(lost, 1);
 
-  // Explicit impostor mismatch (is_owner: false) locks IMMEDIATELY on the very first check
+  // Explicit impostor mismatch (is_owner: false) locks IMMEDIATELY on the very first check with owner_mismatch code
   await flow.verify();
   f.api.checkIdentity = async () => ({ ok: true, status: 200, data: { is_owner: false } });
   assert.equal(await flow.checkIdentity(), false);
   assert.equal(lost, 2);
+  assert.equal(flow.getState().errorCode, "owner_mismatch");
+
+  // Server 500 or network error fails closed IMMEDIATELY (no transient tolerance for non-422 errors, BUG-019)
+  await flow.verify();
+  f.api.checkIdentity = async () => { throw new Error("network down"); };
+  assert.equal(await flow.checkIdentity(), false);
+  assert.equal(lost, 3);
 });
 
 test("replacing the video element invalidates capture even when its stream is reused", async () => {

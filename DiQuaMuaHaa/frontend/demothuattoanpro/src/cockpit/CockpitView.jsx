@@ -138,7 +138,7 @@ function LiveMonitorStatus({ presentation, sessionActive, duration, eye, phone, 
 function useDriverEntry(runtime) {
   const { apiBase, driverId, status, videoRef, faceState, pause, sessionId } = runtime;
   const latest = useRef(runtime), controller = useRef(null), attemptedStream = useRef(null);
-  const previousStatus = useRef(null), autoRetryCount = useRef(0), manualPause = useRef(false);
+  const previousStatus = useRef(null), autoRetryCount = useRef(0), manualPause = useRef(false), skippedIdentityTicks = useRef(0);
   const [flow, setFlow] = useState({ step: "INITIALIZING", enrollment: "NOT_ENROLLED", profile: null });
   useEffect(() => { latest.current = runtime; });
   useEffect(() => {
@@ -162,12 +162,14 @@ function useDriverEntry(runtime) {
       attemptedStream.current = null;
       autoRetryCount.current = 0;
       manualPause.current = false;
+      skippedIdentityTicks.current = 0;
       if (wasRunning && flow.step !== "INITIALIZING") void controller.current?.cancel();
       return;
     }
     if (status === "active") {
       autoRetryCount.current = 0;
       manualPause.current = false;
+      skippedIdentityTicks.current = 0;
     }
     if (status === "active" && attemptedStream.current && stream !== attemptedStream.current) {
       void controller.current?.cancel(); pause("Camera đã thay đổi. Cần xác minh lại."); return;
@@ -179,14 +181,15 @@ function useDriverEntry(runtime) {
     attemptedStream.current = stream;
     void controller.current?.verify();
   }, [status, faceState, videoRef, pause, flow.profile, flow.step]);
-  // Auto-reverify smoothly when face returns after a failed/paused verification (without manual click),
-  // strictly respecting real server face verification and skipping explicit manual user pauses.
+  // Auto-reverify smoothly when face returns after a transient failed/paused verification (without manual click),
+  // strictly respecting real server face verification, skipping explicit user pauses, and NEVER auto-retrying explicit impostor mismatches.
   useEffect(() => {
     const stream = videoRef.current?.srcObject;
     if (manualPause.current || !stream || faceState.state !== "FACE_DETECTED") return;
     if (!["auth", "locked"].includes(status)) return;
     if (!flow.profile?.has_registered || flow.profile.enrollment_status !== "active") return;
     if (!["UNVERIFIED", "CAMERA_READY", "DRIVER_READY"].includes(flow.step)) return;
+    if (["face_not_recognized", "owner_mismatch"].includes(flow.errorCode)) return;
     if (autoRetryCount.current >= 5) return;
     const timer = setTimeout(() => {
       if (manualPause.current || controller.current?.isBusy()) return;
@@ -195,14 +198,19 @@ function useDriverEntry(runtime) {
       void controller.current?.verify();
     }, 2500);
     return () => clearTimeout(timer);
-  }, [status, faceState.state, videoRef, flow.profile, flow.step]);
+  }, [status, faceState.state, videoRef, flow.profile, flow.step, flow.errorCode]);
   useEffect(() => {
     if (status !== "active" || !sessionId || flow.authorizationSource === "owner_approval") return;
     const timer = setInterval(() => {
       if (controller.current?.isBusy()) return;
       if (latest.current.faceState?.state !== "FACE_DETECTED") return;
       const yaw = latest.current.attention?.head_pose?.yaw;
-      if (Number.isFinite(yaw) && Math.abs(yaw) > 25) return;
+      // Defer at most 1 periodic tick (<=30s ceiling) during brief head turns so nobody can evade checks by looking sideways.
+      if (Number.isFinite(yaw) && Math.abs(yaw) > 25 && skippedIdentityTicks.current < 1) {
+        skippedIdentityTicks.current += 1;
+        return;
+      }
+      skippedIdentityTicks.current = 0;
       void controller.current?.checkIdentity();
     }, 15000);
     return () => clearInterval(timer);
