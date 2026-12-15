@@ -14,6 +14,7 @@ import {
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
 import { getWebcamSupportErrorMessage } from "../utils/cameraContext";
 import { acquireDmsCameraLease, createCameraSession } from "../utils/cameraSession.js";
+import { detectViewportOrientation } from "../utils/useVisualViewport.js";
 import { createDmsMetricsChannel } from "../utils/DriverMonitoringAdapter.js";
 import { emptyAttentionMetrics } from "../dms/attention.js";
 import { createAttentionTransport } from "../dms/attentionTransport.js";
@@ -1118,22 +1119,62 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   const [phoneAttention, setPhoneAttention] = useState(phoneAttentionRef.current);
   const [phoneIntelligence, setPhoneIntelligence] = useState(null);
   const lastPhoneIntelSyncRef = useRef(0);
-  const visionContextRef = useRef({ stream: null, cameraId: null });
+  const visionContextRef = useRef({ stream: null, cameraId: null, orientation: null });
+  const attentionStreamIdRef = useRef(null);
   const phoneCaptureRef = useRef(null);
   const currentDriverRef = useRef(dmsSession?.principal?.driver_id || "");
   const getVisionContext = useCallback(() => {
     const video = videoRef.current, stream = video?.srcObject;
-    const geometry = `${video?.videoWidth || 0}x${video?.videoHeight || 0}`;
+    const orientation = detectViewportOrientation();
+    const geometry = `${video?.videoWidth || 0}x${video?.videoHeight || 0}:${orientation}`;
     if (visionContextRef.current.stream !== stream || visionContextRef.current.geometry !== geometry) {
-      visionContextRef.current = { stream, geometry, cameraId: stream ? crypto.randomUUID() : null };
+      visionContextRef.current = { stream, geometry, orientation, cameraId: stream ? crypto.randomUUID() : null };
     }
     return { cameraId: visionContextRef.current.cameraId, streamId: phoneStreamIdRef.current, driverId: currentDriverRef.current,
-      sessionId:drivingSessionIdRef.current };
+      sessionId:drivingSessionIdRef.current, orientation };
   }, []);
   const calibrateGaze = useCallback(() => {
     const context = getVisionContext();
     gazeEstimatorRef.current.startCalibration(JSON.stringify(context));
   }, [getVisionContext]);
+  const calibrateNeutralHeadPose = useCallback(async () => {
+    const sid = attentionStreamIdRef.current;
+    if (!sid) {
+      return { ok: false, code: "stream_not_found", error: "Chưa có luồng camera đang chạy để hiệu chuẩn." };
+    }
+    const res = await requestIdentityJson(
+      `${API_BASE}/api/dms/attention/calibrate-neutral`,
+      {
+        method: "POST",
+        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ stream_id: sid, action: "calibrate" }),
+      },
+      { timeoutMs: 4000 },
+    );
+    if (res.ok && res.data?.ok) {
+      return { ok: true, code: res.data.code || "calibrated", calibration: res.data.calibration };
+    }
+    return {
+      ok: false,
+      code: res.data?.code || "calibration_failed",
+      error: res.data?.error || "Chưa thể đặt chuẩn góc thẳng. Hãy mở mắt, nhìn thẳng và giữ yên 2 giây.",
+      calibration: res.data?.calibration,
+    };
+  }, []);
+  const resetNeutralHeadPose = useCallback(async () => {
+    const sid = attentionStreamIdRef.current;
+    if (!sid) return { ok: false, code: "stream_not_found" };
+    const res = await requestIdentityJson(
+      `${API_BASE}/api/dms/attention/calibrate-neutral`,
+      {
+        method: "POST",
+        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ stream_id: sid, action: "reset" }),
+      },
+      { timeoutMs: 4000 },
+    );
+    return { ok: Boolean(res.ok && res.data?.ok), calibration: res.data?.calibration };
+  }, []);
   const calibratePersonalBaseline = useCallback(() => {
     setPersonalBaseline(personalBaselineRef.current.start(getVisionContext()));
   }, [getVisionContext]);
@@ -2392,6 +2433,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       apiBase: API_BASE,
       getObservation: () => attentionObservationRef.current,
       getContext: () => JSON.stringify(getVisionContext()),
+      getOrientation: () => detectViewportOrientation(),
       getVideo: () => videoRef.current,
       getEyeCrops: (video, sample) =>
         EYE_STATE_CNN_CLIENT_ENABLED || runtimeProfileRef.current?.models?.eye_state_v1
@@ -2425,8 +2467,14 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
         invalidateDmsSession?.("Phiên DMS đã hết hạn hoặc bị thu hồi.");
       },
     });
+    attentionStreamIdRef.current = transport.streamId;
     transport.start();
-    return transport.dispose;
+    return () => {
+      if (attentionStreamIdRef.current === transport.streamId) {
+        attentionStreamIdRef.current = null;
+      }
+      transport.dispose();
+    };
   }, [invalidateDmsSession, status, renderCockpit, getVisionContext]);
 
   function startWebcam() {
@@ -2912,6 +2960,8 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       vision: { observationRef: attentionObservationRef, metricsRef: attentionMetricsRef,
         phoneRef: phoneDetectionRef, gazeRef, handsRef: handObservationRef },
       calibrateGaze,
+      calibrateNeutralHeadPose,
+      resetNeutralHeadPose,
       hand: {...handTelemetry,settings:handSettings,updateSettings:setHandSettings,lastAction:lastHandAction,
         app:handApp,closeApp:()=>setHandApp(null),
         menuOpen:appMenuOpen,manualAction:performHandAction,

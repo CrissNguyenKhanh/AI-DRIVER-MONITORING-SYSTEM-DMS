@@ -2809,6 +2809,13 @@ def dms_attention() -> Any:
         if isinstance(raw_frame_id, int) and not isinstance(raw_frame_id, bool) and raw_frame_id >= 0
         else None
     )
+    raw_orientation = payload.get("orientation")
+    orientation = (
+        str(raw_orientation).strip().lower()
+        if isinstance(raw_orientation, str)
+        and str(raw_orientation).strip().lower() in {"portrait", "landscape", "landscape-left", "landscape-right"}
+        else None
+    )
     started_attention = time.perf_counter()
     try:
         result = dms_attention_registry.analyze(
@@ -2818,6 +2825,7 @@ def dms_attention() -> Any:
             frame_width,
             frame_height,
             face_detected=face_detected,
+            orientation=orientation,
             reset=bool(payload.get("reset")),
             run_fusion=False,
         )
@@ -2859,6 +2867,55 @@ def dms_attention() -> Any:
         hand=hand_ctx,
     )
     return jsonify({"schema_version": 1, **result})
+
+
+_NEUTRAL_CALIBRATION_ERRORS = {
+    "stream_not_found": "Chưa có luồng quan sát khuôn mặt đang hoạt động.",
+    "eyes_not_open": "Hãy mở mắt tự nhiên trước khi đặt chuẩn góc thẳng.",
+    "driver_yawning": "Tạm chặn hiệu chuẩn khi đang phát hiện ngáp.",
+    "pose_unavailable": "Chưa đo được góc đầu ổn định từ camera.",
+    "insufficient_stable_samples": "Giữ đầu thẳng ổn định khoảng 1–2 giây rồi thử lại.",
+    "head_moving_keep_still": "Đầu đang di chuyển — hãy giữ đầu yên khi đặt chuẩn.",
+    "neutral_offset_out_of_bounds": "Góc lệch camera vượt giới hạn an toàn (±28° ngang / ±22° dọc); hãy xoay mặt hướng thẳng hơn về màn hình.",
+    "invalid_neutral_angles": "Góc đầu không hợp lệ.",
+}
+
+
+@app.post("/api/dms/attention/calibrate-neutral")
+@require_auth()
+def dms_attention_calibrate_neutral() -> Any:
+    """Explicitly calibrate or reset the server-side neutral head pose baseline for one stream."""
+    payload = request.get_json(silent=True) or {}
+    stream_id = str(payload.get("stream_id") or "").strip()
+    if not 8 <= len(stream_id) <= 80 or any(
+        char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+        for char in stream_id
+    ):
+        return jsonify({"ok": False, "code": "invalid_stream_id", "error": "invalid stream_id"}), 400
+    action = str(payload.get("action") or "calibrate").strip().lower()
+    if action not in {"calibrate", "reset"}:
+        return jsonify({"ok": False, "code": "invalid_action", "error": "action must be calibrate or reset"}), 400
+
+    principal: Principal = g.auth_principal
+    owner = principal.driver_id or principal.role
+    key = f"{principal.role}:{owner}:{stream_id}"
+    if action == "reset":
+        ok, reason, calibration = dms_attention_registry.reset_neutral(key)
+    else:
+        ok, reason, calibration = dms_attention_registry.calibrate_neutral(key)
+    if not ok:
+        status_code = 404 if reason == "stream_not_found" else 409
+        return jsonify({
+            "ok": False,
+            "code": reason,
+            "error": _NEUTRAL_CALIBRATION_ERRORS.get(reason, reason),
+            "calibration": calibration,
+        }), status_code
+    return jsonify({
+        "ok": True,
+        "code": reason,
+        "calibration": calibration,
+    })
 
 
 # ═══════════════════════════════════════════════════════════════

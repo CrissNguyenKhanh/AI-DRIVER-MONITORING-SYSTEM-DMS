@@ -273,6 +273,8 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [mobileConnectOpen,setMobileConnectOpen]=useState(false);
   const [automotiveMode,setAutomotiveMode]=useState(false);
   const [autoSubTab,setAutoSubTab]=useState("overview");
+  const [calibrationBusy,setCalibrationBusy]=useState(false);
+  const [calibrationFeedback,setCalibrationFeedback]=useState("");
   const [landscapePromptDismissed,setLandscapePromptDismissed]=useState(false);
   const [isFullscreen,setIsFullscreen]=useState(false);
   const viewport = useVisualViewport();
@@ -409,6 +411,36 @@ export default function CockpitView({ runtime, setupOnly }) {
       if (next && !monitorVisible) setView("monitor");
       return next;
     });
+  }
+  async function handleQuickCalibrate() {
+    setAutoSubTab("profile");
+    if (!cameraOn) {
+      setCalibrationFeedback("Hãy bật camera trước rồi nhìn thẳng vào tâm màn hình.");
+      return;
+    }
+    if (calibrationBusy) return;
+    setCalibrationBusy(true);
+    setCalibrationFeedback("Đang đặt chuẩn 0° góc đầu và thu 12 mẫu hướng nhìn thẳng…");
+    try {
+      const res = await runtime.calibrateNeutralHeadPose?.();
+      runtime.calibrateGaze?.();
+      if (res?.ok) {
+        const cal = res.calibration || {};
+        setCalibrationFeedback(
+          `Đã chuẩn 0° theo chiều xoay hiện tại (bù Yaw ${cal.neutral_yaw ?? 0}° / Pitch ${cal.neutral_pitch ?? 0}°). Giữ mắt nhìn thẳng 1,5 giây để hoàn tất Iris Gaze.`,
+        );
+      } else {
+        setCalibrationFeedback(
+          res?.error || "Chưa đặt được chuẩn góc đầu — mở mắt, nhìn thẳng tâm màn hình 2 giây rồi thử lại.",
+        );
+      }
+    } finally {
+      setCalibrationBusy(false);
+    }
+  }
+  async function handleResetNeutralPose() {
+    await runtime.resetNeutralHeadPose?.();
+    setCalibrationFeedback("Đã đặt lại chuẩn góc đầu về 0° gốc của camera.");
   }
   useEffect(() => {
     if (!activeKey) return;
@@ -834,6 +866,10 @@ export default function CockpitView({ runtime, setupOnly }) {
             orientation={viewport.orientation}
             activeTab={autoSubTab}
             onChangeTab={setAutoSubTab}
+            onQuickCalibrate={handleQuickCalibrate}
+            onResetNeutralPose={handleResetNeutralPose}
+            calibrationBusy={calibrationBusy}
+            calibrationFeedback={calibrationFeedback}
           />
         )}
 
@@ -1232,9 +1268,17 @@ export default function CockpitView({ runtime, setupOnly }) {
             if (prefs.mode === "driving") update({ mode: "engineering" });
             setOverlayMenuOpen((o) => !o);
           }}
-          onQuickCalibrate={() => setAutoSubTab("profile")}
+          onQuickCalibrate={() => {
+            if (cameraOn) {
+              void handleQuickCalibrate();
+            } else {
+              setAutoSubTab("profile");
+              setCalibrationFeedback("Hãy bật camera rồi nhìn thẳng vào tâm màn hình trước khi hiệu chuẩn.");
+            }
+          }}
           onFocusHandTab={() => setAutoSubTab("hand")}
           handActive={Boolean(runtime.hand?.menuOpen || (demoAllowed && runtime.hand?.settings?.enabled))}
+          calibrationBusy={calibrationBusy}
         />
       )}
       {locale!=='vi' && <small className="v7-localization-note">{t('legacyCopy')}</small>}

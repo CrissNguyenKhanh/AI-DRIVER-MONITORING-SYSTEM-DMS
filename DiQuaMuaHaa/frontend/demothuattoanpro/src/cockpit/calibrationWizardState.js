@@ -70,16 +70,34 @@ export function evaluateCalibrationQuality(stepId, { cameraOn, faceState, attent
       : { pass: false, blocked: false, reason: "pose_low_quality", message: "Giữ mặt trong khung và đủ ánh sáng." };
   }
   if (stepId === "neutral_pose") {
+    const yaw = pose.yaw;
+    const pitch = pose.pitch;
     const centered =
       poseOk &&
       attention?.direction === "FORWARD" &&
-      Number.isFinite(pose.yaw) &&
-      Number.isFinite(pose.pitch) &&
-      Math.abs(pose.yaw) <= 12 &&
-      Math.abs(pose.pitch) <= 12;
-    return centered
-      ? { pass: true, blocked: false, reason: "ok", message: "Góc đầu thẳng đạt chuẩn." }
-      : { pass: false, blocked: false, reason: "head_not_neutral", message: "Nhìn thẳng về phía trước (|Yaw| & |Pitch| ≤ 12°)." };
+      Number.isFinite(yaw) &&
+      Number.isFinite(pitch) &&
+      Math.abs(yaw) <= 12 &&
+      Math.abs(pitch) <= 12;
+    if (centered) {
+      return { pass: true, blocked: false, reason: "ok", message: "Góc đầu thẳng đạt chuẩn." };
+    }
+    const plausibleCameraOffset =
+      poseOk &&
+      pose.calibration?.source !== "explicit" &&
+      Number.isFinite(yaw) &&
+      Number.isFinite(pitch) &&
+      Math.abs(yaw) <= 28 &&
+      Math.abs(pitch) <= 22;
+    if (plausibleCameraOffset) {
+      return {
+        pass: false,
+        blocked: false,
+        reason: "camera_offset_needs_neutral",
+        message: `Camera lệch tâm (${yaw.toFixed(1)}° / ${pitch.toFixed(1)}°). Nhìn thẳng màn hình rồi bấm "Đặt góc thẳng này làm 0°".`,
+      };
+    }
+    return { pass: false, blocked: false, reason: "head_not_neutral", message: "Nhìn thẳng về phía trước (|Yaw| & |Pitch| ≤ 12°)." };
   }
   if (stepId === "natural_eyes") {
     const ear = attention?.ear?.average;
@@ -112,20 +130,28 @@ export function evaluateCalibrationQuality(stepId, { cameraOn, faceState, attent
 
 const CALIBRATION_STORAGE_PREFIX = "dms_scalar_calibration_v2:";
 
-function calibrationStorageKey(driverId, sessionId = null) {
+function calibrationStorageKey(driverId, sessionId = null, deviceScope = null) {
   if (!driverId) return null;
   const scope = sessionId ? String(sessionId) : "pre_session";
-  return `${CALIBRATION_STORAGE_PREFIX}${driverId}:${scope}`;
+  const dev = deviceScope ? `:${String(deviceScope)}` : "";
+  return `${CALIBRATION_STORAGE_PREFIX}${driverId}:${scope}${dev}`;
 }
 
-/** Save scalar-only driver+session isolated calibration profile (never stores images or biometric vectors). */
-export function saveCalibrationProfile(driverId, profile, storage = globalThis.sessionStorage, sessionId = null) {
-  const key = calibrationStorageKey(driverId, sessionId);
+/** Save scalar-only driver+session+orientation isolated calibration profile (never stores images or biometric vectors). */
+export function saveCalibrationProfile(
+  driverId,
+  profile,
+  storage = globalThis.sessionStorage,
+  sessionId = null,
+  deviceScope = null,
+) {
+  const key = calibrationStorageKey(driverId, sessionId, deviceScope);
   if (!key || !storage || typeof profile !== "object" || !profile) return false;
   const safe = {
     schemaVersion: 2,
     driverId: String(driverId),
     sessionId: sessionId ? String(sessionId) : "pre_session",
+    deviceScope: deviceScope ? String(deviceScope) : null,
     calibratedAt: Number.isFinite(profile.calibratedAt) ? profile.calibratedAt : Date.now(),
     earBaseline: Number.isFinite(profile.earBaseline) ? Number(profile.earBaseline.toFixed(4)) : null,
     marBaseline: Number.isFinite(profile.marBaseline) ? Number(profile.marBaseline.toFixed(4)) : null,
@@ -142,18 +168,25 @@ export function saveCalibrationProfile(driverId, profile, storage = globalThis.s
   }
 }
 
-export function loadCalibrationProfile(driverId, storage = globalThis.sessionStorage, sessionId = null) {
-  const key = calibrationStorageKey(driverId, sessionId);
+export function loadCalibrationProfile(
+  driverId,
+  storage = globalThis.sessionStorage,
+  sessionId = null,
+  deviceScope = null,
+) {
+  const key = calibrationStorageKey(driverId, sessionId, deviceScope);
   if (!key || !storage) return null;
   try {
     const raw = storage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const expectedSession = sessionId ? String(sessionId) : "pre_session";
+    const expectedDev = deviceScope ? String(deviceScope) : null;
     if (
       !parsed ||
       parsed.driverId !== String(driverId) ||
       parsed.sessionId !== expectedSession ||
+      (expectedDev !== null && parsed.deviceScope !== expectedDev) ||
       parsed.schemaVersion !== 2
     ) {
       return null;
@@ -164,8 +197,13 @@ export function loadCalibrationProfile(driverId, storage = globalThis.sessionSto
   }
 }
 
-export function clearCalibrationProfile(driverId, storage = globalThis.sessionStorage, sessionId = null) {
-  const key = calibrationStorageKey(driverId, sessionId);
+export function clearCalibrationProfile(
+  driverId,
+  storage = globalThis.sessionStorage,
+  sessionId = null,
+  deviceScope = null,
+) {
+  const key = calibrationStorageKey(driverId, sessionId, deviceScope);
   if (!key || !storage) return false;
   try {
     storage.removeItem(key);

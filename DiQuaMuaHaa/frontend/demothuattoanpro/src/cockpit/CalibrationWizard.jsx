@@ -9,6 +9,14 @@ import {
   loadCalibrationProfile,
   saveCalibrationProfile,
 } from "./calibrationWizardState.js";
+import { useVisualViewport } from "../utils/useVisualViewport.js";
+
+const ORIENTATION_VI = Object.freeze({
+  portrait: "Dọc (Portrait)",
+  "landscape-left": "Xoay ngang · Camera trước ở cạnh trái",
+  "landscape-right": "Xoay ngang · Camera trước ở cạnh phải",
+  landscape: "Xoay ngang (Landscape)",
+});
 
 const STEP_VISUAL_GUIDE = Object.freeze({
   face_positioning: {
@@ -58,41 +66,53 @@ const FAILURE_REASON_TIPS = Object.freeze({
   face_missing: "Không thấy rõ khuôn mặt — điều chỉnh vị trí ngồi và nguồn sáng phía trước.",
   pose_low_quality: "Chất lượng điểm mốc khuôn mặt thấp — tăng sáng hoặc bỏ vật che mặt.",
   head_not_neutral: "Góc đầu đang lệch quá ±12° — xoay đầu về chính diện trước khi thu mẫu.",
+  camera_offset_needs_neutral: "Trên điện thoại xoay ngang, camera trước nằm lệch bên (thường lệch Yaw 14–22° khi nhìn thẳng tâm màn hình). Hãy giữ đầu nhìn thẳng tâm màn hình 2 giây rồi nhấn 'Đặt góc thẳng này làm 0°'.",
   eye_quality_invalid: "Tín hiệu mắt dao động (chói kính hoặc nheo mắt) — mở mắt tự nhiên và giữ yên.",
   eyes_not_open: "Mắt chưa mở rõ (EAR thấp) — mở mắt tự nhiên và nhìn thẳng.",
   mouth_not_neutral: "Miệng đang mở hoặc đang nói chuyện — khép miệng tự nhiên 1,5 giây.",
   gaze_unavailable: "L2CS-Net chưa trả về hướng nhìn hợp lệ — chờ model ấm lên hoặc bỏ qua bước tùy chọn.",
 });
 
-/** Guided, quality-gated Adaptive Driver Calibration Wizard (driver+session isolated scalar profile only). */
+/** Guided, quality-gated Adaptive Driver Calibration Wizard (driver+session+orientation isolated scalar profile only). */
 export default function CalibrationWizard({ runtime, cameraOn }) {
+  const viewport = useVisualViewport();
   const sessionScope = runtime.sessionId || null;
-  const [savedProfile, setSavedProfile] = useState(() => loadCalibrationProfile(runtime.driverId, undefined, sessionScope));
-  const [status, setStatus] = useState(() => (loadCalibrationProfile(runtime.driverId, undefined, sessionScope) ? "COMPLETED" : "IDLE")); // IDLE | RUNNING | TIMEOUT | BLOCKED | CANCELLED | COMPLETED
+  const videoW = runtime.videoRef?.current?.videoWidth || 0;
+  const videoH = runtime.videoRef?.current?.videoHeight || 0;
+  const deviceScope = `${viewport.orientation}:${videoW}x${videoH}`;
+  const [savedProfile, setSavedProfile] = useState(() =>
+    loadCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope),
+  );
+  const [status, setStatus] = useState(() =>
+    loadCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope) ? "COMPLETED" : "IDLE",
+  ); // IDLE | RUNNING | TIMEOUT | BLOCKED | CANCELLED | COMPLETED
   const [stepIndex, setStepIndex] = useState(0);
   const [samples, setSamples] = useState(0);
+  const [neutralCalBusy, setNeutralCalBusy] = useState(false);
+  const [neutralCalMsg, setNeutralCalMsg] = useState("");
   const [feedback, setFeedback] = useState(() =>
-    loadCalibrationProfile(runtime.driverId, undefined, sessionScope)
-      ? "Đã nạp hồ sơ hiệu chuẩn scalar cách ly theo tài xế & phiên hiện tại. Bạn có thể hiệu chuẩn lại bất cứ lúc nào."
-      : "Sẵn sàng hiệu chuẩn chuẩn cá nhân cho phiên hiện tại.",
+    loadCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope)
+      ? "Đã nạp hồ sơ hiệu chuẩn scalar cách ly theo tài xế, phiên & chiều xoay camera. Bạn có thể hiệu chuẩn lại bất cứ lúc nào."
+      : "Sẵn sàng hiệu chuẩn chuẩn cá nhân cho thiết bị và chiều xoay hiện tại.",
   );
   const [elapsedMs, setElapsedMs] = useState(0);
   const [lastGate, setLastGate] = useState({ pass: false, blocked: false, reason: "idle", message: "" });
   const stepStartedRef = useRef(0);
-  const latestRef = useRef({ runtime, cameraOn, sessionScope });
+  const latestRef = useRef({ runtime, cameraOn, sessionScope, deviceScope });
 
   useEffect(() => {
-    const existing = loadCalibrationProfile(runtime.driverId, undefined, sessionScope);
+    const existing = loadCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope);
     setSavedProfile(existing);
+    setNeutralCalMsg("");
     setStatus((prev) => {
       if (existing && prev === "IDLE") return "COMPLETED";
       if (!existing && prev === "COMPLETED") return "IDLE";
       return prev;
     });
-  }, [runtime.driverId, sessionScope]);
+  }, [runtime.driverId, sessionScope, deviceScope]);
 
   useEffect(() => {
-    latestRef.current = { runtime, cameraOn, sessionScope };
+    latestRef.current = { runtime, cameraOn, sessionScope, deviceScope };
   });
 
   const currentStep = CALIBRATION_STEPS[stepIndex] || CALIBRATION_STEPS[0];
@@ -140,8 +160,21 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
                 neutralRollDeg: rt.attention?.head_pose?.roll ?? null,
                 gazeCalibrated: Boolean(rt.l2csGaze?.settings?.enabled && rt.l2csGaze?.valid),
               };
-              saveCalibrationProfile(rt.driverId, profile, undefined, latestRef.current.sessionScope);
-              setSavedProfile(loadCalibrationProfile(rt.driverId, undefined, latestRef.current.sessionScope));
+              saveCalibrationProfile(
+                rt.driverId,
+                profile,
+                undefined,
+                latestRef.current.sessionScope,
+                latestRef.current.deviceScope,
+              );
+              setSavedProfile(
+                loadCalibrationProfile(
+                  rt.driverId,
+                  undefined,
+                  latestRef.current.sessionScope,
+                  latestRef.current.deviceScope,
+                ),
+              );
               setStatus("COMPLETED");
               setFeedback("Hiệu chuẩn hoàn tất. Hồ sơ scalar lưu an toàn trong phiên hiện tại.");
             } else {
@@ -187,8 +220,8 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
         neutralRollDeg: runtime.attention?.head_pose?.roll ?? null,
         gazeCalibrated: false,
       };
-      saveCalibrationProfile(runtime.driverId, profile, undefined, sessionScope);
-      setSavedProfile(loadCalibrationProfile(runtime.driverId, undefined, sessionScope));
+      saveCalibrationProfile(runtime.driverId, profile, undefined, sessionScope, deviceScope);
+      setSavedProfile(loadCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope));
       setStatus("COMPLETED");
       setFeedback("Đã hoàn tất các bước bắt buộc của hiệu chuẩn.");
     } else {
@@ -199,13 +232,39 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
     }
   }
 
+  async function handleCalibrateNeutralNow() {
+    if (!cameraOn || neutralCalBusy) return;
+    setNeutralCalBusy(true);
+    setNeutralCalMsg("");
+    try {
+      const res = await runtime.calibrateNeutralHeadPose?.();
+      runtime.calibrateGaze?.();
+      if (res?.ok) {
+        const cal = res.calibration || {};
+        setNeutralCalMsg(
+          `Đã đặt chuẩn 0° cho ${ORIENTATION_VI[viewport.orientation] || viewport.orientation} (bù gốc Yaw ${cal.neutral_yaw ?? 0}° / Pitch ${cal.neutral_pitch ?? 0}°) và bắt đầu thu chuẩn hướng nhìn Iris.`,
+        );
+      } else {
+        setNeutralCalMsg(res?.error || "Chưa đủ mẫu ổn định — mở mắt, nhìn thẳng vào tâm màn hình 2 giây rồi bấm lại.");
+      }
+    } finally {
+      setNeutralCalBusy(false);
+    }
+  }
+
+  async function handleResetNeutralNow() {
+    await runtime.resetNeutralHeadPose?.();
+    setNeutralCalMsg("Đã đặt lại gốc góc đầu về 0° mặc định của camera.");
+  }
+
   function resetSavedProfile() {
-    clearCalibrationProfile(runtime.driverId, undefined, sessionScope);
+    clearCalibrationProfile(runtime.driverId, undefined, sessionScope, deviceScope);
+    void runtime.resetNeutralHeadPose?.();
     setSavedProfile(null);
     setStatus("IDLE");
     setStepIndex(0);
     setSamples(0);
-    setFeedback("Đã xóa hồ sơ hiệu chuẩn phiên; quay về ngưỡng mặc định an toàn.");
+    setFeedback("Đã xóa hồ sơ hiệu chuẩn phiên & đặt lại góc đầu gốc về 0°.");
   }
 
   function cancelWizard() {
@@ -356,6 +415,37 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
                   ? "Dữ liệu hợp lệ — hồ sơ phiên đã được lưu"
                   : "Nhấn Bắt đầu hiệu chuẩn khi khuôn mặt và mắt đạt xanh bên dưới"}
             </div>
+            <div>
+              <strong style={{ color: "#fbbf24" }}>Lưu ý lệch ống kính di động ({ORIENTATION_VI[viewport.orientation] || viewport.orientation}):</strong>{" "}
+              Khi cầm điện thoại xoay ngang, camera trước nằm lệch ở cạnh trái/phải nên nhìn vào <strong>tâm màn hình</strong> sẽ tạo góc Yaw tự nhiên ~15–20°. Giữ mắt mở, nhìn thẳng tâm màn hình theo tư thế xem thực tế rồi bấm nút bên dưới để đặt chuẩn 0° (không nới lỏng ngưỡng cảnh báo ±20°).
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="button-secondary sd-btn-sm"
+                data-testid="wizard-calibrate-neutral-btn"
+                disabled={!cameraOn || neutralCalBusy}
+                onClick={handleCalibrateNeutralNow}
+              >
+                <Crosshair size={14} aria-hidden="true" />
+                {neutralCalBusy ? "Đang đặt chuẩn 0°…" : "Đặt góc nhìn thẳng này làm chuẩn 0° (Đầu + Hướng nhìn)"}
+              </button>
+              {runtime.attention?.head_pose?.calibration?.source === "explicit" && (
+                <button
+                  type="button"
+                  className="button-secondary sd-btn-sm"
+                  data-testid="wizard-reset-neutral-btn"
+                  onClick={handleResetNeutralNow}
+                >
+                  <RefreshCw size={14} aria-hidden="true" /> Đặt lại 0° gốc
+                </button>
+              )}
+            </div>
+            {neutralCalMsg && (
+              <div data-testid="wizard-neutral-feedback" style={{ color: "#55d6be", fontSize: "0.78rem" }}>
+                {neutralCalMsg}
+              </div>
+            )}
           </div>
         </div>
 

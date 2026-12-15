@@ -534,6 +534,77 @@ class AttentionApiTests(unittest.TestCase):
         self.assertEqual(response.json["attention_state"], "DROWSY")
         self.assertEqual(response.json["active_signals"], ["PROLONGED_EYE_CLOSURE"])
 
+    def test_explicit_neutral_calibration_for_mobile_landscape_parallax_and_orientation_flip(self):
+        # Portrait and landscape share the same physical lens focal length (max dimension).
+        self.assertEqual(camera_matrix(640, 480)[0, 0], 640.0)
+        self.assertEqual(camera_matrix(480, 640)[0, 0], 640.0)
+
+        # Simulate iPhone held in landscape-left: user looks straight at screen center while
+        # side-offset TrueDepth camera sees raw Yaw=17.7 deg, Pitch=7.4 deg.
+        pose_estimator = FixedPoseEstimator(PoseEstimate(17.7, 7.4, 1.0, 0.9))
+        config = replace(
+            DMSAttentionConfig(),
+            perclos_min_observation_seconds=3.0,
+            max_sample_gap_seconds=1.1,
+            pose_smoothing_alpha=1.0,
+            distraction_seconds=2.0,
+        )
+        analyzer = AttentionAnalyzer(config, pose_estimator)
+        pts = face_points(0.30, 0.10)
+        for t in (0.0, 0.25, 0.50, 0.75):
+            analyzer.update(pts, t, 640, 480, orientation="landscape-left")
+
+        ok, reason, cal = analyzer.calibrate_neutral_pose()
+        self.assertTrue(ok, reason)
+        self.assertEqual(cal["source"], "explicit")
+        self.assertAlmostEqual(cal["neutral_yaw"], 17.7, places=1)
+        self.assertAlmostEqual(cal["neutral_pitch"], 7.4, places=1)
+
+        # Looking straight at the screen now reads ~0 deg (FORWARD), without loosening ±20 deg threshold.
+        res_forward = analyzer.update(pts, 1.0, 640, 480, orientation="landscape-left")
+        self.assertEqual(res_forward["direction"], "FORWARD")
+        self.assertAlmostEqual(res_forward["head_pose"]["yaw"], 0.0, delta=0.2)
+
+        # Turning 21 deg further away from screen center STILL triggers RIGHT -> DISTRACTED!
+        pose_estimator.pose = PoseEstimate(38.7, 7.4, 1.0, 0.9)
+        analyzer.update(pts, 1.25, 640, 480, orientation="landscape-left")
+        res_away = analyzer.update(pts, 3.4, 640, 480, orientation="landscape-left")
+        self.assertEqual(res_away["direction"], "RIGHT")
+
+        # Flipping 180 deg to landscape-right (same 640x480!) MUST clear stale opposite-side baseline.
+        pose_estimator.pose = PoseEstimate(-17.7, 7.4, 1.0, 0.9)
+        res_flipped = analyzer.update(pts, 3.7, 640, 480, orientation="landscape-right")
+        self.assertEqual(res_flipped["head_pose"]["calibration"]["source"], "none")
+        self.assertAlmostEqual(res_flipped["head_pose"]["calibration"]["neutral_yaw"], 0.0, places=2)
+
+    def test_explicit_neutral_calibration_rejects_closed_eyes_and_extreme_head_turn(self):
+        pose_estimator = FixedPoseEstimator(PoseEstimate(36.0, 0.0, 0.0, 0.9))
+        config = replace(DMSAttentionConfig(), pose_smoothing_alpha=1.0, max_sample_gap_seconds=1.1)
+        analyzer = AttentionAnalyzer(config, pose_estimator)
+        pts_open = face_points(0.30, 0.10)
+        for t in (0.0, 0.2, 0.4):
+            analyzer.update(pts_open, t, 640, 480)
+        ok, reason, _ = analyzer.calibrate_neutral_pose()
+        self.assertFalse(ok)
+        self.assertEqual(reason, "neutral_offset_out_of_bounds")
+
+        # Closed eyes must also refuse calibration.
+        pose_estimator.pose = PoseEstimate(15.0, 5.0, 0.0, 0.9)
+        analyzer.update(face_points(0.10, 0.10), 0.6, 640, 480)
+        ok_closed, reason_closed, _ = analyzer.calibrate_neutral_pose()
+        self.assertFalse(ok_closed)
+        self.assertEqual(reason_closed, "eyes_not_open")
+
+    def test_calibrate_neutral_endpoint_requires_auth_and_routes_actions(self):
+        unauth = self.client.post("/api/dms/attention/calibrate-neutral", json={"stream_id": "test_stream_01"})
+        self.assertEqual(unauth.status_code, 401)
+        with patch.object(api, "_authenticate_request", return_value=Principal("driver", "driver-a")), \
+             patch.object(api.dms_attention_registry, "calibrate_neutral", return_value=(True, "calibrated", {"source": "explicit", "neutral_yaw": 17.7})):
+            ok_resp = self.client.post("/api/dms/attention/calibrate-neutral", json={"stream_id": "test_stream_01"})
+        self.assertEqual(ok_resp.status_code, 200, ok_resp.json)
+        self.assertTrue(ok_resp.json["ok"])
+        self.assertEqual(ok_resp.json["calibration"]["source"], "explicit")
+
 
 if __name__ == "__main__":
     unittest.main()

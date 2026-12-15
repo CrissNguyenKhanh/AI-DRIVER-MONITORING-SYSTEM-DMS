@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 import threading
 import time
 from collections import deque
@@ -116,6 +117,9 @@ class AttentionAnalyzer:
         self._last_blink_duration = 0.0
         self._last_timestamp: float | None = None
         self._last_frame_size: tuple[int, int] | None = None
+        self._last_orientation: str | None = None
+        self._last_yawn_state: str = "UNKNOWN"
+        self._recent_raw_poses: deque[tuple[float, float, float, float, float]] = deque(maxlen=12)
 
     def reset(self) -> None:
         self.eye_tracker.reset()
@@ -131,6 +135,55 @@ class AttentionAnalyzer:
         self._last_blink_duration = 0.0
         self._last_timestamp = None
         self._last_frame_size = None
+        self._last_orientation = None
+        self._last_yawn_state = "UNKNOWN"
+        self._recent_raw_poses.clear()
+
+    def calibrate_neutral_pose(self) -> tuple[bool, str, dict[str, Any]]:
+        """Calibrate neutral head pose strictly from recent server-computed SolvePnP poses.
+
+        Never allows calibration when eyes are closed/unavailable, driver is yawning,
+        pose samples are unstable, or raw camera parallax exceeds safe physical limits.
+        """
+        if self.eye_tracker.state != "OPEN" or self._closed_since is not None:
+            return False, "eyes_not_open", self._pose_calibration_payload()
+        if self._last_yawn_state == "YAWNING":
+            return False, "driver_yawning", self._pose_calibration_payload()
+        if self._last_timestamp is None or not self._recent_raw_poses:
+            return False, "pose_unavailable", self._pose_calibration_payload()
+        fresh = [
+            sample
+            for sample in self._recent_raw_poses
+            if (self._last_timestamp - sample[0]) <= 3.0 and sample[4] >= 0.35
+        ]
+        if len(fresh) < 3:
+            return False, "insufficient_stable_samples", self._pose_calibration_payload()
+        yaws = [s[1] for s in fresh]
+        pitches = [s[2] for s in fresh]
+        rolls = [s[3] for s in fresh]
+        if (max(yaws) - min(yaws)) > 8.0 or (max(pitches) - min(pitches)) > 8.0:
+            return False, "head_moving_keep_still", self._pose_calibration_payload()
+        med_yaw = statistics.median(yaws)
+        med_pitch = statistics.median(pitches)
+        med_roll = statistics.median(rolls)
+        ok, reason = self.pose_tracker.apply_explicit_neutral(med_yaw, med_pitch, med_roll)
+        if not ok:
+            return False, reason, self._pose_calibration_payload()
+        if self.pose_tracker.direction == "FORWARD":
+            self._away_since = None
+        return True, "calibrated", self._pose_calibration_payload()
+
+    def reset_neutral_pose(self) -> dict[str, Any]:
+        self.pose_tracker.clear_neutral_calibration()
+        return self._pose_calibration_payload()
+
+    def _pose_calibration_payload(self) -> dict[str, Any]:
+        payload = {
+            key: round(value, 2) if isinstance(value, float) else value
+            for key, value in self.pose_tracker.calibration.items()
+        }
+        payload["orientation"] = self._last_orientation
+        return payload
 
     def update(
         self,
@@ -140,6 +193,7 @@ class AttentionAnalyzer:
         frame_height: int,
         *,
         face_detected: bool = True,
+        orientation: str | None = None,
         run_fusion: bool = True,
         session_id: str | None = None,
         frame_id: int | None = None,
@@ -156,7 +210,20 @@ class AttentionAnalyzer:
             # temporal evidence. A new camera epoch uses an explicit reset.
             raise ValueError("attention timestamps must increase")
         frame_size = (frame_width, frame_height)
+        norm_orientation = (
+            orientation.strip().lower()
+            if isinstance(orientation, str) and orientation.strip().lower() in {"portrait", "landscape", "landscape-left", "landscape-right"}
+            else None
+        )
         if self._last_frame_size is not None and frame_size != self._last_frame_size:
+            self.reset()
+        elif (
+            norm_orientation is not None
+            and self._last_orientation is not None
+            and norm_orientation != self._last_orientation
+        ):
+            # Rotating a phone 180 deg (landscape-left <-> landscape-right) flips which side
+            # the front camera sits on even when frame_width x frame_height is unchanged.
             self.reset()
         if (
             self._last_timestamp is not None
@@ -171,6 +238,8 @@ class AttentionAnalyzer:
         metric_points = pixel_metric_points(points, frame_width, frame_height)
         self._last_timestamp = timestamp_seconds
         self._last_frame_size = frame_size
+        if norm_orientation is not None:
+            self._last_orientation = norm_orientation
         if not face_detected:
             return self._unknown(
                 timestamp_seconds,
@@ -224,9 +293,15 @@ class AttentionAnalyzer:
         yawn = self.yawn_tracker.update(
             mouth.mar if mouth is not None else None, timestamp_seconds
         )
+        self._last_yawn_state = yawn.state
 
         raw_pose = self.pose_estimator.estimate(points, frame_width, frame_height)
         pose, direction = self.pose_tracker.update(raw_pose)
+        if pose is not None and self.pose_tracker._pose is not None:
+            raw_smoothed = self.pose_tracker._pose
+            self._recent_raw_poses.append(
+                (timestamp_seconds, raw_smoothed.yaw, raw_smoothed.pitch, raw_smoothed.roll, raw_smoothed.confidence)
+            )
         head_nodding, nod_count = self.nod_detector.update(
             pose.pitch if pose is not None else None, timestamp_seconds
         )
@@ -334,6 +409,8 @@ class AttentionAnalyzer:
         self.pose_tracker.reset()
         self.nod_detector.reset()
         self.yawn_tracker.mark_face_missing(timestamp)
+        self._last_yawn_state = "UNKNOWN"
+        self._recent_raw_poses.clear()
         self._closed_since = None
         self._partial_since = None
         self._away_since = None
@@ -461,10 +538,7 @@ class AttentionAnalyzer:
                         else getattr(self.pose_estimator, "last_reason", "unavailable")
                     )
                 ),
-                "calibration": {
-                    key: round(value, 2) if isinstance(value, float) else value
-                    for key, value in self.pose_tracker.calibration.items()
-                },
+                "calibration": self._pose_calibration_payload(),
             },
             "direction": direction,
             "distraction": {
@@ -514,6 +588,7 @@ class AttentionRegistry:
         frame_height: int,
         *,
         face_detected: bool,
+        orientation: str | None = None,
         reset: bool = False,
         run_fusion: bool = True,
         session_id: str | None = None,
@@ -533,6 +608,7 @@ class AttentionRegistry:
                 frame_width,
                 frame_height,
                 face_detected=face_detected,
+                orientation=orientation,
                 run_fusion=run_fusion,
                 session_id=session_id,
                 frame_id=frame_id,
@@ -543,6 +619,28 @@ class AttentionRegistry:
                 if oldest != key:
                     self._items.pop(oldest, None)
             return result
+
+    def calibrate_neutral(self, key: str) -> tuple[bool, str, dict[str, Any]]:
+        now = time.monotonic()
+        with self._lock:
+            self._prune(now)
+            item = self._items.get(key)
+            if item is None:
+                return False, "stream_not_found", {}
+            analyzer = item[0]
+            self._items[key] = (analyzer, now)
+            return analyzer.calibrate_neutral_pose()
+
+    def reset_neutral(self, key: str) -> tuple[bool, str, dict[str, Any]]:
+        now = time.monotonic()
+        with self._lock:
+            self._prune(now)
+            item = self._items.get(key)
+            if item is None:
+                return False, "stream_not_found", {}
+            analyzer = item[0]
+            self._items[key] = (analyzer, now)
+            return True, "reset", analyzer.reset_neutral_pose()
 
     def evaluate_fusion(
         self,

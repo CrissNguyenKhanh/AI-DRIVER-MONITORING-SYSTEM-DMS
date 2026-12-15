@@ -3,6 +3,7 @@ import { attentionSample, createAttentionStreamId, emptyAttentionMetrics } from 
 /** One in-flight observation, bounded requests, and explicit unavailable output. */
 export function createAttentionTransport({
   apiBase, getObservation, getVideo, getHeaders, getContext = () => null,
+  getOrientation = () => null,
   getEyeCrops = () => null, getYawningFrame = () => null, getShadowContext = () => null,
   onMetrics, onError, onUnauthorized,
   fetchImpl = globalThis.fetch, now = () => performance.now(),
@@ -50,6 +51,7 @@ export function createAttentionTransport({
           ? getYawningFrame(video, sample) : null;
         if (yawningFrame) lastYawningCaptureAt = sample.timestamp_ms;
         const shadowCtx = getShadowContext ? getShadowContext(sample.timestamp_ms) : null;
+        const orientation = getOrientation ? getOrientation() : null;
         const response = await fetchImpl(`${apiBase}/api/dms/attention`, {
           method: "POST", signal: controller.signal,
           headers: getHeaders({ "Content-Type": "application/json" }),
@@ -58,6 +60,7 @@ export function createAttentionTransport({
             ...(shadowCtx?.gaze ? { gaze: shadowCtx.gaze } : {}),
             ...(shadowCtx?.phone ? { phone: shadowCtx.phone } : {}),
             ...(shadowCtx?.hand ? { hand: shadowCtx.hand } : {}),
+            ...(orientation ? { orientation } : {}),
             stream_id: streamId,
             frame_width: video?.videoWidth || 640, frame_height: video?.videoHeight || 480,
             reset: firstSample }),
@@ -122,5 +125,5 @@ export function createAttentionTransport({
     }, Math.min(intervalMs, 250));
     return loop();
   }
-  return { start, dispose };
+  return { start, dispose, streamId };
 }

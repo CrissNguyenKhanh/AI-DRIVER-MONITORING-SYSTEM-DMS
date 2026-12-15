@@ -41,7 +41,9 @@ class PoseEstimate:
 
 
 def camera_matrix(width: int, height: int) -> np.ndarray:
-    focal_length = float(width)
+    # Use the longer sensor dimension so rotating the same physical mobile camera
+    # between landscape (640x480) and portrait (480x640) preserves focal length.
+    focal_length = float(max(width, height))
     return np.array(
         [[focal_length, 0.0, width / 2.0], [0.0, focal_length, height / 2.0], [0.0, 0.0, 1.0]],
         dtype=np.float64,
@@ -90,12 +92,13 @@ class HeadPoseEstimator:
             # Seed iterative PnP in front of the camera (+Z) centered on the
             # observed nose ray so DLT planar ambiguity cannot flip the pose
             # behind the camera (tz < 0, roll ~ 180 deg) on real webcam faces.
+            focal_length = float(max(frame_width, frame_height))
             init_z = max(800.0, min(4000.0, 450.0 / max(face_width, 0.05)))
             init_rvec = np.zeros((3, 1), dtype=np.float64)
             init_tvec = np.array(
                 [
-                    [(image_points[0, 0] - frame_width / 2.0) * init_z / float(frame_width)],
-                    [(image_points[0, 1] - frame_height / 2.0) * init_z / float(frame_width)],
+                    [(image_points[0, 0] - frame_width / 2.0) * init_z / focal_length],
+                    [(image_points[0, 1] - frame_height / 2.0) * init_z / focal_length],
                     [init_z],
                 ],
                 dtype=np.float64,
@@ -236,6 +239,11 @@ class HeadNodDetector:
         return len(self._nod_times) >= self.nod_count_threshold, len(self._nod_times)
 
 
+EXPLICIT_NEUTRAL_MAX_YAW_DEGREES = 28.0
+EXPLICIT_NEUTRAL_MAX_PITCH_DEGREES = 22.0
+EXPLICIT_NEUTRAL_MAX_ROLL_DEGREES = 18.0
+
+
 class HeadPoseTracker:
     """EMA smoothing plus exit hysteresis for stable direction labels."""
 
@@ -260,6 +268,7 @@ class HeadPoseTracker:
         self.neutral_yaw = 0.0
         self.neutral_pitch = 0.0
         self.neutral_roll = 0.0
+        self.calibration_source = "none"
         self._neutral_samples: list[tuple[float, float, float]] = []
 
     def reset(self) -> None:
@@ -269,7 +278,47 @@ class HeadPoseTracker:
         self.neutral_yaw = 0.0
         self.neutral_pitch = 0.0
         self.neutral_roll = 0.0
+        self.calibration_source = "none"
         self._neutral_samples.clear()
+
+    def clear_neutral_calibration(self) -> None:
+        self.neutral_yaw = 0.0
+        self.neutral_pitch = 0.0
+        self.neutral_roll = 0.0
+        self.calibration_source = "none"
+        self._neutral_samples.clear()
+
+    def apply_explicit_neutral(
+        self,
+        neutral_yaw: float,
+        neutral_pitch: float,
+        neutral_roll: float = 0.0,
+    ) -> tuple[bool, str]:
+        """Set a bounded user-calibrated camera parallax baseline (e.g. off-center mobile lens).
+
+        Never widens distraction thresholds and rejects extreme head-turn angles so a
+        driver looking away cannot calibrate an unsafe posture as forward.
+        """
+        if not all(math.isfinite(v) for v in (neutral_yaw, neutral_pitch, neutral_roll)):
+            return False, "invalid_neutral_angles"
+        if (
+            abs(neutral_yaw) > EXPLICIT_NEUTRAL_MAX_YAW_DEGREES
+            or abs(neutral_pitch) > EXPLICIT_NEUTRAL_MAX_PITCH_DEGREES
+            or abs(neutral_roll) > EXPLICIT_NEUTRAL_MAX_ROLL_DEGREES
+        ):
+            return False, "neutral_offset_out_of_bounds"
+        self.neutral_yaw = float(neutral_yaw)
+        self.neutral_pitch = float(neutral_pitch)
+        self.neutral_roll = float(neutral_roll)
+        self.calibration_source = "explicit"
+        self._neutral_samples.clear()
+        if self._pose is not None:
+            adjusted_yaw = self._pose.yaw - self.neutral_yaw
+            adjusted_pitch = self._pose.pitch - self.neutral_pitch
+            self.direction = classify_direction(
+                adjusted_yaw, adjusted_pitch, self.yaw_threshold, self.pitch_threshold
+            )
+        return True, "calibrated"
 
     def update(self, estimate: PoseEstimate | None) -> tuple[PoseEstimate | None, str]:
         self.last_reason = "ok"
@@ -299,10 +348,11 @@ class HeadPoseTracker:
                 confidence=a * estimate.confidence + (1.0 - a) * self._pose.confidence,
                 reprojection_error=estimate.reprojection_error,
             )
-        # Calibrate only near the geometrically neutral branch. This corrects
-        # small per-camera offsets without teaching an off-road pose as forward.
+        # Auto-calibrate only near the geometrically neutral branch when no explicit
+        # orientation baseline has been calibrated.
         if (
-            len(self._neutral_samples) < self.neutral_calibration_samples
+            self.calibration_source != "explicit"
+            and len(self._neutral_samples) < self.neutral_calibration_samples
             and smoothed.confidence >= 0.2
             and abs(smoothed.yaw) <= 10.0
             and abs(smoothed.pitch) <= 10.0
@@ -312,6 +362,7 @@ class HeadPoseTracker:
                 self.neutral_yaw = statistics.median(x[0] for x in self._neutral_samples)
                 self.neutral_pitch = statistics.median(x[1] for x in self._neutral_samples)
                 self.neutral_roll = statistics.median(x[2] for x in self._neutral_samples)
+                self.calibration_source = "auto"
         adjusted = PoseEstimate(
             yaw=smoothed.yaw - self.neutral_yaw,
             pitch=smoothed.pitch - self.neutral_pitch,
@@ -337,14 +388,26 @@ class HeadPoseTracker:
         }
 
     @property
-    def calibration(self) -> dict[str, float | int | bool]:
+    def calibration(self) -> dict[str, float | int | bool | str | None]:
+        raw = self._pose
         return {
-            "ready": len(self._neutral_samples) >= self.neutral_calibration_samples,
-            "samples": len(self._neutral_samples),
+            "ready": (
+                self.calibration_source == "explicit"
+                or len(self._neutral_samples) >= self.neutral_calibration_samples
+            ),
+            "source": self.calibration_source,
+            "samples": (
+                self.neutral_calibration_samples
+                if self.calibration_source == "explicit"
+                else len(self._neutral_samples)
+            ),
             "required_samples": self.neutral_calibration_samples,
             "neutral_yaw": self.neutral_yaw,
             "neutral_pitch": self.neutral_pitch,
             "neutral_roll": self.neutral_roll,
+            "raw_yaw": raw.yaw if raw is not None else None,
+            "raw_pitch": raw.pitch if raw is not None else None,
+            "raw_roll": raw.roll if raw is not None else None,
         }
 
     def _inside_current_hysteresis(self, pose: PoseEstimate) -> bool:
