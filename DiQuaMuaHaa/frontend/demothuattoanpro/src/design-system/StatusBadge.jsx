@@ -1,39 +1,51 @@
-import React from "react";
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  HelpCircle,
+  Info,
+  Radio,
+  Slash,
+} from "lucide-react";
+import { resolveStatusSemantic } from "./semantics.js";
 
-const STATE_CONFIG = {
-  NORMAL: { label: "Bình thường", variant: "normal" },
-  ALERT: { label: "Cảnh báo", variant: "warning" },
-  WARNING: { label: "Chú ý", variant: "warning" },
-  DISTRACTED: { label: "Mất tập trung", variant: "warning" },
-  DROWSY: { label: "Buồn ngủ", variant: "critical" },
-  HIGH_RISK: { label: "Nguy cơ cao", variant: "critical" },
-  "HIGH RISK": { label: "Nguy cơ cao", variant: "critical" },
-  CRITICAL: { label: "Nguy hiểm", variant: "critical" },
-  UNAVAILABLE: { label: "Không khả dụng", variant: "unknown" },
-  UNKNOWN: { label: "Chưa xác định", variant: "unknown" },
-  ACTIVE: { label: "Đang hoạt động", variant: "cyan" },
-  STANDBY: { label: "Chờ kích hoạt", variant: "unknown" },
+const TONE_ICONS = {
+  normal: CheckCircle2,
+  accent: Radio,
+  info: Info,
+  shadow: Info,
+  warning: AlertTriangle,
+  critical: AlertOctagon,
+  disabled: Slash,
+  unknown: HelpCircle,
 };
 
 /**
- * Semantic automotive status badge with Vietnamese labels.
+ * Semantic automotive status badge.
+ * Always pairs color with an icon or status indicator and explicit text (never color-only).
  */
 export function StatusBadge({
   status = "UNKNOWN",
   label,
   size = "md",
-  dot = true,
+  dot = false,
+  showIcon = true,
   className = "",
 }) {
-  const key = String(status || "UNKNOWN").toUpperCase().trim();
-  const cfg = STATE_CONFIG[key] || { label: label || key, variant: "unknown" };
-  const displayLabel = label || cfg.label;
+  const cfg = resolveStatusSemantic(status);
+  const displayLabel = label || cfg.labelVi;
   const sizeClass = size === "sm" ? "sd-badge-sm" : size === "lg" ? "sd-badge-lg" : "";
+  const Icon = TONE_ICONS[cfg.tone] || HelpCircle;
+  const iconSize = size === "sm" ? 11 : 13;
 
   return (
-    <span className={`sd-badge sd-badge-${cfg.variant} ${sizeClass} ${className}`.trim()}>
-      {dot && <span className={`sd-status-dot sd-status-dot-${cfg.variant === "cyan" ? "active" : cfg.variant}`} />}
-      {displayLabel}
+    <span className={`sd-badge sd-badge-${cfg.tone} ${sizeClass} ${className}`.trim()}>
+      {dot ? (
+        <span className={`sd-status-dot sd-status-dot-${cfg.tone}`} aria-hidden="true" />
+      ) : showIcon ? (
+        <Icon size={iconSize} aria-hidden="true" />
+      ) : null}
+      <span>{displayLabel}</span>
     </span>
   );
 }

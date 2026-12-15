@@ -1,4 +1,5 @@
-import React from "react";
+import { createElement } from "react";
+import StatusBadge from "./StatusBadge.jsx";
 
 /**
  * Automotive cockpit metric readout card with tabular numerals and semantic tone.
@@ -8,7 +9,9 @@ export function MetricCard({
   value,
   unit,
   detail,
-  icon: Icon,
+  icon,
+  badgeStatus,
+  badgeLabel,
   tone = "default",
   unavailable = false,
   className = "",
@@ -16,14 +19,22 @@ export function MetricCard({
   const toneClass = unavailable
     ? "sd-metric-unavailable"
     : tone !== "default"
-    ? `sd-metric-${tone}`
-    : "";
+      ? `sd-metric-${tone}`
+      : "";
 
   return (
     <div className={`sd-metric ${toneClass} ${className}`.trim()}>
       <div className="sd-metric-label">
-        {Icon && <Icon size={13} aria-hidden="true" />}
+        {icon && createElement(icon, { size: 14, "aria-hidden": true })}
         <span>{label}</span>
+        {badgeStatus && (
+          <StatusBadge
+            status={badgeStatus}
+            label={badgeLabel}
+            size="sm"
+            className="ml-auto"
+          />
+        )}
       </div>
       <span className="sd-metric-value">
         {unavailable ? "—" : value}
