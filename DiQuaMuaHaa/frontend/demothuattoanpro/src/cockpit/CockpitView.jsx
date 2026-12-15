@@ -23,7 +23,7 @@ import SessionHistoryPanel from "./SessionHistoryPanel.jsx";
 import DemoAppWorkspace from "./DemoAppWorkspace.jsx";
 import {
   Activity, AlertTriangle, ArrowRight, Camera, ChevronDown, CircleCheck, Clock3, Eye, EyeOff,
-  LogOut, Phone, Settings, Square, UserRound, Volume2,
+  Hand, Layers, LogOut, Maximize2, Minimize2, Phone, Settings, Square, UserRound, Volume2, X,
 } from "lucide-react";
 import CockpitNavigation from "./CockpitNavigation.jsx";
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
@@ -32,7 +32,8 @@ import {useLocale} from "./useLocale.js";
 import {demoControlsAllowed} from "./productPreferences.js";
 import {ProductSettings,PrivacyWorkspace,ProductDiagnostics} from "./V7Workspace.jsx";
 import EvidencePanel from "./EvidencePanel.jsx";
-import { LeftDriverHud, GazeWindshieldHud } from "./InCabinHudPanels.jsx";
+import { BehavioralMonitoringPanel, GazeWindshieldHud } from "./InCabinHudPanels.jsx";
+import StatusBadge from "../design-system/StatusBadge.jsx";
 import CalibrationWizard from "./CalibrationWizard.jsx";
 import ModelRegistryPanel from "./ModelRegistryPanel.jsx";
 import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
@@ -106,25 +107,29 @@ function CameraControls({ cameraOn, opening, error, ready, sessionId, start, sto
   </div>;
 }
 
-function LiveMonitorStatus({ presentation, sessionActive, duration, eye, phone }) {
+function LiveMonitorStatus({ presentation, sessionActive, duration, eye, phone, unknownReason }) {
   const { t } = useLocale();
   const { level, label, detail } = presentation;
   const warn = ["critical", "warning", "caution"].includes(level);
 
   return <section className={`cockpit-card attention-card ${level}`} aria-labelledby="driver-attention-title">
-    <div className="monitor-card-heading"><Activity size={17} aria-hidden="true" />{t("attentionTitle")}</div>
+    <div className="monitor-card-heading"><Activity size={16} aria-hidden="true" />{t("attentionTitle")}</div>
     <div className="live-attention" role="status">
       <span className="monitor-state-icon">
-        {warn ? <AlertTriangle size={23} aria-hidden="true" />
-          : level === "normal" ? <CircleCheck size={23} aria-hidden="true" />
-          : <Clock3 size={23} aria-hidden="true" />}
+        {warn ? <AlertTriangle size={22} aria-hidden="true" />
+          : level === "normal" ? <CircleCheck size={22} aria-hidden="true" />
+          : <Clock3 size={22} aria-hidden="true" />}
       </span>
-      <div><h2 id="driver-attention-title">{label}</h2><p>{detail}</p></div>
+      <div>
+        <h2 id="driver-attention-title">{label}</h2>
+        <p>{detail}</p>
+        {unknownReason && <p className="hud-status-reason">{unknownReason}</p>}
+      </div>
     </div>
     {sessionActive && <dl className="monitor-readings">
-      <div><dt><Clock3 size={16} aria-hidden="true" />{t("duration")}</dt><dd className="monitor-duration">{duration}</dd></div>
-      <div><dt><Eye size={16} aria-hidden="true" />{t("eyes")}</dt><dd>{t(EYE_MESSAGES[eye] || "unknown")}</dd></div>
-      <div><dt><Phone size={16} aria-hidden="true" />{t("phoneInFrame")}</dt><dd>{t(PHONE_MESSAGES[phone] || "unknown")}</dd></div>
+      <div><dt><Clock3 size={15} aria-hidden="true" />{t("duration")}</dt><dd className="monitor-duration">{duration}</dd></div>
+      <div><dt><Eye size={15} aria-hidden="true" />{t("eyes")}</dt><dd>{t(EYE_MESSAGES[eye] || "unknown")}</dd></div>
+      <div><dt><Phone size={15} aria-hidden="true" />{t("phoneInFrame")}</dt><dd>{t(PHONE_MESSAGES[phone] || "unknown")}</dd></div>
     </dl>}
   </section>;
 }
@@ -188,6 +193,9 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [view,setView]=useState(setupOnly?'driver':'monitor');
   const [sidebarCollapsed,setSidebarCollapsed]=useState(() => (typeof window !== "undefined" ? window.innerWidth < 1400 : false));
   const [toolsOpen,setToolsOpen]=useState(false);
+  const [overlayMenuOpen,setOverlayMenuOpen]=useState(false);
+  const [isFullscreen,setIsFullscreen]=useState(false);
+  const cameraCardRef = useRef(null);
   const contentRef = useRef(null);
   const monitorVisible=['monitor','driver','calibration','handControl'].includes(view),privatePreview=prefs.hidePreview || prefs.mode==='privacy';
   const demoAllowed=demoControlsAllowed(prefs,product.stationaryDemo);
@@ -258,6 +266,20 @@ export default function CockpitView({ runtime, setupOnly }) {
     return () => { stopped = true; clearTimeout(timer); request?.abort(); };
   }, [runtime.apiBase,healthRetry]);
   useEffect(() => () => bindAbort.current?.abort(), []);
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+  function toggleCameraFullscreen() {
+    const el = cameraCardRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void el.requestFullscreen?.().catch(() => {});
+    }
+  }
   useEffect(() => {
     if (!activeKey) return;
     setTimeline(items => [{ id: crypto.randomUUID(), time: Date.now(), signals: activeKey.split(",") }, ...items].slice(0, 8));
@@ -387,28 +409,111 @@ export default function CockpitView({ runtime, setupOnly }) {
         onAuthExpired={runtime.onAuthExpired} view={view} closeRevision={runtime.sessionClose.revision} /></Suspense>}
       {view==='calibration' && <CalibrationWizard runtime={runtime} cameraOn={cameraOn} />}
       <div className="v7-monitor-workspace" hidden={!monitorVisible}>
-      <div className="cockpit-grid">
-        <LeftDriverHud
-          driverName={driverName}
-          sessionActive={sessionActive}
-          cameraOn={cameraOn}
-          attention={attention}
-          attentionError={runtime.attentionError}
-          faceState={runtime.faceState}
-          phoneStatus={phoneStatus}
-          phoneAttention={runtime.phoneAttention}
-          hand={runtime.hand}
-          l2csGaze={runtime.l2csGaze}
-        />
-
-        <div className="cockpit-center">
-          <section className="monitor-camera-card" aria-labelledby="camera-feed-title">
+      <div className="sd-cockpit-primary-grid">
+        <div className="sd-cockpit-main-col">
+          <section ref={cameraCardRef} className="monitor-camera-card" aria-labelledby="camera-feed-title">
             <header className="camera-card-header">
-              <span className="camera-card-icon"><Camera size={18} aria-hidden="true" /></span>
-              <h2 id="camera-feed-title">IN-CABIN CAMERA</h2>
-              <span className="camera-state" data-running={cameraOn} role="status">
-                <span className="status-dot" aria-hidden="true" />{cameraStatusLabel}
-              </span>
+              <span className="camera-card-icon"><Camera size={17} aria-hidden="true" /></span>
+              <h2 id="camera-feed-title">{t("cameraFeed")}</h2>
+              <div className="sd-camera-header-tools">
+                {prefs.mode !== "driving" && (
+                  <div className="sd-overlay-menu-wrap">
+                    <button
+                      type="button"
+                      className="button-secondary sd-btn-sm"
+                      data-testid="overlay-controls-toggle"
+                      aria-expanded={overlayMenuOpen}
+                      aria-controls="cockpit-overlay-popover"
+                      onClick={() => setOverlayMenuOpen((open) => !open)}
+                    >
+                      <Layers size={14} aria-hidden="true" />
+                      <span>{t("overlayControls")}</span>
+                    </button>
+                    {overlayMenuOpen && (
+                      <div
+                        id="cockpit-overlay-popover"
+                        className="sd-overlay-popover vision-controls"
+                        role="dialog"
+                        aria-label={t("overlayControls")}
+                      >
+                        <div className="sd-overlay-popover-head">
+                          <span>{t("overlayControls")}</span>
+                          <button
+                            type="button"
+                            className="sd-header-icon-btn"
+                            aria-label="Đóng menu lớp hiển thị"
+                            onClick={() => setOverlayMenuOpen(false)}
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <label className="sd-overlay-select-row">
+                          <span>Lưới khuôn mặt (FaceMesh)</span>
+                          <select aria-label="Face overlay mode" value={overlayMode} onChange={event => setOverlayMode(event.target.value)}>
+                            <option value="full">Đầy đủ (Full Face Mesh)</option>
+                            <option value="eyes">Mắt &amp; Mống mắt</option>
+                            <option value="mouth">Miệng &amp; Ngáp</option>
+                            <option value="pose">Tư thế đầu</option>
+                            <option value="hide">Ẩn lưới</option>
+                          </select>
+                        </label>
+                        <div className="sd-overlay-grid">
+                          <label><input type="checkbox" checked={showFaceBox} onChange={event => setShowFaceBox(event.target.checked)} /> Khung khuôn mặt</label>
+                          <label><input type="checkbox" checked={phoneBoxes} onChange={event => setPhoneBoxes(event.target.checked)} /> Khung điện thoại</label>
+                          <label><input type="checkbox" checked={showGaze} onChange={event => setShowGaze(event.target.checked)} /> Hướng nhìn Iris</label>
+                          {runtime.l2csGaze && (
+                            <label>
+                              <input type="checkbox" disabled={prefs.lowPower} checked={runtime.l2csGaze.settings.enabled} onChange={e=>runtime.l2csGaze.updateSettings(s=>({...s,enabled:e.target.checked}))} />
+                              L2CS-Net Gaze
+                            </label>
+                          )}
+                          <label><input type="checkbox" checked={showHands} onChange={event => setShowHands(event.target.checked)} /> Khớp bàn tay</label>
+                          <label><input type="checkbox" checked={showHandBoxes} onChange={event => setShowHandBoxes(event.target.checked)} /> Khung bàn tay</label>
+                          <label><input type="checkbox" checked={showVirtualPointer} onChange={event => setShowVirtualPointer(event.target.checked)} /> Con trỏ tay ảo</label>
+                          <label>
+                            <input type="checkbox" disabled={prefs.lowPower} checked={Boolean(runtime.hand?.settings.tracking)}
+                              onChange={event=>runtime.hand?.updateSettings(settings=>({...settings,tracking:event.target.checked}))} />
+                            Theo dõi bàn tay
+                          </label>
+                          <label><input type="checkbox" checked={showHead} onChange={event => setShowHead(event.target.checked)} /> Mô hình đầu 3D</label>
+                          <label><input type="checkbox" checked={showDebug} onChange={event => setShowDebug(event.target.checked)} /> Debug AI</label>
+                          {prefs.mode === 'engineering' && (
+                            <label title={t('demoGate')}>
+                              <input type="checkbox" checked={product.stationaryDemo} onChange={e=>product.setStationaryDemo(e.target.checked)} />
+                              <span>Xe dừng yên (Demo)</span>
+                            </label>
+                          )}
+                          <label title={!demoAllowed ? "Cần bật chế độ Demo/kỹ thuật và tick Xe dừng yên (Demo)" : ""}>
+                            <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} />
+                            <span>Điều khiển cử chỉ</span>
+                          </label>
+                        </div>
+                        {prefs.mode === 'engineering' && (
+                          <button
+                            type="button"
+                            className="button-secondary sd-btn-sm"
+                            onClick={() => { setOverlayMenuOpen(false); navigateView("testCenter"); }}
+                          >
+                            Mở Trung tâm AI →
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="sd-header-icon-btn"
+                  aria-label={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
+                  title={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
+                  onClick={toggleCameraFullscreen}
+                >
+                  {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                </button>
+                <span className="camera-state" data-running={cameraOn} role="status">
+                  <span className="status-dot" aria-hidden="true" />{cameraStatusLabel}
+                </span>
+              </div>
             </header>
             <div className="camera-stage" data-running={cameraOn}>
               <video ref={runtime.videoRef} autoPlay playsInline muted aria-label="Live driver camera" />
@@ -431,7 +536,7 @@ export default function CockpitView({ runtime, setupOnly }) {
                 />
               )}
               {cameraOn && runtime.l2csGaze && <GazeDirectionOverlay videoRef={runtime.videoRef} observationRef={runtime.observationRef}
-                gazeRef={runtime.l2csGaze.gazeRef} enabled={runtime.l2csGaze.settings.arrow} />}
+                gazeRef={runtime.l2csGaze.gazeRef} enabled={prefs.mode !== "driving" && runtime.l2csGaze.settings.arrow} />}
               {cameraOn && !runtime.sessionId && <div className={`face-guide ${runtime.faceState.state === "FACE_DETECTED" ? "ready" : ""}`} aria-hidden="true"><i /><i /><i /><i /></div>}
               {!cameraOn && <div className="camera-welcome">
                 <div className="camera-placeholder-icon"><Camera size={28} strokeWidth={1.6} aria-hidden="true" /></div>
@@ -447,80 +552,10 @@ export default function CockpitView({ runtime, setupOnly }) {
             {runtime.error && <p className="cockpit-error camera-error" role="alert">{runtime.error}</p>}
             <div className="camera-card-actions">
               <button type="button" className="button-secondary cockpit-audio-test" onClick={runtime.audio?.test}
-                aria-label={t("audioTest")} title={t("audioTest")}><Volume2 size={18} aria-hidden="true" /><span>{t("audioTest")}</span></button>
+                aria-label={t("audioTest")} title={t("audioTest")}><Volume2 size={17} aria-hidden="true" /><span>{t("audioTest")}</span></button>
               {monitorVisible && cameraControls}
             </div>
           </section>
-
-          {prefs.mode !== "driving" && (
-            <div className="vision-controls hud-overlay-strip" aria-label="Camera overlay controls">
-              <label>Overlay <select aria-label="Face overlay mode" value={overlayMode} onChange={event => setOverlayMode(event.target.value)}>
-                <option value="full">Full Face Mesh</option><option value="eyes">Eyes &amp; Iris</option><option value="mouth">Mouth</option>
-                <option value="pose">Head Pose</option><option value="hide">Hide Overlay</option></select></label>
-              <label><input type="checkbox" checked={showFaceBox} onChange={event => setShowFaceBox(event.target.checked)} /> Face box</label>
-              <label><input type="checkbox" checked={phoneBoxes} onChange={event => setPhoneBoxes(event.target.checked)} /> Phone boxes</label>
-              <label><input type="checkbox" checked={showGaze} onChange={event => setShowGaze(event.target.checked)} /> Iris gaze</label>
-              {runtime.l2csGaze && <label><input type="checkbox" disabled={prefs.lowPower} checked={runtime.l2csGaze.settings.enabled} onChange={e=>runtime.l2csGaze.updateSettings(s=>({...s,enabled:e.target.checked}))} /> L2CS gaze</label>}
-              <label><input type="checkbox" checked={showHands} onChange={event => setShowHands(event.target.checked)} /> Hand landmarks</label>
-              <label><input type="checkbox" checked={showHandBoxes} onChange={event => setShowHandBoxes(event.target.checked)} /> Hand boxes</label>
-              <label><input type="checkbox" checked={showVirtualPointer} onChange={event => setShowVirtualPointer(event.target.checked)} /> Pointer</label>
-              <label><input type="checkbox" disabled={prefs.lowPower} checked={Boolean(runtime.hand?.settings.tracking)}
-                onChange={event=>runtime.hand?.updateSettings(settings=>({...settings,tracking:event.target.checked}))} /> Hand Tracking</label>
-              <label><input type="checkbox" checked={showHead} onChange={event => setShowHead(event.target.checked)} /> 3D head</label>
-              <label><input type="checkbox" checked={showDebug} onChange={event => setShowDebug(event.target.checked)} /> Debug AI</label>
-              {prefs.mode === 'engineering' && (
-                <label title={t('demoGate')}>
-                  <input type="checkbox" checked={product.stationaryDemo} onChange={e=>product.setStationaryDemo(e.target.checked)} />
-                  <span>Xe dừng yên (Demo)</span>
-                </label>
-              )}
-              <label title={!demoAllowed ? "Cần bật chế độ Demo/kỹ thuật và tick Xe dừng yên (Demo)" : ""}>
-                <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} />
-                <span>Virtual controls</span>
-              </label>
-              {prefs.mode === 'engineering' && (
-                <button type="button" className="hud-mini-btn" onClick={() => navigateView("testCenter")}>
-                  Mở AI Test Center →
-                </button>
-              )}
-            </div>
-          )}
-          <p className="hand-control-shortcut" data-testid="hand-readiness" data-state={handStatus.code} role="status">
-            Hand Control · {handStatus.message}
-          </p>
-
-          <div className="cockpit-center-subgrid">
-            <GazeWindshieldHud gaze={runtime.gaze} l2csGaze={runtime.l2csGaze} attention={attention}
-              cameraOn={cameraOn} faceReady={runtime.faceState.state === "FACE_DETECTED"}
-              onCalibrate={runtime.calibrateGaze} />
-            <section className="hud-card driver-visual hud-head3d-card">
-              <div className="hud-card-title">
-                <span>3D HEAD &amp; POSE</span>
-                <span className={`hud-mini-tag ${cameraOn && runtime.faceState.state === "FACE_DETECTED" ? "is-on" : ""}`}>
-                  {cameraOn ? runtime.faceState.state : "NO FACE"}
-                </span>
-              </div>
-              {showHead && !prefs.lowPower && !privatePreview ? (
-                <Suspense fallback={<p className="hud-loading">Đang nạp 3D…</p>}>
-                  <DriverHead3D
-                    reducedMotion={prefs.reducedMotion}
-                    engineeringMode={prefs.mode === "engineering"}
-                    observationRef={runtime.observationRef}
-                    metricsRef={runtime.vision.metricsRef}
-                    gazeRef={runtime.l2csGaze?.gazeRef}
-                  />
-                </Suspense>
-              ) : (
-                <p className="hud-loading">{privatePreview ? "3D Head ẩn trong chế độ riêng tư."
-                  : prefs.lowPower ? "3D Head tạm tắt bởi Low Power." : "3D Head đang tắt; bật trong Camera overlay controls."}</p>
-              )}
-              <div className="hud-windshield-meta">
-                <span>Pose: <b>{attention.direction || "UNKNOWN"}</b></span>
-                <span>Roll: <b>{finite(attention.head_pose?.roll, "°")}</b></span>
-                <span>Nod: <b>{attention.head_pose?.candidates?.head_nodding ? "YES" : "NO"}</b></span>
-              </div>
-            </section>
-          </div>
 
           {demoAllowed && runtime.hand?.menuOpen && runtime.hand.modelState==="ready" && runtime.hand.settings.enabled && runtime.hand.settings.tracking && runtime.sessionId && runtime.status==="active" && cameraOn ?
             <VirtualHandScreen
@@ -537,14 +572,148 @@ export default function CockpitView({ runtime, setupOnly }) {
             /> : null}
           {demoAllowed && runtime.sessionId && runtime.status==="active" && runtime.hand?.settings.enabled && runtime.hand.settings.tracking &&
             <DemoAppWorkspace key={`${runtime.sessionId}:${runtime.hand.app}`} app={runtime.hand.app} close={runtime.hand.closeApp} alerting={liveWarning} />}
+
+          <BehavioralMonitoringPanel
+            cameraOn={cameraOn}
+            attention={attention}
+            phoneStatus={phoneStatus}
+            phoneAttention={runtime.phoneAttention}
+            hand={runtime.hand}
+            l2csGaze={runtime.l2csGaze}
+            gaze={runtime.gaze}
+            engineeringMode={prefs.mode === "engineering"}
+            lowPower={prefs.lowPower}
+          />
+
+          {prefs.mode !== "driving" && (
+            <GazeWindshieldHud
+              gaze={runtime.gaze}
+              l2csGaze={runtime.l2csGaze}
+              attention={attention}
+              cameraOn={cameraOn}
+              faceReady={runtime.faceState.state === "FACE_DETECTED"}
+              onCalibrate={runtime.calibrateGaze}
+            />
+          )}
         </div>
 
-        <aside className="cockpit-status-stack">
-          <LiveMonitorStatus presentation={presentation} sessionActive={sessionActive} duration={duration}
-            eye={backendReady ? attention.eye_state : null} phone={backendReady ? phoneStatus : null} />
+        <aside className="cockpit-status-stack sd-cockpit-side-col">
+          <LiveMonitorStatus
+            presentation={presentation}
+            sessionActive={sessionActive}
+            duration={duration}
+            eye={backendReady ? attention.eye_state : null}
+            phone={backendReady ? phoneStatus : null}
+            unknownReason={
+              cameraOn && attention?.attention_state === "UNKNOWN"
+                ? `Lý do: ${runtime.attentionError || attention?.reason || runtime.faceState?.reason || "đang chờ quan sát khuôn mặt mới"}`
+                : ""
+            }
+          />
+
+          <EvidencePanel runtime={runtime} />
+
+          {/* Elevated 3D Driver Head Card — directly visible in primary viewport */}
+          <section className="cockpit-card driver-visual sd-head3d-card" aria-label={t("head3dTitle")}>
+            <div className="sd-section-head">
+              <span className="sd-section-title">
+                <UserRound size={15} aria-hidden="true" />
+                {t("head3dTitle")}
+              </span>
+              <StatusBadge
+                status={cameraOn && runtime.faceState.state === "FACE_DETECTED" ? "ACTIVE" : "UNKNOWN"}
+                label={cameraOn && runtime.faceState.state === "FACE_DETECTED" ? "Đang theo dõi" : "NO FACE"}
+                size="sm"
+                dot
+              />
+            </div>
+            <div className="sd-head3d-stage">
+              {showHead && !prefs.lowPower && !privatePreview ? (
+                <Suspense fallback={<p className="hud-loading">Đang nạp mô hình 3D…</p>}>
+                  <DriverHead3D
+                    reducedMotion={prefs.reducedMotion}
+                    engineeringMode={prefs.mode === "engineering"}
+                    observationRef={runtime.observationRef}
+                    metricsRef={runtime.vision.metricsRef}
+                    gazeRef={runtime.l2csGaze?.gazeRef}
+                  />
+                </Suspense>
+              ) : (
+                <p className="hud-loading" style={{ padding: "24px 12px", textAlign: "center" }}>
+                  {privatePreview
+                    ? "Mô hình 3D ẩn trong chế độ riêng tư."
+                    : prefs.lowPower
+                      ? "Mô hình 3D tạm tắt trong chế độ tiết kiệm tài nguyên."
+                      : "Mô hình 3D đang tắt; bật lại trong Lớp hiển thị."}
+                </p>
+              )}
+            </div>
+            <div className="sd-head3d-metrics">
+              <div className="sd-head3d-metric">
+                <span>Yaw</span>
+                <strong>{Number.isFinite(attention.head_pose?.yaw) ? `${attention.head_pose.yaw.toFixed(1)}°` : "—"}</strong>
+              </div>
+              <div className="sd-head3d-metric">
+                <span>Pitch</span>
+                <strong>{Number.isFinite(attention.head_pose?.pitch) ? `${attention.head_pose.pitch.toFixed(1)}°` : "—"}</strong>
+              </div>
+              <div className="sd-head3d-metric">
+                <span>Roll</span>
+                <strong>{Number.isFinite(attention.head_pose?.roll) ? `${attention.head_pose.roll.toFixed(1)}°` : "—"}</strong>
+              </div>
+            </div>
+          </section>
+
+          {/* Dedicated Virtual Hand Control Entry Card */}
+          <section className="cockpit-card sd-hand-entry-card" aria-label={t("handControl")}>
+            <div className="sd-section-head">
+              <span className="sd-section-title">
+                <Hand size={15} aria-hidden="true" />
+                {t("handControl")}
+              </span>
+              <StatusBadge
+                status={
+                  handStatus.code === "READY"
+                    ? "NORMAL"
+                    : handStatus.code === "OPEN_PROGRESS"
+                      ? "ACTIVE"
+                      : ["MODEL_UNAVAILABLE", "CLASSIFIER_UNAVAILABLE"].includes(handStatus.code)
+                        ? "UNAVAILABLE"
+                        : "STANDBY"
+                }
+                label={handStatus.code === "READY" ? "Sẵn sàng" : handStatus.code === "OPEN_PROGRESS" ? "Đang giữ tay" : "Demo đứng yên"}
+                size="sm"
+              />
+            </div>
+            <p className="sd-hand-status-line hand-control-shortcut" data-testid="hand-readiness" data-state={handStatus.code} role="status">
+              {handStatus.message}
+            </p>
+            {prefs.mode === "engineering" && (
+              <div className="sd-hand-entry-actions">
+                <label className="sd-toggle" style={{ fontSize: "0.78rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={product.stationaryDemo}
+                    onChange={(e) => product.setStationaryDemo(e.target.checked)}
+                  />
+                  <span>Xe dừng yên (Demo)</span>
+                </label>
+                <label className="sd-toggle" style={{ fontSize: "0.78rem" }} title={!demoAllowed ? "Cần bật chế độ Kỹ thuật và xác nhận xe dừng yên" : ""}>
+                  <input
+                    type="checkbox"
+                    disabled={!demoAllowed}
+                    checked={Boolean(runtime.hand?.settings.enabled)}
+                    onChange={(e) => runtime.hand?.updateSettings((s) => ({ ...s, enabled: e.target.checked }))}
+                  />
+                  <span>Bật bảng ảo</span>
+                </label>
+              </div>
+            )}
+          </section>
+
           <section className="cockpit-card entry-card" aria-labelledby="cockpit-driver-profile">
             <header className="entry-profile">
-              <span className="entry-avatar"><UserRound size={22} aria-hidden="true" /></span>
+              <span className="entry-avatar"><UserRound size={20} aria-hidden="true" /></span>
               <div><h2 id="cockpit-driver-profile">{driverName}</h2><p className="entry-state" role="status" data-verified={sessionActive}>{t(driverStatus)}</p></div>
             </header>
             {wizard && <ol className="wizard-steps">{["Chuẩn bị", "Lấy mẫu", "Kiểm tra", "Hoàn tất"].map((label, index) => <li key={label} className={stage >= index + 1 ? "current" : ""} aria-current={stage === index + 1 ? "step" : undefined}><b>{index + 1}</b>{label}</li>)}</ol>}
@@ -570,7 +739,6 @@ export default function CockpitView({ runtime, setupOnly }) {
             {(flow.error || localError) && <p className="cockpit-error" role="alert">{QUALITY_MESSAGES[flow.errorCode] || flow.error || localError}</p>}
             {settings && <details className="setup-help"><summary>Liên kết Telegram và trợ giúp đăng ký</summary><p>Admin cấp mã truy cập trước. Đăng ký và thay mặt luôn cần phê duyệt riêng. Nếu bot chưa cấu hình, chuyển mã yêu cầu cho quản trị viên.</p><button className="button-secondary" disabled={binding || busy} onClick={telegramBind}>{binding ? "Đang tạo mã…" : "Tạo lệnh liên kết Telegram"}</button>{bindCommand && <code className="bind-command">{bindCommand}</code>}</details>}
           </section>
-          <EvidencePanel runtime={runtime} />
         </aside>
       </div>
 

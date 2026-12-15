@@ -803,7 +803,10 @@
 .sd-phone-model-box dt { color: var(--sd-text-muted); }
 .sd-phone-model-box dd { margin: 0; color: var(--sd-text-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
 
-/* Strict User Mode clarity: hide engineering-only sections cleanly */
+/* Strict User Mode clarity: keep primary 3D Head visible, hide engineering-only panels */
 .v7-cockpit.sd-cockpit.mode-driving .sd-engineering-only {
   display: none !important;
+}
+.v7-cockpit.sd-cockpit.mode-driving .sd-head3d-card {
+  display: grid !important;
 }
