@@ -100,8 +100,17 @@ export function classifyHandGeometry(observation) {
   if (pinchRatio < 0.34 && !states[0].curled) {
     return { label: "Pointing_Up", prob: 0.86, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
   }
-  if (extendedCount === 4) {
-    return { label: "Open_Palm", prob: 0.92, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  // On wide-angle mobile front cameras held in landscape, the pinky can foreshorten slightly
+  // even on a clearly open palm. Require zero curled fingers + extended thumb when 3/4 match.
+  if (extendedCount === 4 || (extendedCount >= 3 && curledCount === 0 && thumbExtended)) {
+    return {
+      label: "Open_Palm",
+      prob: extendedCount === 4 ? 0.92 : 0.87,
+      extendedCount,
+      curledCount,
+      pinchRatio,
+      source: "geometry_21lm",
+    };
   }
   if (curledCount === 4 && !thumbUp) {
     return { label: "Closed_Fist", prob: 0.92, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { createCockpitApi } from "./cockpitApi.js";
 import { createDriverFlow, backendExpiry } from "./driverFlow.js";
@@ -275,6 +276,7 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [autoSubTab,setAutoSubTab]=useState("overview");
   const [calibrationBusy,setCalibrationBusy]=useState(false);
   const [calibrationFeedback,setCalibrationFeedback]=useState("");
+  const [handContextStatus,setHandContextStatus]=useState({ state: "idle", reason: "" });
   const [landscapePromptDismissed,setLandscapePromptDismissed]=useState(false);
   const [isFullscreen,setIsFullscreen]=useState(false);
   const viewport = useVisualViewport();
@@ -322,21 +324,48 @@ export default function CockpitView({ runtime, setupOnly }) {
     runtime.status === "active"
   );
   useEffect(() => {
-    if (!handContextReady) return undefined;
+    if (!handContextReady) {
+      setHandContextStatus({ state: "idle", reason: "" });
+      return undefined;
+    }
+    let cancelled = false;
     const ctrl = new AbortController();
-    void fetch(`${runtime.apiBase}/api/dms/hand/context`, {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        driver_id: runtime.driverId,
-        session_id: String(runtime.sessionId),
-        context: "PARKED_DEMO",
-        stationary_demo_confirmed: true,
-      }),
-    }).catch(() => {});
+    const requestGrant = async () => {
+      if (!cancelled) setHandContextStatus((prev) => (prev.state === "authorized" ? prev : { state: "authorizing", reason: "" }));
+      try {
+        const res = await fetch(`${runtime.apiBase}/api/dms/hand/context`, {
+          method: "POST",
+          signal: ctrl.signal,
+          headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            driver_id: runtime.driverId,
+            session_id: String(runtime.sessionId),
+            context: "PARKED_DEMO",
+            stationary_demo_confirmed: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled) {
+          if (res.ok && data?.authorized) {
+            setHandContextStatus({ state: "authorized", reason: "" });
+          } else {
+            setHandContextStatus({ state: "denied", reason: data?.code || `HTTP ${res.status}` });
+          }
+        }
+      } catch {
+        if (!cancelled) setHandContextStatus({ state: "denied", reason: "network_error" });
+      }
+    };
+    void requestGrant();
+    // Renew server PARKED_DEMO TTL (300s) every 180s while stationary demo stays explicitly enabled.
+    const keepalive = setInterval(() => {
+      void requestGrant();
+    }, 180000);
     return () => {
+      cancelled = true;
+      clearInterval(keepalive);
       ctrl.abort();
+      setHandContextStatus({ state: "idle", reason: "" });
       void fetch(`${runtime.apiBase}/api/dms/hand/context`, {
         method: "POST",
         headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
@@ -634,18 +663,53 @@ export default function CockpitView({ runtime, setupOnly }) {
             </button>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--sd-text-secondary)", flex: "1 1 320px" }}>
-              Bật camera, xác minh tài xế, chuyển sang chế độ <strong>Demo / kỹ thuật</strong> và xác nhận <strong>Xe dừng yên (Demo)</strong> để mở Bảng điều khiển ảo bằng cử chỉ mở lòng bàn tay (Open Palm).
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--sd-text-secondary)", flex: "1 1 280px" }}>
+              <strong>Trạng thái hiện tại:</strong> {handStatus.message}{" "}
+              {handContextStatus.state === "authorized"
+                ? "(Server đã cấp quyền PARKED_DEMO)"
+                : handContextStatus.state === "denied"
+                  ? `(Server từ chối: ${handContextStatus.reason})`
+                  : ""}
             </p>
-            {prefs.mode !== "engineering" && (
-              <button
-                type="button"
-                className="button-primary sd-btn-sm"
-                onClick={() => update({ mode: "engineering" })}
-              >
-                Chuyển sang Demo / kỹ thuật
-              </button>
-            )}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              {prefs.mode !== "engineering" && (
+                <button
+                  type="button"
+                  className="button-primary sd-btn-sm"
+                  onClick={() => update({ mode: "engineering", lowPower: false })}
+                >
+                  1. Bật Demo / kỹ thuật
+                </button>
+              )}
+              <label className="sd-toggle" style={{ fontSize: "0.8rem" }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(product.stationaryDemo)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    if (checked && prefs.mode !== "engineering") update({ mode: "engineering", lowPower: false });
+                    product.setStationaryDemo(checked);
+                    if (checked) runtime.hand?.updateSettings((s) => ({ ...s, tracking: true }));
+                  }}
+                />
+                <span>2. Xác nhận xe dừng yên (PARKED_DEMO)</span>
+              </label>
+              <label className="sd-toggle" style={{ fontSize: "0.8rem" }}>
+                <input
+                  type="checkbox"
+                  disabled={!demoAllowed}
+                  checked={Boolean(runtime.hand?.settings?.enabled)}
+                  onChange={(e) =>
+                    runtime.hand?.updateSettings((s) => ({
+                      ...s,
+                      enabled: e.target.checked,
+                      ...(e.target.checked ? { tracking: true } : {}),
+                    }))
+                  }
+                />
+                <span>3. Bật bảng ảo (Open Palm)</span>
+              </label>
+            </div>
           </div>
         </section>
       )}
@@ -788,6 +852,12 @@ export default function CockpitView({ runtime, setupOnly }) {
               </div>}
               {cameraOn && !privatePreview && (!sessionActive || runtime.faceState.state !== "FACE_DETECTED") &&
                 <div className="camera-caption"><span>{t(FACE_MESSAGES[runtime.faceState.state] || "cameraTrackingUnavailable")}</span></div>}
+              {cameraOn && handStatus.code === "OPEN_PROGRESS" && (
+                <div className="sd-camera-hand-pill" data-testid="camera-hand-open-progress" role="status">
+                  <Hand size={14} aria-hidden="true" />
+                  <span>{handStatus.message}</span>
+                </div>
+              )}
               {liveWarning && <div className={`camera-warning ${presentation.level}`} aria-hidden="true">
                 <AlertTriangle size={17} /><strong>{presentation.label}</strong>
               </div>}
@@ -800,24 +870,73 @@ export default function CockpitView({ runtime, setupOnly }) {
             </div>
           </section>
 
-          {demoAllowed && runtime.hand?.menuOpen && runtime.hand.modelState==="ready" && runtime.hand.settings.enabled && runtime.hand.settings.tracking && runtime.sessionId && runtime.status==="active" && cameraOn ?
-            <VirtualHandScreen
-              hand={runtime.hand}
-              handsRef={runtime.vision.handsRef}
-              videoRef={runtime.videoRef}
-              handTaskEnabled={Boolean(runtime.runtimeProfile?.snapshot?.models?.hand_gesture_v1)}
-              contextAuthorizedExternally={handContextReady}
-              getContext={runtime.getVisionContext}
-              active
-              onNavigateView={navigateView}
-              virtualPointerRef={virtualPointerRef}
-              apiBase={runtime.apiBase}
-              driverId={runtime.driverId}
-              sessionId={runtime.sessionId}
-              alertActive={liveWarning}
-            /> : null}
-          {demoAllowed && runtime.sessionId && runtime.status==="active" && runtime.hand?.settings.enabled && runtime.hand.settings.tracking &&
-            <DemoAppWorkspace key={`${runtime.sessionId}:${runtime.hand.app}`} app={runtime.hand.app} close={runtime.hand.closeApp} alerting={liveWarning} />}
+          {(() => {
+            const showVirtualHand = Boolean(
+              demoAllowed &&
+                runtime.hand?.menuOpen &&
+                runtime.hand.modelState === "ready" &&
+                runtime.hand.settings.enabled &&
+                runtime.hand.settings.tracking &&
+                runtime.sessionId &&
+                runtime.status === "active" &&
+                cameraOn,
+            );
+            const virtualHandNode = showVirtualHand ? (
+              <VirtualHandScreen
+                hand={runtime.hand}
+                handsRef={runtime.vision.handsRef}
+                videoRef={runtime.videoRef}
+                handTaskEnabled={Boolean(runtime.runtimeProfile?.snapshot?.models?.hand_gesture_v1)}
+                contextAuthorizedExternally={handContextReady}
+                getContext={runtime.getVisionContext}
+                active
+                onNavigateView={navigateView}
+                virtualPointerRef={virtualPointerRef}
+                apiBase={runtime.apiBase}
+                driverId={runtime.driverId}
+                sessionId={runtime.sessionId}
+                alertActive={liveWarning}
+              />
+            ) : null;
+            if (!virtualHandNode) return null;
+            if (automotiveMode && typeof document !== "undefined") {
+              return createPortal(
+                <div className="sd-virtual-hand-portal" data-testid="virtual-hand-portal">
+                  {virtualHandNode}
+                </div>,
+                document.body,
+              );
+            }
+            return virtualHandNode;
+          })()}
+          {(() => {
+            const showDemoApp = Boolean(
+              demoAllowed &&
+                runtime.sessionId &&
+                runtime.status === "active" &&
+                runtime.hand?.settings.enabled &&
+                runtime.hand.settings.tracking &&
+                runtime.hand?.app,
+            );
+            const demoAppNode = showDemoApp ? (
+              <DemoAppWorkspace
+                key={`${runtime.sessionId}:${runtime.hand.app}`}
+                app={runtime.hand.app}
+                close={runtime.hand.closeApp}
+                alerting={liveWarning}
+              />
+            ) : null;
+            if (!demoAppNode) return null;
+            if (automotiveMode && typeof document !== "undefined") {
+              return createPortal(
+                <div className="sd-demo-workspace-portal" data-testid="demo-workspace-portal">
+                  {demoAppNode}
+                </div>,
+                document.body,
+              );
+            }
+            return demoAppNode;
+          })()}
 
           <BehavioralMonitoringPanel
             cameraOn={cameraOn}
@@ -861,6 +980,7 @@ export default function CockpitView({ runtime, setupOnly }) {
             product={product}
             demoAllowed={demoAllowed}
             handStatus={handStatus}
+            handContextStatus={handContextStatus}
             showHead={showHead}
             privatePreview={privatePreview}
             orientation={viewport.orientation}
