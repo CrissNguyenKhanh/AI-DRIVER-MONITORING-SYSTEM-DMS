@@ -7,7 +7,8 @@
 - Removed the empty `DMS_ADMIN_BOOTSTRAP_SECRET=` entry from tracked `backend/.env.example`. The ignored real `backend/.env` was neither edited nor staged.
 - Audited every object in the 31 unpushed commits (31 commit objects, 104 blob objects) and all 17 working-tree candidates after the example edit. No token/private-key signatures, personal image/dataset paths, or newly introduced model binaries were found. Three heuristic matches in `api.py` are function-call assignments, not hard-coded credentials. Local ignored AI artifacts and personal datasets stay local; only the three previously tracked legacy model binaries remain in Git history.
 - Checkpoint regression: backend `python -B -m unittest discover -s tests -v` **295 total, 294 PASS, 1 SKIP**; frontend `node --test tests/*.test.js` **334/334 PASS**; ESLint **0 errors, 2 existing warnings**; Vite production build with `VITE_API_BASE=/` **PASS**; `Start-DmsDevelopment.ps1 -NoExternalIntegrations -CheckOnly` **PASS** with read-only MySQL probe. Private logs are in ignored `.runtime/checkpoint-*.log`.
-- These checks establish code regression and packaging only. No new real webcam, model accuracy, Telegram, enrollment, or physical vehicle test was run for this checkpoint. GitHub synchronization is verified separately by comparing local and remote HEAD after the authorized push.
+- These checks establish code regression and packaging only. No new real webcam, model accuracy, Telegram, enrollment, or physical vehicle test was run for this checkpoint.
+- GitHub checkpoint was pushed by normal fast-forward to `origin/feat/safedrive-ai-v9-evidence`; local HEAD, tracking HEAD, and `git ls-remote` HEAD matched after push. The final documentation closure is included in the same branch and receives a second equality check. No other branch was merged or pushed.
 
 ## Independent Final Quality Gate & Hardening (2026-12-15, Asia/Bangkok)
 
