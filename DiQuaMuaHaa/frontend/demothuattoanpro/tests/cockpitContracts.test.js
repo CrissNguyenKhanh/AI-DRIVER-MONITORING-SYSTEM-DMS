@@ -83,6 +83,18 @@ test("session alert tracking preserves independent onsets and UNKNOWN does not s
   assert.deepEqual(observe(18, "HIGH_RISK", { drowsy: true }), []);
 });
 
+test("transient UNKNOWN observation does not split an active distraction or drowsy episode into duplicates (BUG-018)", () => {
+  const observe = createSessionAlertTracker();
+  assert.deepEqual(observe(24, "NORMAL", { distraction: false, drowsy: false }), []);
+  assert.deepEqual(observe(24, "DISTRACTED", { distraction: true, drowsy: false }), ["distraction"]);
+  // Transient UNKNOWN frame where UI clears distractionActive to false must not re-arm rising edge
+  assert.deepEqual(observe(24, "UNKNOWN", { distraction: false, drowsy: false }), []);
+  assert.deepEqual(observe(24, "DISTRACTED", { distraction: true, drowsy: false }), []);
+  // Genuine NORMAL recovery clears the episode, so a later distraction counts as a new onset
+  assert.deepEqual(observe(24, "NORMAL", { distraction: false, drowsy: false }), []);
+  assert.deepEqual(observe(24, "DISTRACTED", { distraction: true, drowsy: false }), ["distraction"]);
+});
+
 test("HIGH_RISK retries the same target after response loss and flows into close totals and CSV", async () => {
   const originalFetch = globalThis.fetch;
   let retry;

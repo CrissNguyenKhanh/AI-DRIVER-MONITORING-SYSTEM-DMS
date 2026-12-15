@@ -1,6 +1,7 @@
 import { DMS_STATES } from "./attention.js";
 
 const MONITORING_ALERT_TYPES = ["drowsy", "yawning", "distraction", "phone", "smoking", "high_risk"];
+const ATTENTION_DERIVED_TYPES = new Set(["drowsy", "yawning", "distraction", "high_risk"]);
 export const SESSION_ALERT_TYPES = Object.freeze([
   ...MONITORING_ALERT_TYPES, "identity_lock", "landmark_risk", "other",
 ]);
@@ -22,14 +23,17 @@ export function createSessionAlertTracker() {
     }
     if (sessionId === null) return [];
 
-    // Missing observations cannot resolve an already observed HIGH_RISK episode.
-    const highRisk = Object.hasOwn(DMS_STATES, attentionState) && attentionState !== DMS_STATES.UNKNOWN
-      ? attentionState === DMS_STATES.HIGH_RISK
-      : null;
+    // Missing/UNKNOWN observations cannot resolve an already active attention-derived episode
+    // (prevents transient dropped frames from splitting one distraction/drowsy/high_risk event into duplicates).
+    const knownAttention = Object.hasOwn(DMS_STATES, attentionState) && attentionState !== DMS_STATES.UNKNOWN;
+    const highRisk = knownAttention ? attentionState === DMS_STATES.HIGH_RISK : null;
     const observations = { ...alerts, high_risk: highRisk };
     const onsets = [];
     for (const type of MONITORING_ALERT_TYPES) {
-      const observed = observations[type];
+      let observed = observations[type];
+      if (!knownAttention && ATTENTION_DERIVED_TYPES.has(type) && observed === false) {
+        observed = null;
+      }
       if (observed === true) {
         if (!newSession && !active.has(type)) onsets.push(type);
         active.add(type);
