@@ -428,7 +428,7 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
                 onClick={handleCalibrateNeutralNow}
               >
                 <Crosshair size={14} aria-hidden="true" />
-                {neutralCalBusy ? "Đang đặt chuẩn 0°…" : "Đặt góc nhìn thẳng này làm chuẩn 0° (Đầu + Hướng nhìn)"}
+                {neutralCalBusy ? "Đang đặt chuẩn 0°…" : "Đặt chuẩn 0° (Đầu + Mắt)"}
               </button>
               {runtime.attention?.head_pose?.calibration?.source === "explicit" && (
                 <button

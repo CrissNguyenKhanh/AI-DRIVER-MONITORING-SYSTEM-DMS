@@ -277,7 +277,12 @@ export function AutomotiveInfotainmentCluster({
       : "unknown";
 
   return (
-    <section className="sd-auto-cluster" data-testid="automotive-infotainment-cluster" aria-label="Cụm thông số Màn hình Ô tô">
+    <section
+      className="sd-auto-cluster"
+      data-testid="automotive-infotainment-cluster"
+      data-subtab={subTab}
+      aria-label="Cụm thông số Màn hình Ô tô"
+    >
       {/* Large readable hero status & active safety warning */}
       <div className={`sd-auto-hero tone-${heroTone}`} role="status" aria-live="polite">
         <div className="sd-auto-hero-head">

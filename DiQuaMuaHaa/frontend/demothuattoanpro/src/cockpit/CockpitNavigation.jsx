@@ -69,7 +69,7 @@ const NAV_GROUPS = [
 
 const MOBILE_BOTTOM_ITEMS = [
   { key: "monitor", shortLabel: "Giám sát", icon: Gauge, blockedWhileDriving: false },
-  { key: "calibration", shortLabel: "Hiệu chuẩn", icon: Crosshair, blockedWhileDriving: true },
+  { key: "calibration", shortLabel: "Chuẩn", icon: Crosshair, blockedWhileDriving: true },
   { key: "handControl", shortLabel: "Cử chỉ", icon: Hand, blockedWhileDriving: true },
   { key: "analytics", shortLabel: "Báo cáo", icon: BarChart3, blockedWhileDriving: true },
 ];

@@ -116,11 +116,12 @@
     display: inline-flex;
   }
 
-  /* Slimmer mobile top rail — saves vertical space above camera on iPhone */
+  /* Slimmer mobile top rail — overrides v7.css min-height: 100dvh to stay ~42px tall on iPhone */
   .v7-cockpit.sd-cockpit .sd-cockpit-sidebar {
     position: sticky;
     top: 0;
     z-index: 45;
+    min-height: 0 !important;
     height: auto !important;
     max-height: none !important;
     padding: calc(4px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 4px calc(10px + env(safe-area-inset-left)) !important;
@@ -130,7 +131,14 @@
   .v7-cockpit.sd-cockpit .sd-sidebar-top {
     padding: 0 2px !important;
     border-bottom: 0 !important;
-    min-height: 38px;
+    min-height: 36px;
+  }
+
+  .v7-cockpit.sd-cockpit .cockpit-rail button.sd-mobile-action-btn {
+    width: 36px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    justify-content: center !important;
   }
 
   .v7-cockpit.sd-cockpit .cockpit-brand-mark {
@@ -214,38 +222,38 @@
     overflow-x: clip;
   }
 
-  /* Compact page header on mobile: eliminate duplicate buttons already in mobile top rail */
+  /* Compact page header on mobile: zero right-edge overflow, 1-row controls so camera stays above fold */
   .v7-cockpit.sd-cockpit .sd-cockpit-header {
-    gap: 6px 10px !important;
-    padding: 0 0 8px !important;
-    margin-bottom: 8px !important;
+    gap: 5px 8px !important;
+    padding: 0 0 6px !important;
+    margin-bottom: 6px !important;
+    max-width: 100%;
+    overflow: hidden;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-left {
     width: 100%;
-    gap: 4px 8px;
+    max-width: 100%;
+    min-width: 0;
+    gap: 4px 6px;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-left h1 {
-    font-size: 0.98rem !important;
+    font-size: 0.94rem !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-pills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    width: 100%;
     max-width: 100%;
-    gap: 5px;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-  .v7-cockpit.sd-cockpit .sd-header-pills::-webkit-scrollbar {
-    display: none;
+    min-width: 0;
+    gap: 4px;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-pill {
-    font-size: 0.69rem;
-    padding: 2px 8px;
-    flex-shrink: 0;
+    font-size: 0.67rem;
+    padding: 2px 7px;
+    max-width: 100%;
   }
 
   /* Hide header duplicates already present in .sd-mobile-top-actions to cut vertical bloat */
@@ -255,34 +263,39 @@
   }
 
   .v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary, select, .sd-header-icon-btn) {
-    min-height: 38px !important;
+    min-height: 36px !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-controls {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px !important;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-select-wrap {
-    min-height: 36px !important;
-    flex: 1 1 135px;
+    min-height: 34px !important;
+    flex: 1 1 0%;
     flex-wrap: nowrap !important;
     min-width: 0;
-    padding: 2px 6px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-select-wrap span {
-    font-size: 0.68rem !important;
-    white-space: nowrap;
+    display: none !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-select-wrap select {
-    min-width: 88px;
-    min-height: 32px !important;
-    font-size: 0.76rem !important;
-    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px !important;
+    padding: 0 24px 0 8px !important;
+    font-size: 0.74rem !important;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -302,8 +315,61 @@
   }
 
   .v7-cockpit.sd-cockpit .camera-stage {
-    max-height: min(50dvh, calc(var(--sd-vvh, 100dvh) - 210px));
-    min-height: 180px;
+    max-height: min(44dvh, calc(var(--sd-vvh, 100dvh) - 240px));
+    min-height: 165px;
+  }
+
+  /* Calibration Wizard & Mobile Modals never overflow horizontally on 360-420px phones */
+  .v7-cockpit.sd-cockpit .calibration-wizard,
+  .v7-cockpit.sd-cockpit .calibration-wizard .cal-wiz-body,
+  .v7-cockpit.sd-cockpit .calibration-wizard .cal-wiz-header,
+  .v7-cockpit.sd-cockpit .calibration-wizard [data-testid="calibration-visual-stage"],
+  .v7-cockpit.sd-cockpit .calibration-wizard [data-testid="calibration-visual-stage"] > div,
+  .v7-cockpit.sd-cockpit .calibration-wizard [data-testid="calibration-l2cs-guide"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow-wrap: anywhere;
+  }
+
+  .v7-cockpit.sd-cockpit .calibration-wizard :is(.button-primary, .button-secondary, .hud-mini-btn) {
+    white-space: normal !important;
+    text-align: center;
+    max-width: 100%;
+    line-height: 1.25;
+  }
+
+  .v7-cockpit.sd-cockpit .calibration-wizard .sd-grid-3 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* VisualViewport-safe Modal pinning header so Close button NEVER scrolls offscreen on 390x664 Safari */
+  .sd-modal-backdrop {
+    top: var(--sd-vv-top, 0px) !important;
+    bottom: auto !important;
+    height: var(--sd-vvh, 100dvh) !important;
+    padding: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  .sd-modal {
+    max-height: calc(var(--sd-vvh, 100dvh) - 16px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 12px 14px !important;
+    gap: 10px !important;
+  }
+
+  .sd-modal-header {
+    flex-shrink: 0 !important;
+    padding-bottom: 8px !important;
+  }
+
+  .sd-modal > :not(.sd-modal-header) {
+    overflow-y: auto !important;
+    min-height: 0 !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   .v7-cockpit.sd-cockpit .camera-card-actions {
@@ -343,17 +409,34 @@
   }
 }
 
-/* Normal Mobile Landscape (NOT Automotive Mode): keep camera front-and-center on real iPhone Safari! */
+/* Normal Mobile Landscape (NOT Automotive Mode): keep camera above the 315px iOS Safari fold! */
 @media (max-height: 500px) and (orientation: landscape) {
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-sidebar {
     position: relative !important;
-    padding: 3px calc(10px + env(safe-area-inset-right)) 3px calc(10px + env(safe-area-inset-left)) !important;
+    min-height: 0 !important;
+    padding: 2px calc(10px + env(safe-area-inset-right)) 2px calc(10px + env(safe-area-inset-left)) !important;
   }
 
-  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-header {
-    padding-bottom: 5px !important;
-    margin-bottom: 6px !important;
-    gap: 4px 8px !important;
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-sidebar-top {
+    min-height: 30px !important;
+  }
+
+  /* Collapse redundant page header in compact landscape monitor view so camera starts immediately at y~72px */
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"])[data-view="monitor"] .sd-cockpit-header {
+    display: none !important;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-landscape-prompt {
+    flex-wrap: nowrap;
+    padding: 3px 8px;
+    margin-bottom: 5px;
+    font-size: 0.72rem;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-landscape-prompt :is(.button-primary, .button-secondary) {
+    min-height: 28px !important;
+    padding: 2px 8px !important;
+    font-size: 0.7rem !important;
   }
 
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-primary-grid {
@@ -362,12 +445,12 @@
   }
 
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .camera-card-header {
-    padding: 6px 8px !important;
+    padding: 4px 8px !important;
   }
 
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .camera-stage {
-    min-height: 170px;
-    max-height: calc(var(--sd-vvh, 100dvh) - 104px) !important;
+    min-height: 150px;
+    max-height: calc(var(--sd-vvh, 100dvh) - 118px) !important;
   }
 
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-mobile-bottom-nav {
@@ -377,12 +460,13 @@
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-bottom-nav-btn {
     flex-direction: row;
     gap: 4px;
-    min-height: 36px;
+    min-height: 34px;
     font-size: 0.66rem;
   }
 
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .cockpit-body {
-    padding-bottom: calc(50px + env(safe-area-inset-bottom)) !important;
+    padding-top: 4px !important;
+    padding-bottom: calc(44px + env(safe-area-inset-bottom)) !important;
   }
 }
 
@@ -840,10 +924,9 @@
 }
 
 .sd-auto-subpanel {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: visible;
 }
 
 .sd-auto-overview-grid {
@@ -1019,10 +1102,15 @@
     gap: 2px;
   }
   .sd-auto-hero-main h2 {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
   .sd-auto-hero-main p {
-    font-size: 0.68rem;
+    display: none;
+  }
+  /* At ultra-compact iPhone Safari height (~315px), dedicate right cluster to the active sub-tab
+     when switching to Cử chỉ / Chuẩn & AI / Đầu 3D so controls are never squished out of view. */
+  .sd-auto-cluster[data-subtab]:not([data-subtab="overview"]) .sd-auto-signals {
+    display: none;
   }
   .sd-auto-signals {
     grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
