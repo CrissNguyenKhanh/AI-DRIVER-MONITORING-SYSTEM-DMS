@@ -123,6 +123,14 @@ class BlazeFaceRoi:
         except YawningContractError:
             return None, "INVALID_FACE_ROI"
 
+    def close(self) -> None:
+        detector = getattr(self, "_detector", None)
+        if detector is not None:
+            try:
+                detector.close()
+            finally:
+                self._detector = None
+
 
 @dataclass
 class YawningModel:
