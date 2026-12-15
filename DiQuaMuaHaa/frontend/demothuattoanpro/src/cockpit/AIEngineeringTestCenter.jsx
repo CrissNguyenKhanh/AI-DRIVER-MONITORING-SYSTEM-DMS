@@ -391,13 +391,13 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
           <article className="sd-phone-model-box">
             <div className="sd-section-head">
               <strong style={{ fontSize: "0.84rem" }}>Phone V2 Stage 1 ONNX</strong>
-              <StatusBadge status={registry?.models?.phone_v2_stage1_onnx?.load_status || "SHADOW"} label="Shadow (20 ep)" size="sm" />
+              <StatusBadge status={registry?.models?.phone_v2_stage1?.load_status || "SHADOW"} label="Shadow (20 ep)" size="sm" />
             </div>
             <dl>
               <div><dt>Kiến trúc / Res</dt><dd>YOLO11s · 960×960</dd></div>
-              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage1_onnx?.load_status || "SHADOW"}</dd></div>
-              <div><dt>Latency trung bình</dt><dd>{formatMs(registry?.models?.phone_v2_stage1_onnx?.mean_latency_ms)}</dd></div>
-              <div><dt>Promotion Gate</dt><dd>{registry?.models?.phone_v2_stage1_onnx?.promotion_gate || "SHADOW_ONLY"}</dd></div>
+              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage1?.load_status || "SHADOW"}</dd></div>
+              <div><dt>Latency trung bình</dt><dd>{formatMs(registry?.models?.phone_v2_stage1?.mean_latency_ms)}</dd></div>
+              <div><dt>Promotion Gate</dt><dd>{registry?.models?.phone_v2_stage1?.promotion_gate || "SHADOW_ONLY"}</dd></div>
             </dl>
           </article>
 
@@ -405,14 +405,15 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
             <div className="sd-section-head">
               <strong style={{ fontSize: "0.84rem" }}>Phone V2 Stage 2 ONNX</strong>
               <StatusBadge
-                status={registry?.models?.phone_v2_stage2_onnx?.load_status || "SHADOW"}
+                status={registry?.models?.phone_v2_stage2?.load_status || "SHADOW"}
                 label="Shadow (30 ep)"
                 size="sm"
               />
             </div>
             <dl>
               <div><dt>Reference / Exp</dt><dd>960×960 (Ref) · 640×640 (Exp)</dd></div>
-              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage2_onnx?.load_status || "UNKNOWN"}</dd></div>
+              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage2?.load_status || "UNKNOWN"}</dd></div>
+              <div><dt>Latency trung bình</dt><dd>{formatMs(registry?.models?.phone_v2_stage2?.mean_latency_ms)}</dd></div>
               <div><dt>Training-fit 200 HN</dt><dd>0% FP (chỉ trên tập train)</dd></div>
               <div><dt>Independent Holdout</dt><dd>PENDING · chưa cấp quyền cảnh báo</dd></div>
             </dl>

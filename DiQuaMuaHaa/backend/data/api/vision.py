@@ -379,8 +379,13 @@ def register_vision_routes(api):
     def dms_model_registry():
         registry = get_model_registry()
         snapshot = registry.snapshot()
+        v1_artifact_ready = (
+            not getattr(api, "DISABLE_PHONE_YOLO", False)
+            and bool(getattr(api, "PHONE_YOLO_ONNX_PATH", None))
+            and os.path.isfile(str(api.PHONE_YOLO_ONNX_PATH))
+        )
         snapshot["phone_selection"] = select_active_phone_model(
-            v1_available=api._yolo_available(),
+            v1_available=api._yolo_available() or v1_artifact_ready,
             stage2_adapter=phone_stage2_adapter,
             stage1_adapter=phone_stage1_adapter,
         )
