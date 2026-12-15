@@ -793,8 +793,8 @@ def register_vision_routes(api):
             else:
                 gaze_out = gaze_service.infer(crop)
             elapsed_ms = (time.perf_counter() - started) * 1000.0
-            yaw_deg = round(math.degrees(gaze_out["yaw"]), 2) if isinstance(gaze_out.get("yaw"), (int, float)) else None
-            pitch_deg = round(math.degrees(gaze_out["pitch"]), 2) if isinstance(gaze_out.get("pitch"), (int, float)) else None
+            yaw_deg = round(float(gaze_out["yaw"]), 2) if isinstance(gaze_out.get("yaw"), (int, float)) else None
+            pitch_deg = round(float(gaze_out["pitch"]), 2) if isinstance(gaze_out.get("pitch"), (int, float)) else None
             return jsonify(_probe_response(
                 model_id="gaze_v1_onnx",
                 model_key=model_key,

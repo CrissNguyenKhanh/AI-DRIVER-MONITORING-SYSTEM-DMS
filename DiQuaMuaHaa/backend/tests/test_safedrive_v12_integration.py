@@ -265,7 +265,7 @@ class SafeDriveV12RuntimeIntegrationTests(unittest.TestCase):
 
             with patch.object(vision.gaze_service, "infer", return_value={
                 "valid": True, "status": "GAZE_OK", "reason": None,
-                "yaw": 0.05, "pitch": -0.04, "gaze_vector": [0.0, 0.0, -1.0],
+                "yaw": 2.86, "pitch": -2.29, "gaze_vector": [0.0, 0.0, -1.0],
                 "confidence": 0.85, "backend": "onnx", "inference_ms": 12.5,
             }):
                 gaze_resp = self.client.post(

@@ -100,11 +100,12 @@ class BlazeFaceRoi:
         expected = pinned_sha256.strip().lower()
         if len(expected) != 64 or any(char not in "0123456789abcdef" for char in expected):
             raise YawningContractError("BLAZEFACE_SHA256_PIN_MISSING")
-        if hashlib.sha256(asset_path.read_bytes()).hexdigest() != expected:
+        model_bytes = asset_path.read_bytes()
+        if hashlib.sha256(model_bytes).hexdigest() != expected:
             raise YawningContractError("BLAZEFACE_SHA256_MISMATCH")
         import mediapipe as mp
         options = mp.tasks.vision.FaceDetectorOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_path=str(asset_path)),
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=model_bytes),
             min_detection_confidence=0.5,
         )
         self._mp = mp

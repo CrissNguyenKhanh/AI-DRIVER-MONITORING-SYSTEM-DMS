@@ -438,13 +438,14 @@ class MediaPipeGestureTaskAdapter:
     def _load(self) -> None:
         if not self.model_path.is_file():
             raise RuntimeError("gesture_task_missing")
-        digest = hashlib.sha256(self.model_path.read_bytes()).hexdigest()
+        model_bytes = self.model_path.read_bytes()
+        digest = hashlib.sha256(model_bytes).hexdigest()
         if digest != self.pinned_sha256:
             raise RuntimeError("gesture_task_sha256_mismatch")
         import mediapipe as mp
 
         options = mp.tasks.vision.GestureRecognizerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_path=str(self.model_path)),
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=model_bytes),
             num_hands=2,
             min_hand_detection_confidence=self.min_confidence,
             min_hand_presence_confidence=self.min_confidence,
