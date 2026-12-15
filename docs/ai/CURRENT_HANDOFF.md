@@ -1,5 +1,19 @@
 # SafeDrive AI — current handoff
 
+## Full-System QA & Bug Fix Loop milestone (2026-12-15, Asia/Bangkok)
+
+- Ran full live stack QA (`http://127.0.0.1:8000` + XAMPP MySQL + `http://127.0.0.1:4175` / Vite `:5173`): **29/29 live Auth/Security/Isolation/6-AI-Model API probes PASS** (in-memory bootstrap secret, zero secrets printed/logged) and interactive AI Browser QA across `/`, `/test5`, `/dms/admin/enrollment`, `/demo/road-driving`, `/test3` (auth gate), `/adas-simulation` (auth gate), `/test4` (auth gate), and 404 across `1366×768`, `1440×900`, `1920×1080`.
+- **5 real bugs discovered, fixed, and retested PASS:**
+  - `BUG-001` (P1): Fixed `AIEngineeringTestCenter.jsx` phone comparison registry keys (`phone_v2_stage1_onnx`/`phone_v2_stage2_onnx` -> `phone_v2_stage1`/`phone_v2_stage2`).
+  - `BUG-002` (P1): Fixed `backend/data/api/vision.py` cold-start `phone_selection.selected` reporting `UNAVAILABLE` before lazy-load even when `phone_yolo.onnx` exists (`v1_onnx` now reported accurately; still fail-closed when disabled/missing).
+  - `BUG-003` (P2): Fixed `VirtualRoadScene.jsx` WebGL canvas blanking on viewport resize by guarding non-zero dimensions and rendering synchronously inside `resize()`.
+  - `BUG-004` (P2): Fixed `Khanhregister.jsx` floating Contact widget overlapping `Register Now` at `1366×768` by starting collapsed and fixing Vietnamese diacritics (`Gửi`).
+  - `BUG-005` (P3): Fixed `RoadDrivingDemo.css` `.road-sim-readouts` clipping `OFFLINE_SIMULATION` at `1366×768` via responsive 4-column grid `< 1440px` + `overflow-wrap: anywhere`.
+- **Final Regression:** Backend **288 total (287 PASS, 1 SKIP)**, Frontend **328/328 PASS**, ESLint **0 errors** (2 legacy warnings), Vite build **PASS** (`9.06s`), MySQL preflight **PASS**, 0 console errors in browser retest.
+- **Pending:** Authenticated live browser walkthrough inside `/test3` & `/adas-simulation`, physical webcam acceptance, and Phone V2 Stage 2 independent holdout evaluation.
+- **QA Deliverables:** [SAFEDRIVE_FULL_SYSTEM_QA_REPORT.md](../qa/SAFEDRIVE_FULL_SYSTEM_QA_REPORT.md), [SAFEDRIVE_BUG_INVENTORY.md](../qa/SAFEDRIVE_BUG_INVENTORY.md), [SAFEDRIVE_E2E_TEST_MATRIX.md](../qa/SAFEDRIVE_E2E_TEST_MATRIX.md), [SAFEDRIVE_AI_RUNTIME_VALIDATION.md](../qa/SAFEDRIVE_AI_RUNTIME_VALIDATION.md).
+- **Commits:** `3b039a5`, `c4e688c`, plus this QA docs commit. Not auto-pushed or merged to `main`.
+
 ## UI/UX Redesign & Unified Design System milestone (2026-12-15, Asia/Bangkok)
 
 - **Presentation-layer only** on top of Codex's 6 runtime commits (`b671741`..`498d7cb`) on `feat/safedrive-ai-v9-evidence`. Zero changes to backend inference, auth gates, camera stream lifecycle, `PhoneTracker`, `FaceMesh` frame gate, `object-fit: contain`, server-side `PARKED_DEMO` authorization, or alert authority.
