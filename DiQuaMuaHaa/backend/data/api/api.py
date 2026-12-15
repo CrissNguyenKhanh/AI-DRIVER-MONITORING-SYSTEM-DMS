@@ -61,6 +61,7 @@ from data.dms import AttentionRegistry, load_dms_attention_config
 from data.dms.async_pipeline import get_async_pipeline
 from data.dms.attention import parse_landmark_payload
 from data.dms.model_registry import get_model_registry
+from data.dms.runtime_profiles import get_runtime_profile_manager
 from data.dms.eye_state_cnn import (
     EyeStateModel, HybridEyeEvidence, ModelContractError, decode_eye_crop,
 )
@@ -191,7 +192,10 @@ EYE_STATE_CNN_MODEL_PATH = Path(os.getenv(
 EYE_STATE_CNN_METADATA_PATH = Path(os.getenv(
     "EYE_STATE_CNN_METADATA_PATH", str(EYE_STATE_CNN_MODEL_PATH.with_name("metadata.json"))
 ))
-EYE_STATE_CNN_SHA256 = os.getenv("EYE_STATE_CNN_SHA256", "").strip().lower()
+EYE_STATE_CNN_SHA256 = os.getenv(
+    "EYE_STATE_CNN_SHA256",
+    "94c1465f5e25268e9b7d9d648b76fd7521543069b4aea133c5fe66339aa537b9",
+).strip().lower()
 _eye_cnn_lock = Lock()
 _eye_cnn_model = None
 _eye_cnn_load_failed = False
@@ -2041,7 +2045,6 @@ def health() -> Any:
         ),
     }
     models["road_object_detector"] = adas_pipeline.obstacle_detector.status()
-    from data.dms.model_registry import get_model_registry  # noqa: PLC0415
     registry_summary = get_model_registry().snapshot()["summary"]
     return jsonify({"service": "dms", "status": "ok" if available else "degraded",
                     "database": {"available": available, "backend": DB_BACKEND},
@@ -2830,12 +2833,13 @@ def dms_attention() -> Any:
         session_id=principal.session_id,
         stream_id=stream_id,
     )
-    if EYE_STATE_CNN_ENABLED:
+    profile_mgr = get_runtime_profile_manager()
+    if EYE_STATE_CNN_ENABLED or profile_mgr.is_model_enabled("eye_state_v1"):
         # Additive telemetry only. Legacy EAR/PERCLOS attention remains authoritative.
         result["eye_cnn"] = _eye_cnn_evidence(
             key, payload, result, timestamp_ms / 1000.0
         )
-    if YAWNING_CNN_ENABLED:
+    if YAWNING_CNN_ENABLED or profile_mgr.is_model_enabled("yawning_v1"):
         result["yawning_cnn"] = _yawning_cnn_evidence(
             key, payload, result, timestamp_ms / 1000.0
         )
@@ -4910,7 +4914,8 @@ def handle_phone_frame(data):
         return
     frame_id = data.get("frame_id") if isinstance(data, dict) else None
     stream_id = data.get("stream_id") if isinstance(data, dict) else None
-    if DISABLE_PHONE_YOLO:
+    active_phone_detector = get_runtime_profile_manager().active_phone_detector()
+    if DISABLE_PHONE_YOLO or active_phone_detector == "off":
         emit(
             "phone_result",
             _phone_result_payload(
@@ -4918,38 +4923,39 @@ def handle_phone_frame(data):
                 available=False,
                 frame_id=frame_id,
                 stream_id=stream_id,
-                reason="disabled",
+                reason="disabled" if DISABLE_PHONE_YOLO else "disabled_by_profile",
             ),
         )
         return
 
-    try:
-        _ensure_yolo_loaded()
-    except Exception:
-        app.logger.exception("Phone model initialization failed")
-        emit(
-            "phone_result",
-            _phone_result_payload(
-                status="MODEL_UNAVAILABLE",
-                available=False,
-                frame_id=frame_id,
-                stream_id=stream_id,
-                reason="model_load_failed",
-            ),
-        )
-        return
-    if not _yolo_available():
-        emit(
-            "phone_result",
-            _phone_result_payload(
-                status="MODEL_UNAVAILABLE",
-                available=False,
-                frame_id=frame_id,
-                stream_id=stream_id,
-                reason=phone_yolo_error or "model_unavailable",
-            ),
-        )
-        return
+    if active_phone_detector == "v1_onnx":
+        try:
+            _ensure_yolo_loaded()
+        except Exception:
+            app.logger.exception("Phone model initialization failed")
+            emit(
+                "phone_result",
+                _phone_result_payload(
+                    status="MODEL_UNAVAILABLE",
+                    available=False,
+                    frame_id=frame_id,
+                    stream_id=stream_id,
+                    reason="model_load_failed",
+                ),
+            )
+            return
+        if not _yolo_available():
+            emit(
+                "phone_result",
+                _phone_result_payload(
+                    status="MODEL_UNAVAILABLE",
+                    available=False,
+                    frame_id=frame_id,
+                    stream_id=stream_id,
+                    reason=phone_yolo_error or "model_unavailable",
+                ),
+            )
+            return
 
     if not isinstance(data, dict):
         emit(
@@ -4996,11 +5002,27 @@ def handle_phone_frame(data):
         )
         return
 
+    active_model_id = "phone_yolo_v1_onnx"
     try:
-        started = time.perf_counter()
-        boxes = _phone_detect_boxes(img)
-        inference_ms = (time.perf_counter() - started) * 1000.0
-        get_model_registry().record_inference("phone_yolo_v1_onnx", inference_ms, ok=True)
+        if active_phone_detector in {"v2_stage1", "v2_stage2"}:
+            from data.api.vision import run_profile_phone_detector
+
+            boxes, inference_ms, active_model_id = run_profile_phone_detector(
+                active_phone_detector, img
+            )
+            get_model_registry().update_status(
+                active_model_id,
+                "SHADOW",
+                warmup_status="WARMED",
+                provider="onnxruntime_cpu",
+                sha256_verified=True,
+            )
+            get_model_registry().record_inference(active_model_id, inference_ms, ok=True)
+        else:
+            started = time.perf_counter()
+            boxes = _phone_detect_boxes(img)
+            inference_ms = (time.perf_counter() - started) * 1000.0
+            get_model_registry().record_inference("phone_yolo_v1_onnx", inference_ms, ok=True)
         get_async_pipeline().record_direct(
             "phone",
             latency_ms=inference_ms,
@@ -5014,19 +5036,19 @@ def handle_phone_frame(data):
             status = "PHONE_DETECTED"
         else:
             status = "LOW_CONFIDENCE"
-        emit(
-            "phone_result",
-            _phone_result_payload(
-                boxes=boxes,
-                status=status,
-                available=True,
-                frame_id=frame_id,
-                stream_id=stream_id,
-                inference_ms=inference_ms,
-            ),
+        payload_out = _phone_result_payload(
+            boxes=boxes,
+            status=status,
+            available=True,
+            frame_id=frame_id,
+            stream_id=stream_id,
+            inference_ms=inference_ms,
         )
+        payload_out["model_id"] = active_model_id
+        payload_out["shadow_only"] = active_phone_detector in {"v2_stage1", "v2_stage2"}
+        emit("phone_result", payload_out)
     except Exception as exc:
-        get_model_registry().record_inference("phone_yolo_v1_onnx", None, ok=False, error=type(exc).__name__)
+        get_model_registry().record_inference(active_model_id, None, ok=False, error=type(exc).__name__)
         get_async_pipeline().record_direct("phone", latency_ms=None, ok=False)
         app.logger.exception("Phone inference failed")
         emit(

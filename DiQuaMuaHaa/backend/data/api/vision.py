@@ -28,6 +28,7 @@ from data.dms.hand_gesture_v1 import (
 )
 from data.dms.head_pose import HeadPoseEstimator, HeadPoseTracker
 from data.dms.model_registry import get_model_registry
+from data.dms.runtime_profiles import RuntimeProfileError, get_runtime_profile_manager
 from data.dms.phone_intelligence import PhoneGazeHandIntelligence
 from data.dms.phone_stage2 import (
     KNOWN_STAGE1_ONNX_SHA256,
@@ -267,6 +268,19 @@ def _load_probe_phone_stage2_adapter() -> PhoneStage2Adapter:
         return _probe_phone_stage2_adapter
 
 
+def run_profile_phone_detector(detector_key: str, bgr: np.ndarray) -> tuple[list[dict[str, Any]], float, str]:
+    """Run verified Phone V2 Stage 1 or Stage 2 ONNX detector when selected in runtime profile."""
+    if detector_key == "v2_stage2":
+        adapter = _load_probe_phone_stage2_adapter()
+        boxes, elapsed_ms = adapter.infer_bgr(bgr)
+        return boxes, elapsed_ms, "phone_v2_stage2"
+    if detector_key == "v2_stage1":
+        adapter = _load_probe_phone_stage1_adapter()
+        boxes, elapsed_ms = adapter.infer_bgr(bgr)
+        return boxes, elapsed_ms, "phone_v2_stage1"
+    raise PhoneStage2ContractError(f"unsupported_profile_phone_detector:{detector_key}")
+
+
 def _resolve_server_hand_context(driver_id: str, session_id: str, requested_context: str) -> tuple[str, bool, str]:
     """Verify PARKED_DEMO / SIMULATION against server-side session grant (blocks client spoofing)."""
     if requested_context not in {"PARKED_DEMO", "SIMULATION"}:
@@ -473,11 +487,14 @@ def register_vision_routes(api):
         hand_id = data.get("hand_id")
         task_recognition = None
 
-        # Optional server-side MediaPipe GestureRecognizer (.task) when flag is enabled & RGB frame supplied
-        if isinstance(data.get("image"), str) and gesture_task_adapter.enabled:
+        # Server-side MediaPipe GestureRecognizer (.task) when env flag OR runtime profile enables hand_gesture_v1
+        if isinstance(data.get("image"), str) and (
+            gesture_task_adapter.enabled or get_runtime_profile_manager().is_model_enabled("hand_gesture_v1")
+        ):
             try:
                 rgb_img = _decode_rgb_image(data["image"])
-                task_recognition = gesture_task_adapter.recognize_rgb(np.asarray(rgb_img, dtype=np.uint8))
+                active_task_adapter = gesture_task_adapter if gesture_task_adapter.enabled else _load_probe_gesture_adapter()
+                task_recognition = active_task_adapter.recognize_rgb(np.asarray(rgb_img, dtype=np.uint8))
                 if task_recognition.get("available"):
                     get_model_registry().update_status(
                         "hand_gesture_v1", "SHADOW", warmup_status="WARMED", provider="mediapipe_tasks", sha256_verified=True
@@ -485,11 +502,15 @@ def register_vision_routes(api):
                     get_model_registry().record_inference(
                         "hand_gesture_v1", task_recognition.get("inference_ms"), ok=True
                     )
-                    hand_count = int(task_recognition.get("hand_count", 0))
-                    raw_gesture = task_recognition.get("gesture")
-                    confidence = task_recognition.get("confidence")
-                    landmarks = task_recognition.get("landmarks")
-                    hand_id = task_recognition.get("hand_id")
+                    if task_recognition.get("hand_count", 0) > 0:
+                        hand_count = int(task_recognition.get("hand_count", 0))
+                        if task_recognition.get("gesture") and task_recognition.get("gesture") != "None":
+                            raw_gesture = task_recognition.get("gesture")
+                            confidence = task_recognition.get("confidence")
+                        if task_recognition.get("landmarks"):
+                            landmarks = task_recognition.get("landmarks")
+                        if task_recognition.get("hand_id"):
+                            hand_id = task_recognition.get("hand_id")
                 else:
                     get_model_registry().record_inference(
                         "hand_gesture_v1", None, ok=False, error=task_recognition.get("reason")
@@ -550,7 +571,11 @@ def register_vision_routes(api):
         started = time.perf_counter()
         session_id = str(data.get("session_id") or principal.session_id or "default")
         key = f"{principal.driver_id}:{session_id}"
-        engine = _get_scoped_engine(_phone_intel_engines, key, PhoneGazeHandIntelligence)
+        engine = _get_scoped_engine(
+            _phone_intel_engines,
+            key,
+            lambda: PhoneGazeHandIntelligence(max_age_ms=1500.0, max_sync_gap_ms=900.0),
+        )
         if data.get("reset") is True:
             engine.reset()
         hand_boxes = []
@@ -1089,6 +1114,50 @@ def register_vision_routes(api):
         if not isinstance(data.get('retry', False), bool):
             return jsonify(code='invalid_retry'), 400
         return jsonify(gaze_service.prepare(retry=data.get('retry') is True))
+
+    @api.app.get("/api/dms/runtime-profile")
+    @api.require_auth()
+    def dms_get_runtime_profile():
+        """Return active AI runtime profile, concurrency guard state, and real model execution counters."""
+        return jsonify(
+            get_runtime_profile_manager().snapshot(
+                registry=get_model_registry(),
+                phone_stage1_status=phone_stage1_adapter.status(),
+                phone_stage2_status=phone_stage2_adapter.status(),
+            )
+        )
+
+    @api.app.post("/api/dms/runtime-profile")
+    @api.require_auth()
+    def dms_set_runtime_profile():
+        """Switch AI runtime profile (eco / standard / advanced_demo / custom) with safety & concurrency guards."""
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(code="invalid_request", error="JSON body required"), 400
+        principal = g.auth_principal
+        profile_id = data.get("profile")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            return jsonify(code="missing_profile", error="Missing profile identifier"), 400
+        models_override = data.get("models") if isinstance(data.get("models"), dict) else None
+        phone_detector = data.get("phone_detector") if isinstance(data.get("phone_detector"), str) else None
+        try:
+            snap = get_runtime_profile_manager().apply(
+                profile_id,
+                models=models_override,
+                phone_detector=phone_detector,
+                updated_by=f"{principal.role}:{principal.driver_id or 'admin'}",
+                registry=get_model_registry(),
+                phone_stage1_status=phone_stage1_adapter.status(),
+                phone_stage2_status=phone_stage2_adapter.status(),
+            )
+        except RuntimeProfileError as exc:
+            return jsonify(code=exc.code, error=str(exc), details=exc.details), 400
+
+        # Synchronize mutable runtime service flags (never altering alert authority).
+        gaze_on = bool(snap["models"].get("gaze_v1_onnx"))
+        if gaze_on and os.getenv("DMS_GAZE_ENABLED", "1") != "0":
+            gaze_service.enabled = True
+        return jsonify(snap)
 
     @api.app.get("/api/vision/status")
     @api.require_auth()

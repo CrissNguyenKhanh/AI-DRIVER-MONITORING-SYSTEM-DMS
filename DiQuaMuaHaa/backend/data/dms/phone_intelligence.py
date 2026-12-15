@@ -220,15 +220,27 @@ class PhoneGazeHandIntelligence:
                 sync_gap_ms=sync_gap_ms,
             )
 
-        # Scenario 4: Downward gaze (synced) or downward head pose while phone is visible
+        # Scenario 4: Downward gaze/pose OR directional gaze/head alignment toward held phone
         looking_down_gaze = gaze_valid and gaze_synced and gaze_dir == "DOWN"
         looking_down_pose = pose_valid and pose_dir == "DOWN"
-        if looking_down_gaze or (looking_down_pose and near_hand):
+        phone_cx = (phone_box[0] + phone_box[2]) * 0.5
+        phone_side_dir = "LEFT" if phone_cx < 0.45 else ("RIGHT" if phone_cx > 0.55 else None)
+        looking_toward_phone_side = bool(
+            near_hand
+            and phone_side_dir is not None
+            and (
+                (gaze_valid and gaze_synced and gaze_dir == phone_side_dir)
+                or (pose_valid and pose_dir == phone_side_dir)
+            )
+        )
+        if looking_down_gaze or (looking_down_pose and near_hand) or looking_toward_phone_side:
             reasons.append("phone_detected")
             if looking_down_gaze:
                 reasons.append("gaze_down_synced")
             if looking_down_pose:
                 reasons.append("head_pose_down")
+            if looking_toward_phone_side:
+                reasons.append("gaze_or_pose_toward_phone_side")
             if near_hand:
                 reasons.append("hand_proximity")
             reasons.append("gaze_2d_ray_not_3d_fixation_proof")
