@@ -42,6 +42,7 @@ import AIRuntimeProfilePanel from "./AIRuntimeProfilePanel.jsx";
 import GestureGuideModal from "./GestureGuideModal.jsx";
 import MobileConnectModal from "./MobileConnectModal.jsx";
 import { AutomotiveBottomDock, AutomotiveInfotainmentCluster, AutomotiveTopBar } from "./AutomotiveDisplayMode.jsx";
+import { useVisualViewport } from "../utils/useVisualViewport.js";
 import "./v7.css";
 import "./cockpitRedesign.css";
 import "./automotiveDisplay.css";
@@ -271,9 +272,11 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [gestureGuideOpen,setGestureGuideOpen]=useState(false);
   const [mobileConnectOpen,setMobileConnectOpen]=useState(false);
   const [automotiveMode,setAutomotiveMode]=useState(false);
-  const [landscapePromptVisible,setLandscapePromptVisible]=useState(false);
+  const [autoSubTab,setAutoSubTab]=useState("overview");
   const [landscapePromptDismissed,setLandscapePromptDismissed]=useState(false);
   const [isFullscreen,setIsFullscreen]=useState(false);
+  const viewport = useVisualViewport();
+  const landscapePromptVisible = viewport.isCompactLandscape;
   const cockpitMainRef = useRef(null);
   const cameraCardRef = useRef(null);
   const contentRef = useRef(null);
@@ -390,15 +393,8 @@ export default function CockpitView({ runtime, setupOnly }) {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const mq = window.matchMedia("(orientation: landscape) and (max-height: 520px)");
-    const sync = () => setLandscapePromptVisible(mq.matches);
-    sync();
-    mq.addEventListener?.("change", sync);
-    return () => mq.removeEventListener?.("change", sync);
-  }, []);
   function toggleCameraFullscreen() {
+    if (!viewport.fullscreenSupported) return;
     const el = automotiveMode ? cockpitMainRef.current : cameraCardRef.current;
     if (!el) return;
     if (document.fullscreenElement) {
@@ -485,6 +481,8 @@ export default function CockpitView({ runtime, setupOnly }) {
           cameraOn={cameraOn}
           presentation={presentation}
           runtimeProfile={runtime.runtimeProfile}
+          orientation={viewport.orientation}
+          fullscreenSupported={viewport.fullscreenSupported}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleCameraFullscreen}
           onExit={() => setAutomotiveMode(false)}
@@ -642,15 +640,17 @@ export default function CockpitView({ runtime, setupOnly }) {
                     </button>
                   </div>
                 )}
-                <button
-                  type="button"
-                  className="sd-header-icon-btn"
-                  aria-label={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
-                  title={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
-                  onClick={toggleCameraFullscreen}
-                >
-                  {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
-                </button>
+                {viewport.fullscreenSupported && (
+                  <button
+                    type="button"
+                    className="sd-header-icon-btn"
+                    aria-label={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
+                    title={t(isFullscreen ? "exitFullscreen" : "fullscreen")}
+                    onClick={toggleCameraFullscreen}
+                  >
+                    {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                  </button>
+                )}
                 <span className="camera-state" data-running={cameraOn} role="status">
                   <span className="status-dot" aria-hidden="true" />{cameraStatusLabel}
                 </span>
@@ -831,6 +831,9 @@ export default function CockpitView({ runtime, setupOnly }) {
             handStatus={handStatus}
             showHead={showHead}
             privatePreview={privatePreview}
+            orientation={viewport.orientation}
+            activeTab={autoSubTab}
+            onChangeTab={setAutoSubTab}
           />
         )}
 
@@ -1229,13 +1232,9 @@ export default function CockpitView({ runtime, setupOnly }) {
             if (prefs.mode === "driving") update({ mode: "engineering" });
             setOverlayMenuOpen((o) => !o);
           }}
-          onOpenCalibration={() => {
-            setAutomotiveMode(false);
-            navigateView("calibration");
-          }}
-          onToggleFullscreen={toggleCameraFullscreen}
-          isFullscreen={isFullscreen}
-          onExit={() => setAutomotiveMode(false)}
+          onQuickCalibrate={() => setAutoSubTab("profile")}
+          onFocusHandTab={() => setAutoSubTab("hand")}
+          handActive={Boolean(runtime.hand?.menuOpen || (demoAllowed && runtime.hand?.settings?.enabled))}
         />
       )}
       {locale!=='vi' && <small className="v7-localization-note">{t('legacyCopy')}</small>}

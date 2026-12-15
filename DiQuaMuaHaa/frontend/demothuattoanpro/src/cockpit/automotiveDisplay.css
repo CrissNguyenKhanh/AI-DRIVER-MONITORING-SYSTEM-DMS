@@ -1,13 +1,18 @@
 /* ============================================================
-   SafeDrive AI — Mobile Responsive, Safe-Area & Automotive Display Mode CSS
+   SafeDrive AI — Mobile Responsive, iOS Safari VisualViewport & Automotive Display Mode CSS
    Signature Graphite/Midnight Automotive HMI (#0B1018 / #121A25 / #55D6BE)
    ============================================================ */
+
+:root {
+  --sd-vvh: 100dvh;
+  --sd-vv-top: 0px;
+}
 
 /* ── 1. Mobile Navigation Bar & Slide-Out Drawer (<1024px) ──── */
 .sd-mobile-top-actions {
   display: none;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .sd-mobile-bottom-nav {
@@ -16,7 +21,7 @@
 
 .sd-mobile-drawer-content {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
@@ -31,8 +36,8 @@
   width: 100%;
   min-height: 44px;
   justify-content: flex-start !important;
-  padding: 10px 12px !important;
-  font-size: 0.85rem !important;
+  padding: 9px 12px !important;
+  font-size: 0.84rem !important;
 }
 
 .sd-mobile-drawer-content .sd-nav-item {
@@ -41,12 +46,12 @@
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--sd-text-secondary);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 500;
   text-decoration: none;
   text-align: left;
@@ -66,20 +71,44 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 10px;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
   border-radius: var(--sd-radius-md);
   border: 1px solid var(--sd-border-accent);
-  background: rgba(85, 214, 190, 0.11);
+  background: rgba(85, 214, 190, 0.12);
   color: var(--sd-text-primary);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
+  line-height: 1.3;
 }
 
 .sd-landscape-prompt-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Live hand-open progress floating pill on camera stage */
+.sd-camera-hand-pill {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(85, 214, 190, 0.65);
+  background: rgba(9, 16, 26, 0.88);
+  color: #55d6be;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 @media (max-width: 1023px) {
@@ -87,11 +116,35 @@
     display: inline-flex;
   }
 
+  /* Slimmer mobile top rail — saves vertical space above camera on iPhone */
   .v7-cockpit.sd-cockpit .sd-cockpit-sidebar {
     position: sticky;
     top: 0;
     z-index: 45;
-    padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)) !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: calc(4px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 4px calc(10px + env(safe-area-inset-left)) !important;
+    gap: 0 !important;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-sidebar-top {
+    padding: 0 2px !important;
+    border-bottom: 0 !important;
+    min-height: 38px;
+  }
+
+  .v7-cockpit.sd-cockpit .cockpit-brand-mark {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+  }
+
+  .v7-cockpit.sd-cockpit .cockpit-brand-copy strong {
+    font-size: 0.82rem !important;
+  }
+
+  .v7-cockpit.sd-cockpit .cockpit-brand-copy span {
+    font-size: 0.56rem !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-sidebar-groups {
@@ -99,10 +152,11 @@
   }
 
   .sd-mobile-action-btn {
-    width: 40px !important;
-    min-height: 40px !important;
+    width: 38px !important;
+    min-height: 36px !important;
   }
 
+  /* Slimmer bottom nav (~50px + safe area instead of 68px+) while keeping comfortable touch targets */
   .sd-mobile-bottom-nav {
     position: fixed;
     left: 0;
@@ -112,10 +166,10 @@
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
-    padding: 6px calc(6px + env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
-    background: #0d141f;
+    padding: 3px calc(4px + env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
+    background: rgba(13, 20, 31, 0.96);
     border-top: 1px solid var(--sd-border);
-    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.42);
   }
 
   .sd-bottom-nav-btn {
@@ -123,16 +177,17 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    min-height: 48px;
-    padding: 4px 2px;
+    gap: 2px;
+    min-height: 44px;
+    padding: 3px 2px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     background: transparent;
     color: var(--sd-text-secondary);
-    font-size: 0.66rem;
+    font-size: 0.62rem;
     font-weight: 600;
-    line-height: 1.1;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
     cursor: pointer;
     min-width: 0;
   }
@@ -154,63 +209,111 @@
   }
 
   .v7-cockpit.sd-cockpit .cockpit-body {
-    padding: 10px calc(12px + env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)) !important;
+    padding: 8px calc(10px + env(safe-area-inset-right)) calc(68px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)) !important;
     max-width: 100vw;
     overflow-x: clip;
   }
 
+  /* Compact page header on mobile: eliminate duplicate buttons already in mobile top rail */
+  .v7-cockpit.sd-cockpit .sd-cockpit-header {
+    gap: 6px 10px !important;
+    padding: 0 0 8px !important;
+    margin-bottom: 8px !important;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-left {
+    width: 100%;
+    gap: 4px 8px;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-left h1 {
+    font-size: 0.98rem !important;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    gap: 5px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .v7-cockpit.sd-cockpit .sd-header-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-pill {
+    font-size: 0.69rem;
+    padding: 2px 8px;
+    flex-shrink: 0;
+  }
+
+  /* Hide header duplicates already present in .sd-mobile-top-actions to cut vertical bloat */
+  .v7-cockpit.sd-cockpit .sd-cockpit-header [data-testid="automotive-display-toggle"],
+  .v7-cockpit.sd-cockpit .sd-cockpit-header [data-testid="mobile-connect-toggle"] {
+    display: none !important;
+  }
+
   .v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary, select, .sd-header-icon-btn) {
-    min-height: 42px !important;
+    min-height: 38px !important;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-controls {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-select-wrap {
-    min-height: 42px !important;
-    flex: 1 1 200px;
+    min-height: 36px !important;
+    flex: 1 1 135px;
     flex-wrap: nowrap !important;
     min-width: 0;
+    padding: 2px 6px !important;
+  }
+
+  .v7-cockpit.sd-cockpit .sd-header-select-wrap span {
+    font-size: 0.68rem !important;
+    white-space: nowrap;
   }
 
   .v7-cockpit.sd-cockpit .sd-header-select-wrap select {
-    min-width: 112px;
+    min-width: 88px;
+    min-height: 32px !important;
+    font-size: 0.76rem !important;
     flex: 1 1 auto;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .v7-cockpit.sd-cockpit .sd-bottom-nav-btn {
-    font-size: 0.62rem;
-    letter-spacing: -0.01em;
-  }
-
-  .v7-cockpit.sd-cockpit .sd-header-controls {
-    width: 100%;
-  }
-
   .v7-cockpit.sd-cockpit .sd-overlay-popover {
     position: fixed !important;
-    left: 12px !important;
-    right: 12px !important;
+    left: 10px !important;
+    right: 10px !important;
     top: auto !important;
-    bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom)) !important;
     width: auto !important;
-    max-width: calc(100vw - 24px) !important;
-    max-height: 70dvh !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(var(--sd-vvh, 100dvh) - 86px) !important;
     overflow-y: auto !important;
     z-index: 95 !important;
   }
 
   .v7-cockpit.sd-cockpit .camera-stage {
-    max-height: 54dvh;
+    max-height: min(50dvh, calc(var(--sd-vvh, 100dvh) - 210px));
+    min-height: 180px;
   }
 
   .v7-cockpit.sd-cockpit .camera-card-actions {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
 
-  .v7-cockpit.sd-cockpit .camera-card-actions > button {
-    flex: 1 1 120px;
+  .v7-cockpit.sd-cockpit .camera-card-actions > button,
+  .v7-cockpit.sd-cockpit .camera-card-actions .toolbar-actions > button {
+    flex: 1 1 110px;
   }
 
   .v7-cockpit.sd-cockpit .sd-behavior-grid-8 {
@@ -224,28 +327,14 @@
   }
 }
 
-/* Narrow phone polish (360-420px) */
+/* Narrow phone polish (360-420px portrait) */
 @media (max-width: 480px) {
-  .v7-cockpit.sd-cockpit .sd-cockpit-header {
-    gap: 8px;
-    margin-bottom: 10px !important;
-  }
-
-  .v7-cockpit.sd-cockpit .sd-header-pills {
-    gap: 4px;
-  }
-
-  .v7-cockpit.sd-cockpit .sd-header-pill {
-    font-size: 0.7rem;
-    padding: 3px 8px;
-  }
-
   .v7-cockpit.sd-cockpit .sd-behavior-tile {
-    padding: 9px 10px !important;
+    padding: 8px 9px !important;
   }
 
   .v7-cockpit.sd-cockpit .sd-behavior-tile-value {
-    font-size: 0.84rem !important;
+    font-size: 0.82rem !important;
   }
 
   [data-testid="mobile-connect-modal"] > div:first-child {
@@ -254,18 +343,61 @@
   }
 }
 
-/* Compact mobile landscape without Automotive Mode */
+/* Normal Mobile Landscape (NOT Automotive Mode): keep camera front-and-center on real iPhone Safari! */
 @media (max-height: 500px) and (orientation: landscape) {
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-sidebar {
+    position: relative !important;
+    padding: 3px calc(10px + env(safe-area-inset-right)) 3px calc(10px + env(safe-area-inset-left)) !important;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-header {
+    padding-bottom: 5px !important;
+    margin-bottom: 6px !important;
+    gap: 4px 8px !important;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-cockpit-primary-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .camera-card-header {
+    padding: 6px 8px !important;
+  }
+
   .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .camera-stage {
-    max-height: 68dvh;
+    min-height: 170px;
+    max-height: calc(var(--sd-vvh, 100dvh) - 104px) !important;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-mobile-bottom-nav {
+    padding: 2px calc(6px + env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .sd-bottom-nav-btn {
+    flex-direction: row;
+    gap: 4px;
+    min-height: 36px;
+    font-size: 0.66rem;
+  }
+
+  .v7-cockpit.sd-cockpit:not([data-automotive-mode="true"]) .cockpit-body {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom)) !important;
   }
 }
 
-/* ── 2. Automotive Display Mode (SafeDrive Infotainment HMI) ── */
+/* ── 2. Automotive Display Mode (SafeDrive Infotainment HMI — iPhone Safari VisualViewport Safe) ── */
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] {
+  position: fixed !important;
+  top: var(--sd-vv-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 60;
   display: block !important;
-  min-height: 100dvh;
-  height: 100dvh;
+  min-height: var(--sd-vvh, 100dvh);
+  height: var(--sd-vvh, 100dvh);
+  max-height: var(--sd-vvh, 100dvh);
+  width: 100%;
   overflow: hidden;
   background: radial-gradient(circle at 18% 0%, #122132 0%, #090e16 58%, #070b11 100%) !important;
 }
@@ -284,15 +416,16 @@
 }
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-body {
-  height: 100dvh;
+  height: 100%;
   width: 100%;
   min-width: 0;
+  min-height: 0;
   box-sizing: border-box;
   display: grid !important;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 6px;
-  padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)) !important;
+  gap: 5px;
+  padding: calc(4px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)) !important;
   max-width: 100% !important;
   overflow: hidden;
 }
@@ -314,8 +447,8 @@
   min-height: 0;
   min-width: 0;
   display: grid !important;
-  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr) !important;
-  gap: 8px !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) !important;
+  gap: 7px !important;
   align-items: stretch !important;
 }
 
@@ -325,7 +458,7 @@
   height: 100%;
   display: flex !important;
   flex-direction: column !important;
-  gap: 6px;
+  gap: 0;
   overflow: hidden;
 }
 
@@ -334,8 +467,11 @@
   height: 100%;
   min-height: 0;
   min-width: 0;
+  padding: 0 !important;
+  border-radius: var(--sd-radius-md);
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-card-header,
@@ -356,15 +492,15 @@
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .monitor-camera-card > .sd-overlay-popover {
   position: fixed !important;
-  left: 14px !important;
-  right: 14px !important;
+  left: max(10px, env(safe-area-inset-left)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
   top: auto !important;
-  bottom: calc(68px + env(safe-area-inset-bottom)) !important;
-  width: min(440px, calc(100vw - 28px)) !important;
+  bottom: calc(54px + env(safe-area-inset-bottom)) !important;
+  width: min(440px, calc(100vw - 20px)) !important;
   margin: 0 auto;
-  max-height: 70dvh !important;
+  max-height: calc(var(--sd-vvh, 100dvh) - 82px) !important;
   overflow-y: auto !important;
-  z-index: 98 !important;
+  z-index: 125 !important;
 }
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage {
@@ -372,61 +508,51 @@
   min-height: 0;
   max-height: none !important;
   height: 100%;
-  border-radius: var(--sd-radius-lg);
+  width: 100%;
+  border-radius: var(--sd-radius-md);
+}
+
+/* Guarantee zero face/hand cropping in Automotive Display */
+.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage video {
+  object-fit: contain !important;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-warning {
-  font-size: 1rem !important;
-  padding: 10px 16px !important;
+  font-size: 0.88rem !important;
+  padding: 6px 12px !important;
   border-width: 2px !important;
 }
 
-/* Portrait Automotive Mode stacks gracefully */
+/* Portrait Automotive Mode stacks gracefully without cutting camera or cluster */
 @media (max-width: 720px) and (orientation: portrait) {
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] {
-    height: auto;
-    min-height: 100dvh;
-    overflow-y: auto;
-  }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-body {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-content,
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-monitor-workspace {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-cockpit-primary-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    height: auto;
   }
-  .v7-cockpit.sd-cockpit .monitor-camera-card {
-  position: relative;
-}
-
-.v7-cockpit.sd-cockpit .monitor-camera-card > .sd-overlay-popover {
-  position: absolute;
-  top: 52px;
-  right: 12px;
-  z-index: 95;
-}
-
-.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .monitor-camera-card > .sd-overlay-popover {
-  position: fixed !important;
-  left: 14px !important;
-  right: 14px !important;
-  top: auto !important;
-  bottom: calc(68px + env(safe-area-inset-bottom)) !important;
-  width: min(440px, calc(100vw - 28px)) !important;
-  margin: 0 auto;
-  max-height: 70dvh !important;
-  overflow-y: auto !important;
-  z-index: 98 !important;
-}
-
-.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage {
-    min-height: 240px;
-    max-height: 44dvh !important;
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-cockpit-main-col {
+    height: auto;
+    overflow: visible;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage {
+    min-height: 210px;
+    max-height: 40dvh !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-cluster {
+    overflow: visible;
   }
 }
 
-/* Automotive Top Bar */
+/* Automotive Top Bar — Single ultra-slim status & exit strip */
 .sd-auto-topbar {
   display: flex;
   align-items: center;
@@ -435,25 +561,25 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  min-height: 40px;
-  padding: 4px 8px;
-  border-radius: var(--sd-radius-md);
+  min-height: 34px;
+  padding: 3px 8px;
+  border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
-  background: rgba(13, 20, 31, 0.92);
+  background: rgba(13, 20, 31, 0.94);
   overflow: hidden;
 }
 
 .sd-auto-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .sd-auto-brand-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px solid var(--sd-border-accent);
   background: var(--sd-accent-bg);
   color: var(--sd-accent);
@@ -463,16 +589,17 @@
 
 .sd-auto-brand-text {
   display: grid;
-  line-height: 1.1;
+  line-height: 1.05;
 }
 
 .sd-auto-brand-text strong {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   color: var(--sd-text-primary);
+  white-space: nowrap;
 }
 
 .sd-auto-brand-text span {
-  font-size: 0.58rem;
+  font-size: 0.54rem;
   letter-spacing: 0.08em;
   color: var(--sd-accent);
 }
@@ -480,30 +607,37 @@
 .sd-auto-top-status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+  flex: 1 1 auto;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+.sd-auto-top-status::-webkit-scrollbar {
+  display: none;
 }
 
 .sd-auto-clock {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--sd-text-primary);
-  padding: 0 4px;
+  padding: 0 2px;
+  flex-shrink: 0;
 }
 
 .sd-auto-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--sd-border);
   background: var(--sd-bg-surface);
   color: var(--sd-text-secondary);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sd-auto-chip[data-active="true"] {
@@ -514,7 +648,7 @@
 .sd-auto-top-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -523,21 +657,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 10px;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
   background: var(--sd-bg-elevated);
   color: var(--sd-text-primary);
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .sd-auto-exit-btn {
-  border-color: rgba(248, 113, 113, 0.35);
+  border-color: rgba(248, 113, 113, 0.38);
   color: #fecaca;
 }
 
@@ -550,26 +684,28 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: var(--sd-radius-lg);
+  padding: 7px 8px;
+  border-radius: var(--sd-radius-md);
   border: 1px solid var(--sd-border);
   background: rgba(18, 26, 37, 0.94);
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sd-auto-hero {
-  padding: 10px 12px;
-  border-radius: var(--sd-radius-md);
+  padding: 7px 10px;
+  border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
-  background: rgba(11, 16, 24, 0.8);
+  background: rgba(11, 16, 24, 0.84);
   display: grid;
-  gap: 4px;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
 .sd-auto-hero.tone-normal {
   border-color: rgba(52, 211, 153, 0.45);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(11, 16, 24, 0.85));
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(11, 16, 24, 0.88));
 }
 
 .sd-auto-hero.tone-warning {
@@ -578,7 +714,7 @@
 }
 
 .sd-auto-hero.tone-critical {
-  border-color: rgba(248, 113, 113, 0.8);
+  border-color: rgba(248, 113, 113, 0.82);
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.26), rgba(11, 16, 24, 0.92));
 }
 
@@ -587,21 +723,26 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--sd-text-muted);
 }
 
 .sd-auto-duration {
   color: var(--sd-accent);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
 .sd-auto-hero-main {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sd-auto-hero-main > div {
+  min-width: 0;
 }
 
 .sd-auto-alert-icon {
@@ -615,87 +756,81 @@
 
 .sd-auto-hero-main h2 {
   margin: 0;
-  font-size: clamp(1rem, 2.2vw, 1.32rem);
-  line-height: 1.15;
+  font-size: clamp(0.9rem, 1.9vw, 1.18rem);
+  line-height: 1.2;
   color: var(--sd-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .sd-auto-hero-main p {
   margin: 2px 0 0;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--sd-text-secondary);
   line-height: 1.3;
 }
 
-/* 5-signal strip */
+/* 5-signal semantic grid — wide enough on iPhone landscape so Vietnamese labels NEVER truncate */
 .sd-auto-signals {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 5px;
-}
-
-@media (max-width: 960px) {
-  .sd-auto-signals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  flex-shrink: 0;
 }
 
 .sd-auto-signal {
-  padding: 6px 7px;
+  padding: 5px 7px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border-muted);
-  background: rgba(11, 16, 24, 0.7);
+  background: rgba(11, 16, 24, 0.72);
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
 .sd-auto-signal[data-tone="normal"] { border-color: rgba(52, 211, 153, 0.35); }
-.sd-auto-signal[data-tone="warning"] { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.09); }
-.sd-auto-signal[data-tone="critical"] { border-color: rgba(248, 113, 113, 0.7); background: rgba(248, 113, 113, 0.14); }
+.sd-auto-signal[data-tone="warning"] { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.1); }
+.sd-auto-signal[data-tone="critical"] { border-color: rgba(248, 113, 113, 0.7); background: rgba(248, 113, 113, 0.15); }
 .sd-auto-signal[data-tone="info"] { border-color: rgba(96, 165, 250, 0.45); }
 
 .sd-auto-signal-label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   color: var(--sd-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
 }
 
 .sd-auto-signal strong {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--sd-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
-/* Sub-tabs */
+/* Sub-tabs — readable labels with zero ellipsis cutting */
 .sd-auto-subtabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .sd-auto-subtab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 4px 6px;
+  gap: 4px;
+  min-height: 32px;
+  padding: 3px 5px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
-  background: rgba(11, 16, 24, 0.65);
+  background: rgba(11, 16, 24, 0.68);
   color: var(--sd-text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .sd-auto-subtab.is-active {
@@ -708,31 +843,34 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sd-auto-overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .sd-auto-kpi {
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border-muted);
-  background: rgba(11, 16, 24, 0.6);
+  background: rgba(11, 16, 24, 0.64);
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
 
 .sd-auto-kpi span {
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   color: var(--sd-text-muted);
 }
 
 .sd-auto-kpi strong {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--sd-text-primary);
+  line-height: 1.25;
 }
 
 .sd-auto-head3d-wrap {
@@ -743,26 +881,48 @@
 }
 
 .sd-auto-hand-panel,
-.sd-auto-profile-panel {
+.sd-auto-profile-panel,
+.sd-auto-cal-panel {
   display: grid;
-  gap: 8px;
+  gap: 7px;
+}
+
+.sd-auto-hand-steps {
+  display: grid;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid var(--sd-border-muted);
+  background: rgba(11, 16, 24, 0.65);
+  font-size: 0.72rem;
+}
+
+.sd-auto-hand-step-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sd-auto-hand-step-row strong {
+  font-size: 0.71rem;
 }
 
 .sd-auto-hand-toggles,
 .sd-auto-profile-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sd-auto-pill-btn {
-  min-height: 38px;
-  padding: 6px 12px;
+  min-height: 34px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid var(--sd-border);
   background: var(--sd-bg-surface);
   color: var(--sd-text-primary);
-  font-size: 0.76rem;
+  font-size: 0.73rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -775,23 +935,23 @@
 
 .sd-auto-muted {
   margin: 0;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--sd-text-secondary);
-  line-height: 1.4;
+  line-height: 1.38;
 }
 
-/* Bottom Touch Infotainment Dock */
+/* Bottom Touch Infotainment Dock — 5 buttons on iPhone (no duplicate Exit / unsupported Fullscreen) */
 .sd-auto-dock {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 5px;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 5px;
-  border-radius: var(--sd-radius-md);
+  padding: 4px;
+  border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
-  background: rgba(13, 20, 31, 0.94);
+  background: rgba(13, 20, 31, 0.96);
   overflow: hidden;
 }
 
@@ -801,18 +961,16 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  min-height: 42px;
-  padding: 5px 6px;
+  min-height: 38px;
+  padding: 4px 6px;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
   background: var(--sd-bg-surface);
   color: var(--sd-text-primary);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .sd-auto-dock-btn.is-primary {
@@ -821,27 +979,206 @@
   color: #061317;
 }
 
+.sd-auto-dock-btn.is-active {
+  border-color: var(--sd-border-accent);
+  background: var(--sd-accent-bg);
+  color: var(--sd-accent);
+}
+
 .sd-auto-dock-btn.is-danger {
   border-color: rgba(248, 113, 113, 0.5);
   background: rgba(239, 68, 68, 0.16);
   color: #fecaca;
 }
 
+/* Compact iPhone Safari Landscape (~844x315–390px) */
 @media (max-height: 440px) and (orientation: landscape) {
-  .sd-auto-topbar { min-height: 36px; padding: 2px 6px; }
-  .sd-auto-brand-text span { display: none; }
-  .sd-auto-dock { padding: 4px; gap: 4px; }
-  .sd-auto-dock-btn { min-height: 36px; padding: 4px 4px; font-size: 0.68rem; gap: 4px; }
-  .sd-auto-hero { padding: 6px 9px; gap: 2px; }
-  .sd-auto-hero-main h2 { font-size: 0.94rem; }
-  .sd-auto-hero-main p { display: none; }
-  .sd-auto-signals { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .sd-auto-signal { padding: 4px 5px; }
-  .sd-auto-signal strong { font-size: 0.7rem; }
-  .sd-auto-subtab { min-height: 32px; padding: 2px 4px; font-size: 0.67rem; gap: 3px; }
-  .sd-auto-kpi { padding: 5px 7px; }
-  .sd-auto-kpi strong { font-size: 0.72rem; }
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome { padding: 10px 12px !important; gap: 4px !important; }
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome h3 { font-size: 0.95rem !important; margin: 0 !important; }
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome p { font-size: 0.75rem !important; margin: 0 !important; }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-body {
+    gap: 4px;
+    padding: calc(3px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left)) !important;
+  }
+  .sd-auto-topbar {
+    min-height: 30px;
+    padding: 2px 6px;
+  }
+  .sd-auto-brand-text span {
+    display: none;
+  }
+  .sd-auto-btn,
+  .sd-auto-exit-btn {
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 0.7rem;
+  }
+  .sd-auto-cluster {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .sd-auto-hero {
+    padding: 5px 8px;
+    gap: 2px;
+  }
+  .sd-auto-hero-main h2 {
+    font-size: 0.9rem;
+  }
+  .sd-auto-hero-main p {
+    font-size: 0.68rem;
+  }
+  .sd-auto-signals {
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 4px;
+  }
+  .sd-auto-signal {
+    padding: 4px 6px;
+  }
+  .sd-auto-signal-label {
+    font-size: 0.62rem;
+  }
+  .sd-auto-signal strong {
+    font-size: 0.72rem;
+  }
+  .sd-auto-subtab {
+    min-height: 30px;
+    padding: 2px 4px;
+    font-size: 0.68rem;
+    gap: 3px;
+  }
+  .sd-auto-dock {
+    padding: 3px;
+    gap: 4px;
+  }
+  .sd-auto-dock-btn {
+    min-height: 34px;
+    padding: 3px 5px;
+    font-size: 0.7rem;
+    gap: 4px;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome {
+    padding: 8px 10px !important;
+    gap: 4px !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome h3 {
+    font-size: 0.9rem !important;
+    margin: 0 !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome p {
+    font-size: 0.72rem !important;
+    margin: 0 !important;
+  }
+}
+
+/* ── 3. Floating Portal for Virtual Hand Screen & Demo Workspace (NEVER clipped in Automotive Mode!) ── */
+.sd-virtual-hand-portal {
+  position: fixed;
+  top: var(--sd-vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--sd-vvh, 100dvh);
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: rgba(5, 9, 15, 0.62);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+
+.sd-virtual-hand-portal > .virtual-hand-screen {
+  width: min(680px, 100%);
+  max-height: calc(var(--sd-vvh, 100dvh) - 20px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sd-demo-workspace-portal {
+  position: fixed;
+  top: var(--sd-vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--sd-vvh, 100dvh);
+  z-index: 135;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: rgba(5, 9, 15, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.sd-demo-workspace-portal > .demo-workspace {
+  width: min(640px, 100%);
+  max-height: calc(var(--sd-vvh, 100dvh) - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-height: 440px) and (orientation: landscape) {
+  .sd-virtual-hand-portal > .virtual-hand-screen {
+    padding: 8px 12px !important;
+    gap: 6px !important;
+  }
+  .sd-virtual-hand-portal .virtual-hand-surface {
+    min-height: 92px !important;
+    padding: 4px 0 !important;
+    gap: 8px !important;
+  }
+  .sd-virtual-hand-portal .virtual-hand-surface button {
+    min-height: 78px !important;
+    padding: 6px !important;
+    font-size: 0.78rem !important;
+  }
+  .sd-virtual-hand-portal .virtual-hand-nav-strip {
+    margin: 2px 0 !important;
+    gap: 4px !important;
+  }
+  .sd-virtual-hand-portal .virtual-hand-nav-btn {
+    padding: 4px 7px !important;
+    font-size: 0.68rem !important;
+  }
+  .sd-virtual-hand-portal .virtual-hand-guide {
+    font-size: 0.68rem !important;
+    line-height: 1.3 !important;
+  }
+}
+
+/* ── 4. Mobile Demo Preset Card ────────────────────────────── */
+.sd-mobile-demo-preset {
+  padding: 10px 12px;
+  border-radius: var(--sd-radius-md);
+  border: 1px solid var(--sd-border-accent);
+  background: linear-gradient(145deg, rgba(85, 214, 190, 0.1), rgba(18, 26, 37, 0.94));
+  display: grid;
+  gap: 8px;
+}
+
+.sd-mobile-demo-preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sd-mobile-demo-preset-head strong {
+  font-size: 0.84rem;
+  color: var(--sd-text-primary);
+}
+
+.sd-mobile-demo-preset-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+}
+
+.sd-mobile-demo-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid var(--sd-border);
+  background: rgba(11, 16, 24, 0.72);
+  font-size: 0.76rem;
+  color: var(--sd-text-primary);
+  cursor: pointer;
 }

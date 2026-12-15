@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Camera,
+  CheckCircle2,
   Compass,
   Cpu,
   Crosshair,
@@ -13,6 +14,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  RefreshCw,
   ScanLine,
   Smartphone,
   Smile,
@@ -27,7 +29,26 @@ const DriverHead3D = lazy(() => import("../dms/DriverHead3D.jsx"));
 
 const EYE_VI = { OPEN: "Mở", PARTIAL: "Lim dim", CLOSED: "Đang nhắm", UNKNOWN: "—" };
 const MOUTH_VI = { CLOSED: "Bình thường", MOUTH_OPEN: "Há miệng", TALKING: "Đang nói", YAWNING: "Ngáp", UNKNOWN: "—" };
-const GAZE_VI = { FORWARD: "Thẳng", CENTER: "Thẳng", LEFT: "Trái", RIGHT: "Phải", UP: "Lên", DOWN: "Xuống", UNKNOWN: "—" };
+const GAZE_VI = {
+  FORWARD: "Thẳng",
+  CENTER: "Thẳng",
+  LEFT: "Trái",
+  RIGHT: "Phải",
+  UP: "Lên",
+  DOWN: "Xuống",
+  LOOKING_DOWN: "Nhìn xuống",
+  AWAY: "Lệch hướng",
+  CAMERA_LEFT: "Trái",
+  CAMERA_RIGHT: "Phải",
+  UNKNOWN: "Chưa chuẩn",
+};
+
+const ORIENTATION_LABEL_VI = {
+  portrait: "Dọc (Portrait)",
+  "landscape-left": "Ngang · Cam trái",
+  "landscape-right": "Ngang · Cam phải",
+  landscape: "Ngang (Landscape)",
+};
 
 function formatClock(ms) {
   return new Date(ms).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
@@ -39,6 +60,8 @@ export function AutomotiveTopBar({
   cameraOn,
   presentation,
   runtimeProfile,
+  orientation,
+  fullscreenSupported = true,
   isFullscreen,
   onToggleFullscreen,
   onExit,
@@ -55,11 +78,11 @@ export function AutomotiveTopBar({
     <header className="sd-auto-topbar" data-testid="automotive-display-topbar" aria-label="SafeDrive Automotive Display Header">
       <div className="sd-auto-brand">
         <span className="sd-auto-brand-icon" aria-hidden="true">
-          <ScanLine size={17} />
+          <ScanLine size={15} />
         </span>
         <div className="sd-auto-brand-text">
-          <strong>SafeDrive Cockpit</strong>
-          <span>STATIONARY DEMO DISPLAY</span>
+          <strong>SafeDrive</strong>
+          <span>STATIONARY DEMO</span>
         </div>
       </div>
 
@@ -67,16 +90,21 @@ export function AutomotiveTopBar({
         <span className="sd-auto-clock sd-tabular">{formatClock(now)}</span>
         <StatusBadge
           status={sessionActive ? "NORMAL" : "UNKNOWN"}
-          label={sessionActive ? `${driverName} · Xác minh` : `${driverName} · Chờ xác minh`}
+          label={sessionActive ? `${driverName}` : `${driverName} · Chờ`}
           size="sm"
           dot
         />
         <span className="sd-auto-chip" data-active={cameraOn}>
-          <Camera size={12} aria-hidden="true" /> {cameraOn ? "CAM ON" : "CAM OFF"}
+          <Camera size={11} aria-hidden="true" /> {cameraOn ? "CAM ON" : "CAM OFF"}
         </span>
         <span className="sd-auto-chip">
-          <Cpu size={12} aria-hidden="true" /> {activeProfile.toUpperCase()}
+          <Cpu size={11} aria-hidden="true" /> {activeProfile.toUpperCase()}
         </span>
+        {orientation && (
+          <span className="sd-auto-chip" data-testid="automotive-orientation-chip">
+            {ORIENTATION_LABEL_VI[orientation] || orientation}
+          </span>
+        )}
         {presentation?.level && presentation.level !== "normal" && presentation.level !== "idle" && (
           <StatusBadge
             status={presentation.level === "critical" ? "CRITICAL" : presentation.level === "warning" ? "WARNING" : "UNKNOWN"}
@@ -87,24 +115,26 @@ export function AutomotiveTopBar({
       </div>
 
       <div className="sd-auto-top-actions">
-        <button
-          type="button"
-          className="sd-auto-btn"
-          data-testid="automotive-fullscreen-btn"
-          onClick={onToggleFullscreen}
-          aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-          title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-        >
-          {isFullscreen ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-        </button>
+        {fullscreenSupported && (
+          <button
+            type="button"
+            className="sd-auto-btn"
+            data-testid="automotive-fullscreen-btn"
+            onClick={onToggleFullscreen}
+            aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+            title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+          >
+            {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+          </button>
+        )}
         <button
           type="button"
           className="sd-auto-exit-btn"
           data-testid="automotive-exit-btn"
           onClick={onExit}
         >
-          <LogOut size={15} aria-hidden="true" />
-          <span>Thoát Ô tô</span>
+          <LogOut size={14} aria-hidden="true" />
+          <span>Thoát</span>
         </button>
       </div>
     </header>
@@ -123,23 +153,44 @@ export function AutomotiveInfotainmentCluster({
   product,
   demoAllowed,
   handStatus,
+  handContextStatus,
   showHead,
   privatePreview,
+  orientation = "landscape",
+  activeTab,
+  onChangeTab,
+  onQuickCalibrate,
+  onResetNeutralPose,
+  calibrationBusy = false,
+  calibrationFeedback = "",
+  onApplyMobileDemoPreset,
+  mobilePresetBusy = false,
 }) {
-  const [subTab, setSubTab] = useState("overview"); // overview | head3d | hand | profile
+  const [internalTab, setInternalTab] = useState("overview");
+  const subTab = activeTab || internalTab;
+  const setSubTab = onChangeTab || setInternalTab;
+
   const attention = runtime.attention || {};
   const eyeState = cameraOn ? attention.eye_state || "UNKNOWN" : "UNKNOWN";
   const mouthState = cameraOn ? attention.mouth?.state || "UNKNOWN" : "UNKNOWN";
   const attentionState = cameraOn ? attention.attention_state || "UNKNOWN" : "UNKNOWN";
+  const headPoseCal = attention.head_pose?.calibration || {};
+  const rawYaw = headPoseCal.raw_yaw;
+  const rawPitch = headPoseCal.raw_pitch;
   const gazeDir = runtime.l2csGaze?.valid
     ? runtime.l2csGaze.direction
     : runtime.gaze?.valid
       ? runtime.gaze.direction
       : "UNKNOWN";
+  const gazeCalibrated = Boolean(runtime.gaze?.calibrated || runtime.l2csGaze?.calibration?.complete);
   const phoneConfirmed = Boolean(runtime.phoneAttention?.warning);
   const phoneVisible = cameraOn && phoneStatus === "PHONE_DETECTED" && !phoneConfirmed;
   const activeProfile = runtime.runtimeProfile?.snapshot?.active_profile || "standard";
   const canRenderHead3D = showHead && !prefs.lowPower && !privatePreview && activeProfile !== "eco";
+  const openProgressPct =
+    handStatus?.code === "OPEN_PROGRESS" && runtime.hand?.settings?.debounceMs
+      ? Math.min(100, Math.round((100 * (runtime.hand.durationMs || 0)) / runtime.hand.settings.debounceMs))
+      : 0;
 
   const signalCards = [
     {
@@ -192,7 +243,9 @@ export function AutomotiveInfotainmentCluster({
       id: "gaze",
       icon: Compass,
       label: "Hướng nhìn",
-      value: GAZE_VI[String(gazeDir || "UNKNOWN").toUpperCase()] || "—",
+      value: runtime.gaze?.calibrating
+        ? `Chuẩn ${runtime.gaze.calibrationSamples || 0}/12`
+        : GAZE_VI[String(gazeDir || "UNKNOWN").toUpperCase()] || "Chưa chuẩn",
       tone: resolveBehaviorTone({
         kind: "gaze",
         shadowOnly: Boolean(runtime.l2csGaze?.valid),
@@ -215,14 +268,13 @@ export function AutomotiveInfotainmentCluster({
     },
   ];
 
-  const heroTone =
-    liveWarning
-      ? presentation?.level === "critical"
-        ? "critical"
-        : "warning"
-      : sessionActive && attentionState === "NORMAL"
-        ? "normal"
-        : "unknown";
+  const heroTone = liveWarning
+    ? presentation?.level === "critical"
+      ? "critical"
+      : "warning"
+    : sessionActive && attentionState === "NORMAL"
+      ? "normal"
+      : "unknown";
 
   return (
     <section className="sd-auto-cluster" data-testid="automotive-infotainment-cluster" aria-label="Cụm thông số Màn hình Ô tô">
@@ -230,27 +282,27 @@ export function AutomotiveInfotainmentCluster({
       <div className={`sd-auto-hero tone-${heroTone}`} role="status" aria-live="polite">
         <div className="sd-auto-hero-head">
           <span className="sd-auto-hero-kicker">
-            {liveWarning ? "CẢNH BÁO AN TOÀN ĐANG KÍCH HOẠT" : "TRẠNG THÁI GIÁM SÁT TÀI XẾ"}
+            {liveWarning ? "CẢNH BÁO AN TOÀN" : "GIÁM SÁT TÀI XẾ"}
           </span>
           <span className="sd-auto-duration sd-tabular">{duration || "00:00"}</span>
         </div>
         <div className="sd-auto-hero-main">
-          {liveWarning && <AlertTriangle size={24} className="sd-auto-alert-icon" aria-hidden="true" />}
+          {liveWarning && <AlertTriangle size={20} className="sd-auto-alert-icon" aria-hidden="true" />}
           <div>
             <h2>{presentation?.label || "Chưa đủ dữ liệu"}</h2>
-            <p>{presentation?.detail || "Giữ khuôn mặt rõ trong khung camera để bắt đầu giám sát."}</p>
+            <p>{presentation?.detail || "Giữ khuôn mặt rõ trong khung camera."}</p>
           </div>
         </div>
       </div>
 
-      {/* 5 core automotive telemetry tiles */}
+      {/* 5 core automotive telemetry tiles — auto-fit grid guarantees zero text clipping */}
       <div className="sd-auto-signals" data-testid="automotive-signal-strip">
         {signalCards.map((item) => {
           const Icon = item.icon;
           return (
             <div key={item.id} className="sd-auto-signal" data-tone={item.tone}>
               <span className="sd-auto-signal-label">
-                <Icon size={13} aria-hidden="true" />
+                <Icon size={12} aria-hidden="true" />
                 {item.label}
               </span>
               <strong>{item.value}</strong>
@@ -259,13 +311,13 @@ export function AutomotiveInfotainmentCluster({
         })}
       </div>
 
-      {/* Switchable touch sub-deck for 3D Head, Virtual Hand, and AI Profile */}
+      {/* Switchable touch sub-deck */}
       <div className="sd-auto-subtabs" role="tablist" aria-label="Tiện ích Màn hình Ô tô">
         {[
           { id: "overview", label: "Tổng quan", icon: Compass },
           { id: "head3d", label: "Đầu 3D", icon: UserRound },
-          { id: "hand", label: "Cử chỉ tay", icon: Hand },
-          { id: "profile", label: "AI Profile", icon: Cpu },
+          { id: "hand", label: "Cử chỉ", icon: Hand },
+          { id: "profile", label: "Chuẩn & AI", icon: Cpu },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = subTab === tab.id;
@@ -279,7 +331,7 @@ export function AutomotiveInfotainmentCluster({
               className={`sd-auto-subtab ${active ? "is-active" : ""}`}
               onClick={() => setSubTab(tab.id)}
             >
-              <Icon size={14} aria-hidden="true" />
+              <Icon size={13} aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
@@ -290,7 +342,7 @@ export function AutomotiveInfotainmentCluster({
         {subTab === "overview" && (
           <div className="sd-auto-overview-grid">
             <div className="sd-auto-kpi">
-              <span>Tư thế đầu (Yaw / Pitch)</span>
+              <span>Đầu (Yaw / Pitch)</span>
               <strong className="sd-tabular">
                 {Number.isFinite(attention.head_pose?.yaw) ? `${attention.head_pose.yaw.toFixed(1)}°` : "—"} /{" "}
                 {Number.isFinite(attention.head_pose?.pitch) ? `${attention.head_pose.pitch.toFixed(1)}°` : "—"}
@@ -304,12 +356,26 @@ export function AutomotiveInfotainmentCluster({
               </strong>
             </div>
             <div className="sd-auto-kpi">
-              <span>Bàn tay &amp; Cử chỉ</span>
-              <strong>{runtime.hand?.menuOpen ? "Bảng ảo đang mở" : handStatus?.code === "READY" ? "Sẵn sàng" : "Demo đứng yên"}</strong>
+              <span>Chuẩn gốc ({ORIENTATION_LABEL_VI[orientation] || orientation})</span>
+              <strong>
+                {headPoseCal.source === "explicit"
+                  ? `Đã bù (${headPoseCal.neutral_yaw ?? 0}° / ${headPoseCal.neutral_pitch ?? 0}°)`
+                  : gazeCalibrated
+                    ? "Đã chuẩn hướng nhìn"
+                    : "Chạm Hiệu chuẩn khi nhìn thẳng"}
+              </strong>
             </div>
             <div className="sd-auto-kpi">
-              <span>Ghi chú an toàn</span>
-              <strong>Chỉ dùng khi ngồi yên (Demo)</strong>
+              <span>Cử chỉ tay</span>
+              <strong>
+                {runtime.hand?.menuOpen
+                  ? "Bảng ảo đang mở"
+                  : handStatus?.code === "OPEN_PROGRESS"
+                    ? `Đang mở ${openProgressPct}%`
+                    : handStatus?.code === "AWAITING_OPEN"
+                      ? "Giơ lòng bàn tay mở"
+                      : "Vào tab Cử chỉ để bật"}
+              </strong>
             </div>
           </div>
         )}
@@ -328,32 +394,100 @@ export function AutomotiveInfotainmentCluster({
               </Suspense>
             ) : (
               <p className="sd-auto-muted">
-                Mô hình đầu 3D đang tạm tắt để tối ưu hiệu năng ({activeProfile === "eco" ? "Eco Mode" : "Low Power / Privacy"}).
+                Đầu 3D đang tạm tắt ({activeProfile === "eco" ? "Eco Mode" : "Low Power / Privacy"}).
               </p>
             )}
           </div>
         )}
 
         {subTab === "hand" && (
-          <div className="sd-auto-hand-panel">
-            <p className="sd-auto-muted">{handStatus?.message || "Bật Demo đứng yên để dùng cử chỉ tay."}</p>
+          <div className="sd-auto-hand-panel" data-testid="automotive-hand-panel">
+            <div className="sd-auto-hand-steps">
+              <div className="sd-auto-hand-step-row">
+                <span>1. Chế độ Demo / kỹ thuật</span>
+                <strong style={{ color: prefs.mode === "engineering" ? "var(--sd-normal)" : "var(--sd-warning)" }}>
+                  {prefs.mode === "engineering" ? "ĐÃ BẬT" : "CHƯA BẬT"}
+                </strong>
+              </div>
+              <div className="sd-auto-hand-step-row">
+                <span>2. Phiên tài xế &amp; Model tay</span>
+                <strong style={{ color: sessionActive && runtime.hand?.modelState === "ready" ? "var(--sd-normal)" : "var(--sd-warning)" }}>
+                  {!sessionActive
+                    ? "Chờ xác minh mặt"
+                    : runtime.hand?.modelState === "ready"
+                      ? `Sẵn sàng (${(runtime.hand?.fps || 0).toFixed(1)} fps)`
+                      : runtime.hand?.modelState || "Đang tải…"}
+                </strong>
+              </div>
+              <div className="sd-auto-hand-step-row">
+                <span>3. Cấp quyền PARKED_DEMO (Server)</span>
+                <strong
+                  data-testid="hand-context-server-status"
+                  style={{
+                    color:
+                      handContextStatus?.state === "authorized"
+                        ? "var(--sd-normal)"
+                        : handContextStatus?.state === "denied"
+                          ? "var(--sd-critical)"
+                          : "var(--sd-text-secondary)",
+                  }}
+                >
+                  {handContextStatus?.state === "authorized"
+                    ? "ĐÃ CẤP QUYỀN"
+                    : handContextStatus?.state === "authorizing"
+                      ? "Đang xin quyền…"
+                      : handContextStatus?.state === "denied"
+                        ? `Bị chặn (${handContextStatus.reason || "denied"})`
+                        : "Chờ xác nhận xe dừng"}
+                </strong>
+              </div>
+              <div className="sd-auto-hand-step-row">
+                <span>4. Trạng thái cử chỉ live</span>
+                <strong data-testid="automotive-hand-readiness" data-state={handStatus?.code}>
+                  {runtime.hand?.gesture?.label
+                    ? `${runtime.hand.gesture.label} (${Number.isFinite(runtime.hand.gesture.prob) ? Math.round(runtime.hand.gesture.prob * 100) : 0}%)`
+                    : handStatus?.code || "STANDBY"}
+                </strong>
+              </div>
+            </div>
+
+            <p className="sd-auto-muted">
+              <strong>Lý do / Hướng dẫn:</strong> {handStatus?.message || "Xác nhận Xe dừng yên và bật Bảng ảo để dùng Open Palm."}
+            </p>
+
+            {activeProfile === "eco" && (
+              <button
+                type="button"
+                className="sd-auto-pill-btn is-active"
+                onClick={() => void runtime.runtimeProfile?.applyProfile?.("standard")}
+              >
+                Eco đang tắt Hand Tracking — Chuyển sang Standard
+              </button>
+            )}
+
             <div className="sd-auto-hand-toggles">
               <label className="sd-toggle">
                 <input
                   type="checkbox"
+                  data-testid="auto-stationary-confirm"
                   checked={Boolean(product.stationaryDemo)}
                   onChange={(e) => {
-                    if (e.target.checked && prefs.mode !== "engineering") {
-                      product.update({ mode: "engineering" });
+                    const checked = e.target.checked;
+                    if (checked && prefs.mode !== "engineering") {
+                      product.update({ mode: "engineering", lowPower: false });
                     }
-                    product.setStationaryDemo(e.target.checked);
+                    product.setStationaryDemo(checked);
+                    if (checked && runtime.hand) {
+                      runtime.hand.updateSettings((s) => ({ ...s, tracking: true }));
+                    }
                   }}
                 />
-                <span>Xe dừng yên (Demo)</span>
+                <span>Tôi xác nhận xe đang dừng yên (PARKED_DEMO)</span>
               </label>
               <label className="sd-toggle">
                 <input
                   type="checkbox"
+                  data-testid="auto-virtual-hand-enable"
                   disabled={!demoAllowed}
                   checked={Boolean(runtime.hand?.settings?.enabled)}
                   onChange={(e) =>
@@ -364,19 +498,76 @@ export function AutomotiveInfotainmentCluster({
                     }))
                   }
                 />
-                <span>Bật bảng ảo (Open Palm)</span>
+                <span>Bật bảng ảo (Giơ lòng bàn tay mở 0,6s)</span>
               </label>
             </div>
           </div>
         )}
 
         {subTab === "profile" && (
-          <div className="sd-auto-profile-panel">
+          <div className="sd-auto-profile-panel" data-testid="automotive-profile-cal-panel">
+            {/* Orientation-aware Quick Calibration directly inside Automotive Display */}
+            <div className="sd-auto-cal-panel">
+              <p className="sd-auto-muted">
+                <strong>Hiệu chuẩn góc camera ({ORIENTATION_LABEL_VI[orientation] || orientation}):</strong>{" "}
+                Trên iPhone xoay ngang, ống kính trước nằm lệch bên nên nhìn thẳng tâm màn hình có thể lệch góc Yaw ~15–20°.
+                Nhìn thẳng vào <strong>tâm màn hình</strong>, giữ đầu tự nhiên 2 giây rồi nhấn nút bên dưới để đặt chuẩn 0° &amp; hướng nhìn.
+              </p>
+              <div className="sd-auto-hand-toggles">
+                <button
+                  type="button"
+                  className="sd-auto-pill-btn is-active"
+                  data-testid="auto-quick-calibrate-btn"
+                  disabled={!cameraOn || calibrationBusy}
+                  onClick={onQuickCalibrate}
+                >
+                  <Crosshair size={13} aria-hidden="true" style={{ marginRight: 4, verticalAlign: "-2px" }} />
+                  {calibrationBusy ? "Đang hiệu chuẩn…" : "Đặt góc thẳng & Hướng nhìn"}
+                </button>
+                {headPoseCal.source === "explicit" && (
+                  <button
+                    type="button"
+                    className="sd-auto-pill-btn"
+                    data-testid="auto-reset-neutral-btn"
+                    onClick={onResetNeutralPose}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" style={{ marginRight: 4, verticalAlign: "-2px" }} />
+                    Đặt lại 0° gốc
+                  </button>
+                )}
+              </div>
+              {(Number.isFinite(rawYaw) || Number.isFinite(rawPitch)) && (
+                <p className="sd-auto-muted sd-tabular">
+                  Góc gốc camera: Yaw {Number.isFinite(rawYaw) ? `${rawYaw.toFixed(1)}°` : "—"} · Pitch{" "}
+                  {Number.isFinite(rawPitch) ? `${rawPitch.toFixed(1)}°` : "—"} · Đã bù:{" "}
+                  {Number.isFinite(headPoseCal.neutral_yaw) ? `${headPoseCal.neutral_yaw.toFixed(1)}°` : "0°"}
+                </p>
+              )}
+              {calibrationFeedback && (
+                <p className="sd-auto-muted" data-testid="auto-calibration-feedback" style={{ color: "var(--sd-accent)" }}>
+                  <CheckCircle2 size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: "-2px" }} />
+                  {calibrationFeedback}
+                </p>
+              )}
+            </div>
+
+            {/* Mobile Demo Preset + AI Profile Selector */}
             <div className="sd-auto-profile-pills">
+              {onApplyMobileDemoPreset && (
+                <button
+                  type="button"
+                  className={`sd-auto-pill-btn ${activeProfile === "standard" && prefs.mode === "engineering" ? "is-active" : ""}`}
+                  data-testid="auto-mobile-demo-preset-btn"
+                  disabled={mobilePresetBusy}
+                  onClick={onApplyMobileDemoPreset}
+                >
+                  {mobilePresetBusy ? "Đang áp dụng…" : "Preset Demo Di động (Standard)"}
+                </button>
+              )}
               {[
-                { id: "eco", label: "Eco (Nhẹ nhất)" },
+                { id: "eco", label: "Eco" },
                 { id: "standard", label: "Standard" },
-                { id: "advanced_demo", label: "Advanced AI Demo" },
+                { id: "advanced_demo", label: "Advanced AI" },
               ].map((p) => (
                 <button
                   key={p.id}
@@ -389,7 +580,7 @@ export function AutomotiveInfotainmentCluster({
               ))}
             </div>
             <p className="sd-auto-muted">
-              Khuyến nghị chọn <strong>Eco</strong> hoặc <strong>Standard</strong> trên điện thoại để giữ mượt camera và tiết kiệm pin.
+              Mặc định khuyến nghị <strong>Standard</strong> trên iPhone để vừa chạy FaceMesh + Phone V1 + Cử chỉ tay mà không quá tải.
             </p>
           </div>
         )}
@@ -405,10 +596,10 @@ export function AutomotiveBottomDock({
   onStopCamera,
   onAudioTest,
   onToggleOverlay,
-  onOpenCalibration,
-  onToggleFullscreen,
-  isFullscreen,
-  onExit,
+  onQuickCalibrate,
+  onFocusHandTab,
+  handActive = false,
+  calibrationBusy = false,
 }) {
   return (
     <footer className="sd-auto-dock" data-testid="automotive-bottom-dock" aria-label="Thanh điều khiển cảm ứng Màn hình Ô tô">
@@ -418,28 +609,35 @@ export function AutomotiveBottomDock({
         disabled={openingCamera}
         onClick={cameraOn ? onStopCamera : onStartCamera}
       >
-        {cameraOn ? <Square size={17} aria-hidden="true" /> : <Camera size={17} aria-hidden="true" />}
+        {cameraOn ? <Square size={15} aria-hidden="true" /> : <Camera size={15} aria-hidden="true" />}
         <span>{cameraOn ? "Dừng Cam" : "Bật Cam"}</span>
       </button>
       <button type="button" className="sd-auto-dock-btn" onClick={onAudioTest}>
-        <Volume2 size={17} aria-hidden="true" />
+        <Volume2 size={15} aria-hidden="true" />
         <span>Âm thanh</span>
       </button>
       <button type="button" className="sd-auto-dock-btn" onClick={onToggleOverlay}>
-        <Layers size={17} aria-hidden="true" />
+        <Layers size={15} aria-hidden="true" />
         <span>Lớp AI</span>
       </button>
-      <button type="button" className="sd-auto-dock-btn" onClick={onOpenCalibration}>
-        <Crosshair size={17} aria-hidden="true" />
+      <button
+        type="button"
+        className="sd-auto-dock-btn"
+        data-testid="automotive-dock-calibrate"
+        disabled={calibrationBusy}
+        onClick={onQuickCalibrate}
+      >
+        <Crosshair size={15} aria-hidden="true" />
         <span>Hiệu chuẩn</span>
       </button>
-      <button type="button" className="sd-auto-dock-btn" onClick={onToggleFullscreen}>
-        {isFullscreen ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
-        <span>{isFullscreen ? "Thu nhỏ" : "Toàn MH"}</span>
-      </button>
-      <button type="button" className="sd-auto-dock-btn" onClick={onExit}>
-        <LogOut size={17} aria-hidden="true" />
-        <span>Thoát</span>
+      <button
+        type="button"
+        className={`sd-auto-dock-btn ${handActive ? "is-active" : ""}`}
+        data-testid="automotive-dock-hand"
+        onClick={onFocusHandTab}
+      >
+        <Hand size={15} aria-hidden="true" />
+        <span>Cử chỉ</span>
       </button>
     </footer>
   );
