@@ -1,4 +1,4 @@
-import { createElement, useState } from "react";
+import { createElement, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -12,8 +12,10 @@ import {
   History,
   KeyRound,
   Menu,
+  MonitorSmartphone,
   PanelLeftClose,
   PanelLeftOpen,
+  QrCode,
   Route,
   ScanLine,
   Settings,
@@ -21,6 +23,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useLocale } from "./useLocale.js";
+import { Drawer } from "../design-system/Primitives.jsx";
 
 const NAV_GROUPS = [
   {
@@ -63,7 +66,13 @@ const NAV_GROUPS = [
   },
 ];
 
-const MOBILE_PRIMARY_KEYS = new Set(["monitor", "driver", "sessions"]);
+const MOBILE_BOTTOM_ITEMS = [
+  { key: "monitor", shortLabel: "Giám sát", icon: Gauge, blockedWhileDriving: false },
+  { key: "calibration", shortLabel: "Hiệu chuẩn", icon: Crosshair, blockedWhileDriving: true },
+  { key: "handControl", shortLabel: "Cử chỉ", icon: Hand, blockedWhileDriving: true },
+  { key: "analytics", shortLabel: "Báo cáo", icon: BarChart3, blockedWhileDriving: true },
+];
+const MOBILE_PRIMARY_KEYS = new Set(MOBILE_BOTTOM_ITEMS.map((item) => item.key));
 
 export default function CockpitNavigation({
   view,
@@ -71,14 +80,17 @@ export default function CockpitNavigation({
   restricted,
   collapsed = false,
   onToggleCollapse,
+  automotiveMode = false,
+  onToggleAutomotive,
+  onOpenMobileConnect,
 }) {
   const { t } = useLocale();
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const swipeStartX = useRef(null);
 
-  const primaryItems = NAV_GROUPS[0].items.filter((item) => MOBILE_PRIMARY_KEYS.has(item.key));
   const inSecondary = !MOBILE_PRIMARY_KEYS.has(view);
 
-  function renderItem(item) {
+  function renderItem(item, { inDrawer = false } = {}) {
     const label = t(item.key);
     if (item.kind === "link") {
       return (
@@ -86,8 +98,9 @@ export default function CockpitNavigation({
           key={item.key}
           to={item.to}
           className="sd-nav-item"
-          title={collapsed ? label : item.title || label}
+          title={collapsed && !inDrawer ? label : item.title || label}
           data-tooltip={label}
+          onClick={() => setDrawerOpen(false)}
         >
           {createElement(item.icon, { className: "v7-nav-icon", "aria-hidden": true, strokeWidth: 1.8 })}
           <span className="sd-nav-label">{label}</span>
@@ -96,6 +109,25 @@ export default function CockpitNavigation({
     }
 
     const active = item.key === view;
+    if (inDrawer) {
+      return (
+        <button
+          key={item.key}
+          type="button"
+          className={`sd-nav-item ${active ? "is-active" : ""}`}
+          data-testid={`drawer-nav-${item.key}`}
+          aria-current={active ? "page" : undefined}
+          disabled={restricted && item.blockedWhileDriving}
+          onClick={() => {
+            onNavigate(item.key);
+            setDrawerOpen(false);
+          }}
+        >
+          {createElement(item.icon, { className: "v7-nav-icon", "aria-hidden": true, strokeWidth: 1.8 })}
+          <span className="sd-nav-label">{label}</span>
+        </button>
+      );
+    }
     return (
       <button
         key={item.key}
@@ -108,7 +140,7 @@ export default function CockpitNavigation({
         data-tooltip={label}
         onClick={() => {
           onNavigate(item.key);
-          setMobileExpanded(false);
+          setDrawerOpen(false);
         }}
       >
         {createElement(item.icon, { className: "v7-nav-icon", "aria-hidden": true, strokeWidth: 1.8 })}
@@ -118,60 +150,175 @@ export default function CockpitNavigation({
   }
 
   return (
-    <nav
-      className={`cockpit-rail sd-cockpit-sidebar ${collapsed ? "is-collapsed" : ""}`}
-      data-collapsed={collapsed}
-      aria-label={t("navigation")}
-    >
-      <div className="sd-sidebar-top">
-        <div className="cockpit-brand">
-          <span className="cockpit-brand-mark" aria-hidden="true">
-            <ScanLine size={19} />
-          </span>
-          <div className="cockpit-brand-copy">
-            <strong>SafeDrive AI</strong>
-            <span>DMS Cockpit</span>
+    <>
+      <nav
+        className={`cockpit-rail sd-cockpit-sidebar ${collapsed ? "is-collapsed" : ""}`}
+        data-collapsed={collapsed}
+        aria-label={t("navigation")}
+      >
+        <div className="sd-sidebar-top">
+          <div className="cockpit-brand">
+            <span className="cockpit-brand-mark" aria-hidden="true">
+              <ScanLine size={19} />
+            </span>
+            <div className="cockpit-brand-copy">
+              <strong>SafeDrive AI</strong>
+              <span>DMS Cockpit</span>
+            </div>
           </div>
+
+          <div className="sd-mobile-top-actions">
+            {onToggleAutomotive && (
+              <button
+                type="button"
+                className={`sd-header-icon-btn sd-mobile-action-btn ${automotiveMode ? "is-active" : ""}`}
+                aria-label="Chế độ Màn hình Ô tô"
+                title="Chế độ Màn hình Ô tô"
+                onClick={onToggleAutomotive}
+              >
+                <MonitorSmartphone size={17} aria-hidden="true" />
+              </button>
+            )}
+            {onOpenMobileConnect && (
+              <button
+                type="button"
+                className="sd-header-icon-btn sd-mobile-action-btn"
+                aria-label="Mở trên điện thoại (QR)"
+                title="Mở trên điện thoại (QR)"
+                onClick={onOpenMobileConnect}
+              >
+                <QrCode size={17} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="sd-header-icon-btn sd-mobile-action-btn"
+              data-testid="mobile-drawer-open"
+              aria-label="Mở menu điều hướng"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          {onToggleCollapse && (
+            <button
+              type="button"
+              className="sd-sidebar-collapse-btn"
+              data-testid="sidebar-collapse-toggle"
+              aria-label={t(collapsed ? "expandSidebar" : "collapseSidebar")}
+              title={t(collapsed ? "expandSidebar" : "collapseSidebar")}
+              onClick={onToggleCollapse}
+            >
+              {collapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+            </button>
+          )}
         </div>
-        {onToggleCollapse && (
-          <button
-            type="button"
-            className="sd-sidebar-collapse-btn"
-            data-testid="sidebar-collapse-toggle"
-            aria-label={t(collapsed ? "expandSidebar" : "collapseSidebar")}
-            title={t(collapsed ? "expandSidebar" : "collapseSidebar")}
-            onClick={onToggleCollapse}
-          >
-            {collapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
-          </button>
-        )}
-      </div>
 
-      {/* Mobile compact quick bar */}
-      <div className="cockpit-nav-main sd-mobile-nav-bar">
-        {primaryItems.map(renderItem)}
+        {/* Desktop grouped sidebar */}
+        <div className="sd-sidebar-groups" id="cockpit-more-views">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="sd-nav-group" role="group" aria-label={t(group.labelKey)}>
+              <span className="sd-nav-group-label">{t(group.labelKey)}</span>
+              <div className="sd-nav-group-items">{group.items.map((item) => renderItem(item))}</div>
+            </div>
+          ))}
+        </div>
+      </nav>
+
+      {/* Fixed Mobile Bottom Navigation Bar (<1024px) */}
+      <nav className="sd-mobile-bottom-nav" data-testid="mobile-bottom-nav" aria-label="Điều hướng nhanh di động">
+        {MOBILE_BOTTOM_ITEMS.map((item) => {
+          const active = item.key === view;
+          const label = item.shortLabel || t(item.key);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`sd-bottom-nav-btn ${active ? "is-active" : ""}`}
+              data-testid={`mobile-nav-${item.key}`}
+              aria-current={active ? "page" : undefined}
+              disabled={restricted && item.blockedWhileDriving}
+              onClick={() => onNavigate(item.key)}
+            >
+              {createElement(item.icon, { size: 19, "aria-hidden": true, strokeWidth: 1.9 })}
+              <span>{label}</span>
+            </button>
+          );
+        })}
         <button
-          className="cockpit-nav-more sd-nav-item"
           type="button"
-          aria-expanded={mobileExpanded}
-          aria-controls="cockpit-more-views"
-          data-current={inSecondary}
-          onClick={() => setMobileExpanded((value) => !value)}
+          className={`sd-bottom-nav-btn ${drawerOpen || inSecondary ? "is-active" : ""}`}
+          data-testid="mobile-nav-menu"
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen(true)}
         >
-          <Menu className="v7-nav-icon" aria-hidden="true" strokeWidth={1.8} />
-          <span className="sd-nav-label">{t("more")}</span>
+          <Menu size={19} aria-hidden="true" strokeWidth={1.9} />
+          <span>{t("more")}</span>
         </button>
-      </div>
+      </nav>
 
-      {/* Grouped desktop sidebar & expandable mobile drawer */}
-      <div className="sd-sidebar-groups" id="cockpit-more-views" data-expanded={mobileExpanded}>
-        {NAV_GROUPS.map((group) => (
-          <div key={group.id} className="sd-nav-group" role="group" aria-label={t(group.labelKey)}>
-            <span className="sd-nav-group-label">{t(group.labelKey)}</span>
-            <div className="sd-nav-group-items">{group.items.map(renderItem)}</div>
+      {/* Mobile / Tablet Slide-out Navigation Drawer (portaled to document.body) */}
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="SafeDrive AI · Điều hướng"
+        side="left"
+      >
+        <div
+          className="sd-mobile-drawer-content"
+          data-testid="mobile-nav-drawer"
+          onTouchStart={(e) => {
+            swipeStartX.current = e.touches?.[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const start = swipeStartX.current;
+            const end = e.changedTouches?.[0]?.clientX ?? null;
+            swipeStartX.current = null;
+            if (start !== null && end !== null && start - end > 64) {
+              setDrawerOpen(false);
+            }
+          }}
+        >
+          <div className="sd-drawer-quick-actions">
+            {onToggleAutomotive && (
+              <button
+                type="button"
+                className="button-primary sd-drawer-quick-btn"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  onToggleAutomotive();
+                }}
+              >
+                <MonitorSmartphone size={16} aria-hidden="true" />
+                {automotiveMode ? "Thoát Màn hình Ô tô" : "Chế độ Màn hình Ô tô"}
+              </button>
+            )}
+            {onOpenMobileConnect && (
+              <button
+                type="button"
+                className="button-secondary sd-drawer-quick-btn"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  onOpenMobileConnect();
+                }}
+              >
+                <QrCode size={16} aria-hidden="true" />
+                Mở trên điện thoại (QR)
+              </button>
+            )}
           </div>
-        ))}
-      </div>
-    </nav>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="sd-nav-group" role="group" aria-label={t(group.labelKey)}>
+              <span className="sd-nav-group-label">{t(group.labelKey)}</span>
+              <div className="sd-nav-group-items">
+                {group.items.map((item) => renderItem(item, { inDrawer: true }))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Drawer>
+    </>
   );
 }

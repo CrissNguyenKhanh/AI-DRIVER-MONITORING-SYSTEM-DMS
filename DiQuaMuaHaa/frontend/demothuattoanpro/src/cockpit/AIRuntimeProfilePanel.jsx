@@ -277,73 +277,90 @@ export default function AIRuntimeProfilePanel({ runtimeProfile, compact = false 
         </div>
       )}
 
-      {/* Real per-model runtime evidence table (no fake toggles) */}
-      <div style={{ overflowX: "auto" }}>
-        <table
-          data-testid="runtime-profile-evidence-table"
-          style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem" }}
-        >
-          <thead>
-            <tr style={{ borderBottom: "1px solid var(--sd-border, #283544)", color: "var(--sd-text-secondary, #a0aec0)", textAlign: "left" }}>
-              <th style={{ padding: "6px 8px" }}>Model AI</th>
-              <th style={{ padding: "6px 8px" }}>Trạng thái</th>
-              <th style={{ padding: "6px 8px" }}>Lượt chạy thực tế</th>
-              <th style={{ padding: "6px 8px" }}>Độ trễ TB</th>
-              <th style={{ padding: "6px 8px" }}>Quyền cảnh báo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MODEL_META.filter((m) => !compact || m.id === "head_pose_pnp_v1" || evidence[m.id]?.enabled || (m.id === "phone_v2_stage2" && activeId === "custom")).map((item) => {
-              const ev = evidence[item.id] || {};
-              const isOn = Boolean(ev.enabled);
-              const runs = Number(ev.inference_count || 0);
-              const since = Number(ev.runs_since_switch || 0);
-              return (
-                <tr key={item.id} data-testid={`model-evidence-${item.id}`} style={{ borderBottom: "1px solid rgba(40, 53, 68, 0.45)" }}>
-                  <td style={{ padding: "6px 8px" }}>
-                    <strong style={{ color: "var(--sd-text-primary, #f1f5f9)" }}>{item.label}</strong>
-                    <div style={{ fontSize: "0.7rem", color: "var(--sd-text-secondary, #94a3b8)" }}>{item.role}</div>
-                  </td>
-                  <td style={{ padding: "6px 8px" }}>
-                    <StatusBadge
-                      status={
-                        !isOn
-                          ? "DISABLED"
-                          : ev.load_status === "ERROR" || ev.load_status === "DEGRADED"
-                            ? "WARNING"
-                            : ev.authoritative_for_alerts
-                              ? "NORMAL"
-                              : "SHADOW"
-                      }
-                      label={isOn ? (ev.load_status || "ACTIVE") : "OFF"}
-                      size="sm"
-                    />
-                  </td>
-                  <td className="sd-tabular" style={{ padding: "6px 8px" }}>
-                    <b>{runs}</b>
-                    {since > 0 && <span style={{ color: "#55d6be", marginLeft: 5 }}>(+{since})</span>}
-                    {ev.error_count > 0 && (
-                      <span style={{ color: "#fbbf24", marginLeft: 6 }} title={ev.last_error || ""}>
-                        <AlertTriangle size={11} style={{ verticalAlign: "middle" }} /> {ev.error_count} lỗi
-                      </span>
-                    )}
-                  </td>
-                  <td className="sd-tabular" style={{ padding: "6px 8px" }}>{fmtMs(ev.avg_latency_ms)}</td>
-                  <td style={{ padding: "6px 8px", color: ev.authoritative_for_alerts ? "#55d6be" : "#94a3b8" }}>
-                    {ev.authoritative_for_alerts ? (
-                      "Chính thức"
-                    ) : (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        <ShieldAlert size={12} aria-hidden="true" /> Shadow / Không cảnh báo
-                      </span>
-                    )}
-                  </td>
+      {/* Real per-model runtime evidence table (collapsible in compact mode to keep main cockpit clean) */}
+      {(() => {
+        const rows = MODEL_META.filter(
+          (m) => !compact || m.id === "head_pose_pnp_v1" || evidence[m.id]?.enabled || (m.id === "phone_v2_stage2" && activeId === "custom"),
+        );
+        const totalRuns = rows.reduce((sum, item) => sum + Number(evidence[item.id]?.inference_count || 0), 0);
+        const tableNode = (
+          <div style={{ overflowX: "auto" }}>
+            <table
+              data-testid="runtime-profile-evidence-table"
+              style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem" }}
+            >
+              <thead>
+                <tr style={{ borderBottom: "1px solid var(--sd-border, #283544)", color: "var(--sd-text-secondary, #a0aec0)", textAlign: "left" }}>
+                  <th style={{ padding: "6px 8px" }}>Model AI</th>
+                  <th style={{ padding: "6px 8px" }}>Trạng thái</th>
+                  <th style={{ padding: "6px 8px" }}>Lượt chạy thực tế</th>
+                  <th style={{ padding: "6px 8px" }}>Độ trễ TB</th>
+                  <th style={{ padding: "6px 8px" }}>Quyền cảnh báo</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {rows.map((item) => {
+                  const ev = evidence[item.id] || {};
+                  const isOn = Boolean(ev.enabled);
+                  const runs = Number(ev.inference_count || 0);
+                  const since = Number(ev.runs_since_switch || 0);
+                  return (
+                    <tr key={item.id} data-testid={`model-evidence-${item.id}`} style={{ borderBottom: "1px solid rgba(40, 53, 68, 0.45)" }}>
+                      <td style={{ padding: "6px 8px" }}>
+                        <strong style={{ color: "var(--sd-text-primary, #f1f5f9)" }}>{item.label}</strong>
+                        <div style={{ fontSize: "0.7rem", color: "var(--sd-text-secondary, #94a3b8)" }}>{item.role}</div>
+                      </td>
+                      <td style={{ padding: "6px 8px" }}>
+                        <StatusBadge
+                          status={
+                            !isOn
+                              ? "DISABLED"
+                              : ev.load_status === "ERROR" || ev.load_status === "DEGRADED"
+                                ? "WARNING"
+                                : ev.authoritative_for_alerts
+                                  ? "NORMAL"
+                                  : "SHADOW"
+                          }
+                          label={isOn ? (ev.load_status || "ACTIVE") : "OFF"}
+                          size="sm"
+                        />
+                      </td>
+                      <td className="sd-tabular" style={{ padding: "6px 8px" }}>
+                        <b>{runs}</b>
+                        {since > 0 && <span style={{ color: "#55d6be", marginLeft: 5 }}>(+{since})</span>}
+                        {ev.error_count > 0 && (
+                          <span style={{ color: "#fbbf24", marginLeft: 6 }} title={ev.last_error || ""}>
+                            <AlertTriangle size={11} style={{ verticalAlign: "middle" }} /> {ev.error_count} lỗi
+                          </span>
+                        )}
+                      </td>
+                      <td className="sd-tabular" style={{ padding: "6px 8px" }}>{fmtMs(ev.avg_latency_ms)}</td>
+                      <td style={{ padding: "6px 8px", color: ev.authoritative_for_alerts ? "#55d6be" : "#94a3b8" }}>
+                        {ev.authoritative_for_alerts ? (
+                          "Chính thức"
+                        ) : (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <ShieldAlert size={12} aria-hidden="true" /> Shadow / Không cảnh báo
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+        if (!compact) return tableNode;
+        return (
+          <details data-testid="runtime-profile-evidence-details" className="sd-profile-evidence-details">
+            <summary style={{ cursor: "pointer", fontSize: "0.78rem", color: "var(--sd-text-secondary, #a0aec0)", userSelect: "none" }}>
+              Chi tiết bộ đếm inference ({rows.length} model đang bật · {totalRuns} lượt chạy thực tế)
+            </summary>
+            <div style={{ marginTop: 8 }}>{tableNode}</div>
+          </details>
+        );
+      })()}
     </section>
   );
 }
