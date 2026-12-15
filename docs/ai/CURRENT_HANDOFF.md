@@ -1,5 +1,17 @@
 # SafeDrive AI — current handoff
 
+## Independent Final Quality Gate & Hardening (2026-12-15, Asia/Bangkok)
+
+- Completed 10-point independent final review covering commits `6f1d61d`, `40cac80`, `a170c40`, `828594f`, all 26 unpushed commits, forensic MySQL analysis of all `137` webcam session alerts (`89` in Phase 3), 6-AI runtime vs Test Center activation matrix, WebGL/camera/worker lifecycles, and Virtual Hand/Phone honesty boundaries.
+- **4 real defects uncovered and fixed during the gate:**
+  - `BUG-018` (**P1 — Alert Duplicate Splitting**): Forensic MySQL analysis of `#230..#245` (`distraction: 113`, `70.5%` of Phase 3 inter-alert gaps `<=2s`, median `1.0s`) uncovered that `sessionAlerts.js` cleared active `distraction`/`drowsy`/`yawning` edges on transient `UNKNOWN` frames. Extended `UNKNOWN` episode-preservation from `high_risk` to all attention-derived types (`drowsy`, `yawning`, `distraction`, `high_risk`) with regression test in `tests/cockpitContracts.test.js`.
+  - `BUG-019` (**P1 — Auth Re-Verification Hardening**): Closed unbounded yaw-deferral in `CockpitView.jsx` (`skippedIdentityTicks` capped at `1` → `<=30s` ceiling), removed overly broad `catch` tolerance in `driverFlow.js` (non-422/network/5xx errors now fail closed immediately; `transientIdentityFails` reset on `cancel()`), emitted `errorCode: "owner_mismatch"` on `is_owner=false`, and blocked auto-reverify on explicit impostor mismatches (`face_not_recognized`, `owner_mismatch`).
+  - `BUG-020` (**P2 — L2CS Freshness Split**): Aligned `useL2csGaze.js` + `GazeSmoother` tightly to `1000 ms` (`deadlineMs: 1000`) so `750–1000 ms` CPU responses are smoothed instead of miscounted as `invalid`, while preserving strict `750 ms` freshness in `PhoneGazeFusion`, `PhoneTargetCandidate`, `GazeCalibration`, `projectGaze`, and `headPresentation`.
+  - `BUG-021` (**P3 — Resource Cleanup**): Added explicit `BlazeFaceRoi.close()` in `backend/data/dms/yawning_cnn.py`.
+- **Gate Verdict:** **CONDITIONAL GO** for Academic Demo (discard unstaged secret edit in tracked `DiQuaMuaHaa/backend/.env.example`, demo physical Virtual Hand Panel UI live once to close uncaptured E2E proof); **NO-GO** for Real-World Road Deployment (multi-subject accuracy, Phone V2 Stage 2 independent holdout, and `PhoneTargetAssociationAdapter` remain unverified/unavailable).
+- **Final Verification:** Backend **288 PASS, 1 SKIP (289 total)**; Frontend **332/332 PASS**; ESLint **0 errors**; Vite build **PASS**; zero secrets/large binaries in committed history.
+- **Full Gate Report:** [SAFEDRIVE_FINAL_QUALITY_GATE.md](../qa/SAFEDRIVE_FINAL_QUALITY_GATE.md).
+
 ## Live Physical Webcam Acceptance & P0 SolvePnP / MediaPipe / Auto-Reverify Fixes (2026-12-15, Asia/Bangkok)
 
 - Completed interactive 3-phase **Live Physical Webcam Acceptance** with the operator seated at the laptop (`Driver_001` real webcam + Face Verification + ~15 min continuous multi-model execution: `1,791` `/api/dms/attention`, `1,079` `/api/dms/phone/intelligence`, `680` `/api/hand/predict`, `663` `/api/gaze/estimate`, `370` `/api/dms/hand/gesture`, `89` saved alerts, `6/6` Live-Frame Test Center probes PASS, `0` console errors, backend RSS stable at `727.6 MiB`).
