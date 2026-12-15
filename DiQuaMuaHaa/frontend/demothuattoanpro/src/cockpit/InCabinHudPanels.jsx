@@ -143,8 +143,14 @@ export function BehavioralMonitoringPanel({
               ? "Tỉnh táo"
               : "Chưa đủ dữ liệu",
       meta: engineeringMode && perclosPct !== null
-        ? `PERCLOS ${perclosPct.toFixed(0)}% · Chớp ${attention?.blink?.count_last_minute ?? "—"}/phút`
-        : attentionState === "DROWSY" ? "Khuyến nghị dừng nghỉ an toàn" : "Tổng hợp từ mắt & thời gian",
+        ? `PERCLOS ${perclosPct.toFixed(0)}% · ${attention?.drowsiness?.stage || attentionState} · Chớp ${attention?.blink?.count_last_minute ?? "—"}/phút`
+        : attention?.drowsiness?.stage === "BLINK_TRANSIENT"
+          ? "Chớp mắt tự nhiên (không phải buồn ngủ)"
+          : attention?.drowsiness?.stage === "RECOVERED"
+            ? "Đã mở mắt tỉnh táo trở lại"
+            : attentionState === "DROWSY"
+              ? "Khuyến nghị dừng nghỉ an toàn"
+              : "Tổng hợp từ mắt & thời gian",
       semantic: resolveBehaviorTone({
         kind: "drowsiness",
         confirmedAlert: attentionState === "HIGH_RISK",

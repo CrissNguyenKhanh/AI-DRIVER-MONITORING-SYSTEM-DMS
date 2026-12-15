@@ -605,6 +605,64 @@ class AttentionApiTests(unittest.TestCase):
         self.assertTrue(ok_resp.json["ok"])
         self.assertEqual(ok_resp.json["calibration"]["source"], "explicit")
 
+    def test_false_drowsiness_prevented_on_mobile_resting_posture_blinks_and_recovers_cleanly(self):
+        # Regression (BUG-A): reproduces iPhone 15 Pro Max false drowsiness scenarios:
+        # 1) Uncalibrated resting EAR in [0.215, 0.228] must NOT trigger SUSTAINED_PARTIAL_CLOSURE.
+        uncal_analyzer = AttentionAnalyzer(DMSAttentionConfig(), FixedPoseEstimator(PoseEstimate(0.0, 8.0, 0.0, 0.9)))
+        for t in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 4.5):
+            r = uncal_analyzer.update(face_points(0.22, 0.10), t, 480, 640)
+            self.assertNotEqual(r["attention_state"], "DROWSY")
+            self.assertNotIn("SUSTAINED_PARTIAL_CLOSURE", r["active_signals"])
+
+        # 2) High startup EAR (0.34 looking at camera lens) relaxed to comfortable screen EAR (0.265 > 0.23)
+        # must adapt smoothly without staying trapped in PARTIAL or firing DROWSY after 4s.
+        analyzer = AttentionAnalyzer(DMSAttentionConfig(), FixedPoseEstimator(PoseEstimate(0.0, 7.4, 0.0, 0.9)))
+        t = 0.0
+        for _ in range(10):
+            analyzer.update(face_points(0.34, 0.10), t, 640, 480)
+            t += 0.2
+        # Single blink -> reopen to 0.275 must recover cleanly to OPEN (not sticky PARTIAL).
+        analyzer.update(face_points(0.12, 0.10), t, 640, 480)
+        t += 0.25
+        reopen1 = analyzer.update(face_points(0.295, 0.10), t, 640, 480)
+        t += 0.25
+        reopen2 = analyzer.update(face_points(0.295, 0.10), t, 640, 480)
+        self.assertEqual(reopen2["eye_state"], "OPEN")
+        self.assertEqual(reopen2["attention_state"], "NORMAL")
+        # Relax comfortably looking at iPhone screen (EAR=0.265 > open_threshold 0.23) for 5+ seconds:
+        # must remain awake/NORMAL instead of false SUSTAINED_PARTIAL_CLOSURE.
+        for _ in range(25):
+            t += 0.25
+            resting = analyzer.update(face_points(0.265, 0.10), t, 640, 480)
+        self.assertEqual(resting["eye_state"], "OPEN")
+        self.assertEqual(resting["attention_state"], "NORMAL")
+
+        # 3) Slow mobile Wi-Fi blink (1 frame CLOSED followed by OPEN 0.65s later) must be clamped
+        # to BLINK_TRANSIENT <= 0.25s instead of inflating startup PERCLOS to >= 40%.
+        low_fps = AttentionAnalyzer(DMSAttentionConfig(), FixedPoseEstimator(PoseEstimate(0.0, 0.0, 0.0, 0.9)))
+        lt = 0.0
+        for _ in range(8):
+            low_fps.update(face_points(0.30, 0.10), lt, 480, 640)
+            lt += 0.25
+        blink_frame = low_fps.update(face_points(0.10, 0.10), lt, 480, 640)
+        self.assertEqual(blink_frame["drowsiness"]["stage"], "BLINK_TRANSIENT")
+        lt += 0.65
+        after_blink = low_fps.update(face_points(0.30, 0.10), lt, 480, 640)
+        self.assertEqual(after_blink["attention_state"], "NORMAL")
+
+        # 4) True prolonged closure MUST still confirm DROWSY in >= 2.0s, AND recover cleanly once open >= 4.0s.
+        for _ in range(6):
+            lt += 0.5
+            closed = low_fps.update(face_points(0.09, 0.10), lt, 480, 640)
+        self.assertEqual(closed["attention_state"], "DROWSY")
+        self.assertEqual(closed["drowsiness"]["stage"], "DROWSY_CONFIRMED")
+        # Now keep eyes wide open for >= 5.0s: must recover to NORMAL cleanly even while 30s PERCLOS tail decays.
+        for _ in range(12):
+            lt += 0.45
+            awake = low_fps.update(face_points(0.30, 0.10), lt, 480, 640)
+        self.assertEqual(awake["eye_state"], "OPEN")
+        self.assertEqual(awake["attention_state"], "NORMAL")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -80,6 +80,9 @@ class EyeStateTracker:
         self._calibration_values: list[float] = []
         self._calibrated_baseline: float | None = None
         self._high_drift_count = 0
+        self._recovery_open_count = 0
+        self._steady_open_count = 0
+        self._prev_ear: float | None = None
         self.calibration_quality = "COLLECTING"
 
     def reset(self) -> None:
@@ -88,11 +91,17 @@ class EyeStateTracker:
         self._calibration_values.clear()
         self._calibrated_baseline = None
         self._high_drift_count = 0
+        self._recovery_open_count = 0
+        self._steady_open_count = 0
+        self._prev_ear = None
         self.calibration_quality = "COLLECTING"
 
     def update(self, average_ear: float | None) -> str:
         if average_ear is None or not math.isfinite(average_ear):
             self.state = "UNKNOWN"
+            self._recovery_open_count = 0
+            self._steady_open_count = 0
+            self._prev_ear = None
             return self.state
 
         value = float(average_ear)
@@ -111,11 +120,13 @@ class EyeStateTracker:
                         self.open_baseline = None
                         self.calibration_quality = "INVALID_VARIANCE"
                         self.state = "UNKNOWN"
+                        self._prev_ear = None
                         return self.state
                     self._calibrated_baseline = median
                     self.calibration_quality = "READY"
             if self.calibration_quality.startswith("INVALID"):
                 self.state = "UNKNOWN"
+                self._prev_ear = None
                 return self.state
             # The bounded absolute threshold is only a bootstrap safeguard.
             # Once calibrated, all decisions are relative to this driver.
@@ -124,6 +135,7 @@ class EyeStateTracker:
                 else "PARTIAL" if value < self.open_threshold
                 else "OPEN"
             )
+            self._prev_ear = value
             return self.state
 
         baseline = max(self.open_baseline or value, 1e-6)
@@ -136,25 +148,69 @@ class EyeStateTracker:
             self.open_baseline = None
             self._calibrated_baseline = None
             self._high_drift_count = 0
+            self._recovery_open_count = 0
+            self._steady_open_count = 0
+            self._prev_ear = None
             self.calibration_quality = "INVALID_DRIFT_RECALIBRATE"
             self.state = "UNKNOWN"
             return self.state
         closed_cutoff = baseline * self.closed_ratio
         partial_cutoff = baseline * self.partial_ratio
         open_cutoff = baseline * self.open_ratio
+        recovery_cutoff = baseline * ((self.partial_ratio + self.open_ratio) * 0.5)
+        plausible_resting_open = (
+            value >= max(self.open_threshold, closed_cutoff + 0.03)
+            and value >= baseline * 0.76
+            and self._prev_ear is not None
+            and abs(value - self._prev_ear) <= 0.025
+        )
+
         if value <= closed_cutoff:
             self.state = "CLOSED"
-        elif value < partial_cutoff:
-            self.state = "PARTIAL"
+            self._recovery_open_count = 0
+            self._steady_open_count = 0
         elif value >= open_cutoff:
             self.state = "OPEN"
-            # Adapt upward quickly and downward very slowly, only on samples
-            # already classified open. Glasses/camera geometry are personalized
-            # without allowing a closure to drag the baseline down.
-            alpha = 0.08 if value >= baseline else 0.01
-            self.open_baseline = (1.0 - alpha) * baseline + alpha * value
-        elif self.state not in {"OPEN", "PARTIAL"}:
-            self.state = "PARTIAL"
+            self._recovery_open_count = 0
+            self._steady_open_count = 0
+            # Balanced gentle EMA prevents brief wide-eye spikes at startup from
+            # ratcheting open_baseline 8x faster upward than downward resting posture.
+            self.open_baseline = 0.975 * baseline + 0.025 * value
+        else:
+            # Handle both < partial_cutoff and [partial_cutoff, open_cutoff) uniformly
+            # so resting posture adaptation doesn't freeze right above partial_cutoff.
+            if plausible_resting_open:
+                self._steady_open_count += 1
+                if self._steady_open_count >= 8:
+                    baseline = max(self.open_threshold, 0.92 * baseline + 0.08 * value)
+                    self.open_baseline = baseline
+                    closed_cutoff = baseline * self.closed_ratio
+                    partial_cutoff = baseline * self.partial_ratio
+                    open_cutoff = baseline * self.open_ratio
+                    recovery_cutoff = baseline * ((self.partial_ratio + self.open_ratio) * 0.5)
+            else:
+                self._steady_open_count = 0
+
+            if value >= open_cutoff:
+                self.state = "OPEN"
+                self._recovery_open_count = 0
+            elif value < partial_cutoff:
+                self.state = "PARTIAL"
+                self._recovery_open_count = 0
+            elif self.state != "OPEN":
+                if value >= recovery_cutoff or self._steady_open_count >= 8:
+                    self._recovery_open_count += 1
+                    if self._recovery_open_count >= 2 or self._steady_open_count >= 8:
+                        self.state = "OPEN"
+                        self._recovery_open_count = 0
+                    else:
+                        self.state = "PARTIAL"
+                else:
+                    self._recovery_open_count = 0
+                    self.state = "PARTIAL"
+            else:
+                self._recovery_open_count = 0
+        self._prev_ear = value
         return self.state
 
     @property

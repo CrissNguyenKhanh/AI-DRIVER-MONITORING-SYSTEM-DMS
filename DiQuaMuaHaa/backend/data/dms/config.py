@@ -32,7 +32,7 @@ class DMSAttentionConfig:
     eye_open_ratio: float = 0.90
     perclos_window_seconds: float = 30.0
     perclos_threshold: float = 0.40
-    perclos_min_observation_seconds: float = 3.0
+    perclos_min_observation_seconds: float = 10.0
     perclos_min_coverage: float = 0.5
     max_sample_gap_seconds: float = 0.75
     prolonged_closure_seconds: float = 2.0
@@ -70,7 +70,7 @@ def load_dms_attention_config() -> DMSAttentionConfig:
         perclos_window_seconds=_env_float("DMS_PERCLOS_WINDOW_SECONDS", 30.0, 10.0, 120.0),
         perclos_threshold=_env_float("DMS_PERCLOS_THRESHOLD", 0.40, 0.1, 0.9),
         perclos_min_observation_seconds=_env_float(
-            "DMS_PERCLOS_MIN_OBSERVATION_SECONDS", 3.0, 0.0, 20.0
+            "DMS_PERCLOS_MIN_OBSERVATION_SECONDS", 10.0, 0.0, 30.0
         ),
         perclos_min_coverage=_env_float("DMS_PERCLOS_MIN_COVERAGE", 0.5, 0.1, 1.0),
         max_sample_gap_seconds=_env_float("DMS_MAX_SAMPLE_GAP_SECONDS", 0.75, 0.1, 3.0),

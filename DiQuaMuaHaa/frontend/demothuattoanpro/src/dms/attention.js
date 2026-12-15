@@ -12,6 +12,7 @@ export const ATTENTION_LANDMARK_INDICES = Object.freeze([
 export function emptyAttentionMetrics(reason = "waiting_for_face") {
   return {
     ear: { left: null, right: null, average: null }, eye_state: "UNKNOWN",
+    drowsiness: { stage: "UNKNOWN", reason_codes: [], continuous_open_seconds: 0, recent_6s_perclos: null, perclos_suppressed_by_recovery: false },
     perclos: null, perclos_observed_seconds: 0, perclos_window_seconds: 30,
     eye_closed_duration_seconds: 0, partial_eye_closure_duration_seconds: 0,
     blink: { count_last_minute: 0, last_duration_seconds: 0 },

@@ -112,6 +112,8 @@ class AttentionAnalyzer:
         )
         self._closed_since: float | None = None
         self._partial_since: float | None = None
+        self._open_since: float | None = None
+        self._consecutive_closed_frames: int = 0
         self._away_since: float | None = None
         self._blink_times: deque[float] = deque()
         self._last_blink_duration = 0.0
@@ -130,6 +132,8 @@ class AttentionAnalyzer:
         self.hybrid_fusion.reset()
         self._closed_since = None
         self._partial_since = None
+        self._open_since = None
+        self._consecutive_closed_frames = 0
         self._away_since = None
         self._blink_times.clear()
         self._last_blink_duration = 0.0
@@ -231,6 +235,8 @@ class AttentionAnalyzer:
         ):
             self._closed_since = None
             self._partial_since = None
+            self._open_since = None
+            self._consecutive_closed_frames = 0
             self._away_since = None
             self.eye_tracker.state = "UNKNOWN"
             self.pose_tracker.update(None)
@@ -256,15 +262,26 @@ class AttentionAnalyzer:
 
         eye = compute_eye_metrics(metric_points)
         # An unreliable eye channel must not erase independently valid mouth/pose evidence.
+        prev_closed_count = self._consecutive_closed_frames
         eye_state = self.eye_tracker.update(eye.average_ear if eye else None)
         eye_available = eye is not None and eye_state != "UNKNOWN"
         is_closed = eye_state == "CLOSED"
         perclos = (self.perclos.update(timestamp_seconds, is_closed) if eye_available
                    else self.perclos.mark_missing(timestamp_seconds))
+        # On low-FPS mobile Wi-Fi links (e.g. 2-4 FPS), a single isolated CLOSED blink sample
+        # would otherwise credit up to max_gap (0.75s) of sleep time into PERCLOS. Clamp only
+        # single-sample CLOSED->OPEN bounces while preserving multi-frame closure intervals intact.
+        if eye_available and not is_closed and prev_closed_count == 1:
+            self.perclos.clamp_last_closed_interval(0.25)
+            perclos = self.perclos.value(timestamp_seconds)
+
         if is_closed:
+            self._consecutive_closed_frames += 1
+            self._open_since = None
             if self._closed_since is None:
                 self._closed_since = timestamp_seconds
         else:
+            self._consecutive_closed_frames = 0
             if eye_available and self._closed_since is not None:
                 blink_duration = max(0.0, timestamp_seconds - self._closed_since)
                 if 0.05 <= blink_duration <= 0.8:
@@ -276,14 +293,27 @@ class AttentionAnalyzer:
             if self._closed_since is not None
             else 0.0
         )
-        if eye_state == "PARTIAL":
+        # Never confirm SUSTAINED_PARTIAL_CLOSURE before personal eye calibration completes;
+        # real prolonged CLOSED (<= closed_threshold) still alerts immediately even before calibration.
+        if eye_state == "PARTIAL" and self.eye_tracker.calibration_ready:
+            self._open_since = None
             if self._partial_since is None:
                 self._partial_since = timestamp_seconds
         else:
             self._partial_since = None
+        if eye_state == "OPEN":
+            if self._open_since is None:
+                self._open_since = timestamp_seconds
+        elif eye_state != "OPEN":
+            self._open_since = None
         partial_duration = (
             max(0.0, timestamp_seconds - self._partial_since)
             if self._partial_since is not None
+            else 0.0
+        )
+        continuous_open_duration = (
+            max(0.0, timestamp_seconds - self._open_since)
+            if self._open_since is not None
             else 0.0
         )
         while self._blink_times and timestamp_seconds - self._blink_times[0] > 60.0:
@@ -317,10 +347,26 @@ class AttentionAnalyzer:
             distraction_state, distraction_duration = self._update_distraction(
                 direction, timestamp_seconds
             )
+        recent_perclos, recent_observed = self.perclos.recent_ratio(timestamp_seconds, 6.0)
+        high_perclos_raw = bool(
+            eye_available
+            and perclos.value is not None
+            and perclos.value >= self.config.perclos_threshold
+        )
+        # Clear historical 30s HIGH_PERCLOS once the driver genuinely keeps eyes open
+        # continuously (>= 4.0s) with clean recent 6s window (< 15% closed).
+        perclos_recovered = bool(
+            high_perclos_raw
+            and continuous_open_duration >= 4.0
+            and recent_observed >= 3.5
+            and recent_perclos is not None
+            and recent_perclos < 0.15
+        )
+        high_perclos_active = high_perclos_raw and not perclos_recovered
         drowsy = eye_available and (
             closed_duration >= self.config.prolonged_closure_seconds
             or partial_duration >= self.config.partial_closure_seconds
-            or (perclos.value is not None and perclos.value >= self.config.perclos_threshold)
+            or high_perclos_active
         )
         distracted = distraction_state == "DISTRACTED"
         yawning = yawn.state == "YAWNING"
@@ -329,12 +375,40 @@ class AttentionAnalyzer:
             active_signals.append("PROLONGED_EYE_CLOSURE")
         if partial_duration >= self.config.partial_closure_seconds:
             active_signals.append("SUSTAINED_PARTIAL_CLOSURE")
-        if eye_available and perclos.value is not None and perclos.value >= self.config.perclos_threshold:
+        if high_perclos_active:
             active_signals.append("HIGH_PERCLOS")
         if yawning:
             active_signals.append("YAWNING")
         if distracted:
             active_signals.append("DISTRACTED")
+
+        if drowsy:
+            drowsiness_stage = "DROWSY_CONFIRMED"
+        elif closed_duration >= 0.8:
+            drowsiness_stage = "EYE_CLOSED_PROLONGED"
+        elif is_closed or (eye_state == "PARTIAL" and partial_duration < 1.0):
+            drowsiness_stage = "BLINK_TRANSIENT"
+        elif eye_state == "PARTIAL":
+            drowsiness_stage = "DROWSY_CANDIDATE"
+        elif perclos_recovered:
+            drowsiness_stage = "RECOVERED"
+        elif eye_state == "OPEN":
+            drowsiness_stage = "EYE_OPEN"
+        else:
+            drowsiness_stage = "UNKNOWN"
+        drowsiness_info = {
+            "stage": drowsiness_stage,
+            "reason_codes": [
+                sig for sig in active_signals
+                if sig in {"PROLONGED_EYE_CLOSURE", "SUSTAINED_PARTIAL_CLOSURE", "HIGH_PERCLOS"}
+            ],
+            "continuous_open_seconds": round(continuous_open_duration, 3),
+            "recent_6s_perclos": round(recent_perclos, 4) if recent_perclos is not None else None,
+            "perclos_suppressed_by_recovery": perclos_recovered,
+            "calibration_ready": self.eye_tracker.calibration_ready,
+            "baseline_ear": round(self.eye_tracker.open_baseline, 4) if self.eye_tracker.open_baseline is not None else None,
+            "current_ear": round(eye.average_ear, 4) if eye is not None else None,
+        }
 
         if (drowsy and (distracted or yawning)) or (yawning and distracted):
             attention_state = "HIGH_RISK"
@@ -375,6 +449,7 @@ class AttentionAnalyzer:
             confidence,
             active_signals,
             pose_candidates=pose_candidates,
+            drowsiness_info=drowsiness_info,
         )
         if run_fusion:
             result["hybrid_fusion"] = self.hybrid_fusion.evaluate(
@@ -413,6 +488,8 @@ class AttentionAnalyzer:
         self._recent_raw_poses.clear()
         self._closed_since = None
         self._partial_since = None
+        self._open_since = None
+        self._consecutive_closed_frames = 0
         self._away_since = None
         result = self._result(
             None,
@@ -430,6 +507,16 @@ class AttentionAnalyzer:
             reason,
             0.0,
             [],
+            drowsiness_info={
+                "stage": "UNKNOWN",
+                "reason_codes": [],
+                "continuous_open_seconds": 0.0,
+                "recent_6s_perclos": None,
+                "perclos_suppressed_by_recovery": False,
+                "calibration_ready": self.eye_tracker.calibration_ready,
+                "baseline_ear": None,
+                "current_ear": None,
+            },
         )
         if run_fusion:
             result["hybrid_fusion"] = self.hybrid_fusion.evaluate(
@@ -476,6 +563,7 @@ class AttentionAnalyzer:
         confidence: float = 0.0,
         active_signals: list[str] | None = None,
         pose_candidates: dict[str, Any] | None = None,
+        drowsiness_info: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         eye_thresholds = self.eye_tracker.thresholds
         return {
@@ -491,6 +579,16 @@ class AttentionAnalyzer:
             },
             "eye_calibration_ready": self.eye_tracker.calibration_ready,
             "eye_calibration_quality": self.eye_tracker.calibration_quality,
+            "drowsiness": drowsiness_info or {
+                "stage": "UNKNOWN",
+                "reason_codes": [],
+                "continuous_open_seconds": 0.0,
+                "recent_6s_perclos": None,
+                "perclos_suppressed_by_recovery": False,
+                "calibration_ready": self.eye_tracker.calibration_ready,
+                "baseline_ear": round(self.eye_tracker.open_baseline, 4) if self.eye_tracker.open_baseline is not None else None,
+                "current_ear": round(eye.average_ear, 4) if eye is not None else None,
+            },
             "perclos": round(perclos.value, 4) if perclos.value is not None else None,
             "perclos_observed_seconds": round(perclos.observed_seconds, 3),
             "perclos_coverage": round(perclos.coverage, 3),

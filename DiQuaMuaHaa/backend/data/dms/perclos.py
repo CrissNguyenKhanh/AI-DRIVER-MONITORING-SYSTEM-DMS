@@ -79,6 +79,34 @@ class TimestampPerclos:
         return PerclosResult(value=ratio, observed_seconds=observed,
                              closed_seconds=closed, coverage=coverage)
 
+    def recent_ratio(self, timestamp: float, subwindow_seconds: float = 6.0) -> tuple[float | None, float]:
+        """Return PERCLOS ratio and observed duration over a recent sub-window for recovery verification."""
+        self._validate_timestamp(timestamp)
+        if subwindow_seconds <= 0:
+            return None, 0.0
+        start_cut = timestamp - subwindow_seconds
+        observed = 0.0
+        closed = 0.0
+        for start, end, is_closed in self._intervals:
+            if end <= start_cut:
+                continue
+            duration = max(0.0, end - max(start, start_cut))
+            observed += duration
+            if is_closed:
+                closed += duration
+        if observed <= 0:
+            return None, 0.0
+        return closed / observed, observed
+
+    def clamp_last_closed_interval(self, max_closed_seconds: float = 0.25) -> None:
+        """Bound a single isolated low-FPS blink interval to physiological blink duration."""
+        if not self._intervals or max_closed_seconds <= 0:
+            return
+        start, end, is_closed = self._intervals[-1]
+        duration = end - start
+        if is_closed and duration > max_closed_seconds:
+            self._intervals[-1] = (end - max_closed_seconds, end, True)
+
     @staticmethod
     def _validate_timestamp(timestamp: float) -> None:
         if not math.isfinite(timestamp) or timestamp < 0:
