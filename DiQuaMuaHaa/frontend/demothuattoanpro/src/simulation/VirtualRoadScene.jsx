@@ -291,11 +291,13 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
     const desiredLook = new THREE.Vector3();
 
     const resize = () => {
-      const width = Math.max(1, mount.clientWidth);
-      const height = Math.max(1, mount.clientHeight);
+      const width = mount.clientWidth;
+      const height = mount.clientHeight;
+      if (width < 1 || height < 1) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
     };
     resize();
     const resizeObserver = new ResizeObserver(resize);

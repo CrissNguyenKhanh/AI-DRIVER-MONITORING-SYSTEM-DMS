@@ -18,7 +18,7 @@ const Khanhregister = () => {
 
   const [contactEmail, setContactEmail] = useState("");
   const [contactMessage, setContactMessage] = useState("");
-  const [showMiniContact, setShowMiniContact] = useState(true);
+  const [showMiniContact, setShowMiniContact] = useState(false);
   const [sendingMiniContact, setSendingMiniContact] = useState(false);
 
   const canvasRef = useRef(null);
@@ -1294,8 +1294,8 @@ const Khanhregister = () => {
               type="button"
               className="kw-mini-close"
               onClick={() => setShowMiniContact(false)}
-              aria-label="Dong form lien he"
-              title="Dong"
+              aria-label="Đóng form liên hệ"
+              title="Đóng"
             >
               ×
             </button>
@@ -1321,7 +1321,7 @@ const Khanhregister = () => {
                 className="kw-mini-btn"
                 disabled={sendingMiniContact}
               >
-                {sendingMiniContact ? "Dang gui..." : "Gui"}
+                {sendingMiniContact ? "Đang gửi..." : "Gửi"}
               </button>
             </form>
           </div>

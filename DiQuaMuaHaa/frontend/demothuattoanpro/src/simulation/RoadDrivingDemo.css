@@ -754,10 +754,21 @@
 
 .road-sim-readouts {
   display: grid;
-  grid-template-columns: repeat(8, minmax(120px, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 8px;
   margin-top: 12px;
-  overflow-x: auto;
+}
+
+@media (max-width: 1439px) {
+  .road-sim-readouts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .road-sim-readouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .system-health-panel,
@@ -801,31 +812,33 @@
 
 .road-sim-readouts article {
   display: flex;
-  min-width: 120px;
+  min-width: 0;
   min-height: 86px;
   flex-direction: column;
   justify-content: center;
   gap: 5px;
   padding: 10px;
-  border: 1px solid rgba(103, 166, 199, 0.2);
+  border: 1px solid var(--sd-border, #283544);
   border-radius: 11px;
-  background: rgba(5, 18, 31, 0.86);
+  background: var(--sd-bg-surface, #121A25);
 }
 
 .road-sim-readouts article > svg {
   width: 18px;
   height: 18px;
-  color: #4adfc5;
+  color: var(--sd-accent, #55D6BE);
 }
 
 .road-sim-readouts span {
-  color: #7595a9;
+  color: var(--sd-text-secondary, #A0AEC0);
   font-size: 0.66rem;
 }
 
 .road-sim-readouts strong {
-  color: #edf9ff;
-  font-size: 0.83rem;
+  color: var(--sd-text-primary, #F1F5F9);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .road-sim-bottom {

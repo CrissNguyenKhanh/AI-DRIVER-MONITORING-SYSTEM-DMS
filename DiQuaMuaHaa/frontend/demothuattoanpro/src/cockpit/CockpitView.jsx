@@ -421,9 +421,20 @@ export default function CockpitView({ runtime, setupOnly }) {
               <BookOpen size={14} aria-hidden="true" /> {t("gestureGuide")}
             </button>
           </div>
-          <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--sd-text-secondary)" }}>
-            Bật camera, xác minh tài xế, chuyển sang chế độ <strong>Demo / kỹ thuật</strong> và xác nhận <strong>Xe dừng yên (Demo)</strong> để mở Bảng điều khiển ảo bằng cử chỉ mở lòng bàn tay (Open Palm).
-          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--sd-text-secondary)", flex: "1 1 320px" }}>
+              Bật camera, xác minh tài xế, chuyển sang chế độ <strong>Demo / kỹ thuật</strong> và xác nhận <strong>Xe dừng yên (Demo)</strong> để mở Bảng điều khiển ảo bằng cử chỉ mở lòng bàn tay (Open Palm).
+            </p>
+            {prefs.mode !== "engineering" && (
+              <button
+                type="button"
+                className="button-primary sd-btn-sm"
+                onClick={() => update({ mode: "engineering" })}
+              >
+                Chuyển sang Demo / kỹ thuật
+              </button>
+            )}
+          </div>
         </section>
       )}
       <div className="v7-monitor-workspace" hidden={!monitorVisible}>

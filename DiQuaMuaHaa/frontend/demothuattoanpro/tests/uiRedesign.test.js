@@ -73,13 +73,28 @@ test("SVG Gesture Guide documents all 9 gestures and distinguishes recognition f
   assert.match(guide, /Phân biệt Nhận diện cử chỉ và Thực thi lệnh/);
 });
 
-test("AI Engineering Test Center compares Phone V1, V2 Stage 1, and V2 Stage 2 honestly without claiming holdout generalization", () => {
+test("AI Engineering Test Center compares Phone V1, V2 Stage 1, and V2 Stage 2 honestly using exact backend registry keys", () => {
   const aitc = readSrc("cockpit/AIEngineeringTestCenter.jsx");
   assert.match(aitc, /phone-model-comparison/);
   assert.match(aitc, /Phone YOLO V1 ONNX/);
   assert.match(aitc, /Phone V2 Stage 1 ONNX/);
   assert.match(aitc, /Phone V2 Stage 2 ONNX/);
+  assert.match(aitc, /registry\?\.models\?\.phone_v2_stage1\b/);
+  assert.match(aitc, /registry\?\.models\?\.phone_v2_stage2\b/);
+  assert.doesNotMatch(aitc, /phone_v2_stage1_onnx|phone_v2_stage2_onnx/);
   assert.match(aitc, /960×960 \(Ref\) · 640×640 \(Exp\)/);
   assert.match(aitc, /Holdout độc lập: PENDING/);
   assert.match(aitc, /chỉ trên tập train/);
+});
+
+test("Landing page floating contact starts collapsed and Road Driving WebGL redraws immediately on resize", () => {
+  const landing = readSrc("Khanhregister.jsx");
+  assert.match(landing, /useState\(false\)/);
+  assert.doesNotMatch(landing, /showMiniContact,\s*setShowMiniContact\]\s*=\s*useState\(true\)/);
+
+  const scene = readSrc("simulation/VirtualRoadScene.jsx");
+  assert.match(scene, /renderer\.render\(scene,\s*camera\)/);
+
+  const roadCss = readSrc("simulation/RoadDrivingDemo.css");
+  assert.match(roadCss, /overflow-wrap:\s*anywhere/);
 });
