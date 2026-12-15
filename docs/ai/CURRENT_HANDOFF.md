@@ -1,5 +1,20 @@
 # SafeDrive AI — current handoff
 
+## Authenticated Cockpit QA & 14-Model Activation Audit milestone (2026-12-15, Asia/Bangkok)
+
+- Completed real authenticated QA **inside** `/test3` (all 10 sidebar views) and authenticated `/adas-simulation` using a genuine `Driver_001` browser session (no auth bypass, zero secrets printed/committed, no MySQL reset) plus full 14-model registry audit and allowed `PARKED_DEMO` Virtual Hand lifecycle verification against live Flask (`:8000`) + XAMPP MySQL (`11/11` tables) + production `dist/` preview (`:4175`).
+- **14-Model Registry Audit (`GET /api/dms/models/registry`):** Verified `1 READY` (`head_pose_pnp_v1`), `4 SHADOW` (`phone_yolo_v1_onnx` active selection `v1_onnx`, `gaze_v1_onnx`, `gaze_l2cs_safetensors`, `hand_mlp_legacy`), `8 DISABLED` (`eye_state_v1`, `yawning_v1` with `yawning_blazeface_ready=true`, `hand_gesture_v1`, `phone_v2_stage1`, `phone_v2_stage2`, `smoking_detector`, `adas_road_object_detector`, `adas_depth_estimator`), `1 UNVERIFIED` (`landmark_mlp_legacy`); `0/14` have `alert_activation_allowed=true`.
+- **Allowed `PARKED_DEMO` Virtual Hand Backend Flow (API PASS):** Verified `POST /api/dms/hand/context` (`authorized=true`, `allow_real_vehicle_control=false`, `ttl_seconds=300`), `Open_Palm` dwell → `OPEN_PANEL`, release-required guard, `Closed_Fist` → `CLOSE_PANEL`, multi-hand pause, lost-hand timeout, and `active_safety_alert=true` suppression.
+- **4 real bugs found inside authenticated `/test3` & `/adas-simulation`, fixed, and retested PASS inside the same authenticated session:**
+  - `BUG-008` (P0/P1): Fixed invisible `Lớp hiển thị` popover & `Hướng dẫn cử chỉ` modal in Chromium by portaling `Modal`/`Drawer` to `document.body` (`z-index: 9999`, solid backdrop without `backdrop-filter`) and elevating `.camera-card-header`/`.sd-overlay-popover` stacking (`d147afa`). Visually confirmed both open in rendered screenshots.
+  - `BUG-009` (P1): Fixed `/adas-simulation` `Load local demo source` crashing with `VIDEO ERROR` on missing `public/samples/road_demo.mp4` by probing `HEAD /samples/road_demo.mp4` (`content-type: video/*`) and displaying honest `DEMO VIDEO MISSING` guidance (`13dc9f6`).
+  - `BUG-010` (P2): Fixed authenticated cockpit polish across `1366×768`, `1440×900`, `1920×1080` (1-line header selects, 1-line buttons, non-wrapping 8-item behavior tile headers, single-row 3D Head controls, dimmed disabled primary buttons, right-aligned `Chi tiết` table header, 1-line analytics trend dates, `tối đa 10 phút` copy fix) (`d147afa`).
+  - `BUG-011` (P2): Eliminated `Blocked call to navigator.vibrate` console error on `/test3` load by guarding `AudioAlertController` with `vibrating` state + `navigator.userActivation.hasBeenActive`, and added scalar `frame_id`, `evidence_timestamp_ms`, `evidence_age_ms`, `attention_state` to sanitized diagnostics export (`c89e2fa`).
+- **Final Verification:** Backend **287 PASS, 1 SKIP (288 total)**; Frontend **330/330 PASS**; ESLint **0 errors** (2 legacy warnings); Vite build **PASS**; Authenticated Browser Retest **PASS** at `1366×768`, `1440×900`, `1920×1080` with **0 console errors**, **0 page errors**, **0 horizontal overflow**.
+- **Honest Boundaries:** **Physical Webcam PASS** remains **PENDING** live operator session; **Model Accuracy** remains **NOT VERIFIED** (Phone V2 Stage 2 stays shadow/disabled pending independent holdout & latency gate).
+- **Report:** [SAFEDRIVE_AUTHENTICATED_COCKPIT_VALIDATION.md](../qa/SAFEDRIVE_AUTHENTICATED_COCKPIT_VALIDATION.md).
+- **Commits:** `d147afa`, `13dc9f6`, `c89e2fa`, plus docs commit. Not auto-pushed or merged to `main`.
+
 ## Full-System QA & Bug Fix Loop milestone (2026-12-15, Asia/Bangkok)
 
 - Ran full live stack QA (`http://127.0.0.1:8000` + XAMPP MySQL + `http://127.0.0.1:4175` / Vite `:5173`): **29/29 live Auth/Security/Isolation/6-AI-Model API probes PASS** (in-memory bootstrap secret, zero secrets printed/logged) and interactive AI Browser QA across `/`, `/test5`, `/dms/admin/enrollment`, `/demo/road-driving`, `/test3` (auth gate), `/adas-simulation` (auth gate), `/test4` (auth gate), and 404 across `1366×768`, `1440×900`, `1920×1080`.
