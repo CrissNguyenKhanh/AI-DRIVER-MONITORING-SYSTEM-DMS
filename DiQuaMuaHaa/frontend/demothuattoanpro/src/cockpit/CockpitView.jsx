@@ -588,7 +588,6 @@ export default function CockpitView({ runtime, setupOnly }) {
           driverName={driverName}
           sessionActive={sessionActive}
           cameraOn={cameraOn}
-          presentation={presentation}
           runtimeProfile={runtime.runtimeProfile}
           orientation={viewport.orientation}
           fullscreenSupported={viewport.fullscreenSupported}

@@ -324,8 +324,8 @@ body.sd-auto-body-locked {
   }
 
   .v7-cockpit.sd-cockpit .camera-stage {
-    max-height: min(44dvh, calc(var(--sd-vvh, 100dvh) - 240px));
-    min-height: 165px;
+    max-height: min(44dvh, calc(var(--sd-vvh, 100dvh) - 240px)) !important;
+    min-height: 165px !important;
   }
 
   /* Calibration Wizard & Mobile Modals never overflow horizontally on 360-420px phones */
@@ -491,6 +491,8 @@ body.sd-auto-body-locked {
   height: var(--sd-vvh, 100dvh);
   max-height: var(--sd-vvh, 100dvh);
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow: hidden;
   background: radial-gradient(circle at 18% 0%, #122132 0%, #090e16 58%, #070b11 100%) !important;
 }
@@ -502,9 +504,12 @@ body.sd-auto-body-locked {
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-behavior-section,
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] [data-testid="ai-runtime-profile-panel"],
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .hud-gaze-windshield,
+.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .hud-windshield-card,
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-tools,
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-footer,
-.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .session-history-panel {
+.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .session-history,
+.v7-cockpit.sd-cockpit[data-automotive-mode="true"] .session-history-panel,
+.v7-cockpit.sd-cockpit[data-automotive-mode="true"] [data-testid="session-history"] {
   display: none !important;
 }
 
@@ -531,6 +536,7 @@ body.sd-auto-body-locked {
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -612,7 +618,7 @@ body.sd-auto-body-locked {
 
 .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage {
   flex: 1 1 0%;
-  min-height: 0;
+  min-height: 0 !important;
   max-height: none !important;
   height: 100%;
   width: 100%;
@@ -632,35 +638,69 @@ body.sd-auto-body-locked {
   border-width: 2px !important;
 }
 
-/* Portrait Automotive Mode stacks gracefully without cutting camera or cluster */
+/* Portrait Automotive Mode stacks cleanly without vertical overlap or horizontal spill */
 @media (max-width: 720px) and (orientation: portrait) {
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .cockpit-body {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-content,
-  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-monitor-workspace {
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-content {
+    display: block !important;
     overflow-y: auto;
+    overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
   }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .v7-monitor-workspace {
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    overflow: visible !important;
+    gap: 8px;
+  }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-cockpit-primary-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
-    height: auto;
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    gap: 8px !important;
+    align-items: stretch !important;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-cockpit-main-col {
-    height: auto;
-    overflow: visible;
+    flex: none !important;
+    height: auto !important;
+    overflow: hidden !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .monitor-camera-card {
+    flex: none !important;
+    height: auto !important;
+    overflow: hidden !important;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-stage {
-    min-height: 210px;
-    max-height: 40dvh !important;
+    flex: none !important;
+    height: auto !important;
+    aspect-ratio: 4 / 3;
+    min-height: 185px !important;
+    max-height: 35dvh !important;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-cluster {
-    overflow: visible;
+    flex: none !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-chip-orient,
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-brand-text span {
+    display: none !important;
+  }
+}
+
+@media (max-width: 580px) {
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-chip-cam,
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .sd-auto-chip-profile {
+    display: none !important;
   }
 }
 
 /* Automotive Top Bar — Single ultra-slim status & exit strip */
 .sd-auto-topbar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -717,11 +757,7 @@ body.sd-auto-body-locked {
   gap: 5px;
   min-width: 0;
   flex: 1 1 auto;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.sd-auto-top-status::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
 }
 
 .sd-auto-clock {
@@ -784,6 +820,7 @@ body.sd-auto-body-locked {
 
 /* Automotive Right Infotainment Cluster */
 .sd-auto-cluster {
+  box-sizing: border-box;
   min-height: 0;
   min-width: 0;
   width: 100%;
@@ -1069,6 +1106,7 @@ body.sd-auto-body-locked {
 
 /* Bottom Touch Infotainment Dock — clean 6-action automotive control strip */
 .sd-auto-dock {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
@@ -1195,15 +1233,20 @@ body.sd-auto-body-locked {
     gap: 3px;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome {
-    padding: 8px 10px !important;
-    gap: 4px !important;
+    padding: 6px 10px !important;
+    gap: 3px !important;
+  }
+  .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-placeholder-icon {
+    width: 34px !important;
+    height: 34px !important;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome h3 {
-    font-size: 0.9rem !important;
+    font-size: 0.88rem !important;
     margin: 0 !important;
   }
   .v7-cockpit.sd-cockpit[data-automotive-mode="true"] .camera-welcome p {
-    font-size: 0.72rem !important;
+    font-size: 0.7rem !important;
+    line-height: 1.25 !important;
     margin: 0 !important;
   }
 }

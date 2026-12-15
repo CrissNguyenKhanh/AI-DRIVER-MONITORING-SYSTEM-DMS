@@ -58,7 +58,6 @@ export function AutomotiveTopBar({
   driverName,
   sessionActive,
   cameraOn,
-  presentation,
   runtimeProfile,
   orientation,
   fullscreenSupported = true,
@@ -94,27 +93,20 @@ export function AutomotiveTopBar({
         <span className="sd-auto-clock sd-tabular">{formatClock(now)}</span>
         <StatusBadge
           status={sessionActive ? "NORMAL" : "UNKNOWN"}
-          label={sessionActive ? `${driverName}` : `${driverName} · Chờ`}
+          label={driverName}
           size="sm"
           dot
         />
-        <span className="sd-auto-chip" data-active={cameraOn}>
+        <span className="sd-auto-chip sd-auto-chip-cam" data-active={cameraOn}>
           <Camera size={11} aria-hidden="true" /> {cameraOn ? "CAM ON" : "CAM OFF"}
         </span>
-        <span className="sd-auto-chip">
-          <Cpu size={11} aria-hidden="true" /> {activeProfile.toUpperCase()}
+        <span className="sd-auto-chip sd-auto-chip-profile">
+          <Cpu size={11} aria-hidden="true" /> {activeProfile === "advanced_demo" ? "ADV AI" : activeProfile.toUpperCase()}
         </span>
         {orientation && !expandActive && (
-          <span className="sd-auto-chip" data-testid="automotive-orientation-chip">
+          <span className="sd-auto-chip sd-auto-chip-orient" data-testid="automotive-orientation-chip">
             {ORIENTATION_LABEL_VI[orientation] || orientation}
           </span>
-        )}
-        {presentation?.level && presentation.level !== "normal" && presentation.level !== "idle" && (
-          <StatusBadge
-            status={presentation.level === "critical" ? "CRITICAL" : presentation.level === "warning" ? "WARNING" : "UNKNOWN"}
-            label={presentation.label}
-            size="sm"
-          />
         )}
       </div>
 
