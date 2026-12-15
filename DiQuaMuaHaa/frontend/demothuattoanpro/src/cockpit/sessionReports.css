@@ -58,6 +58,7 @@
 .v7-history td { vertical-align: middle; }
 .v7-history tbody tr[data-selected=true] { background: #18313a; }
 .report-session-id { font-variant-numeric: tabular-nums; }
+.v7-history th:last-child { text-align: end; }
 .report-table-action { text-align: end !important; }
 .report-state {
   display: inline-block;
@@ -106,8 +107,8 @@
 
 .report-trend h2 { margin-bottom: 11px; font-size: 1.05em; }
 .report-trend ol { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
-.report-trend li { display: grid; grid-template-columns: 10ch minmax(30px, 1fr) auto; align-items: center; gap: 10px; font-size: .92em; }
-.report-trend time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.report-trend li { display: grid; grid-template-columns: 11.5ch minmax(30px, 1fr) auto; align-items: center; gap: 10px; font-size: .92em; }
+.report-trend time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .report-trend p.report-trend-limit { margin-top: 12px; font-size: .9em; }
 .report-bar { height: 8px; overflow: hidden; border-radius: 6px; background: #233648; }
 .report-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--cyan); }

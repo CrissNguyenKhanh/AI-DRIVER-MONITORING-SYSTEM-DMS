@@ -1,4 +1,5 @@
 import { createElement, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -245,7 +246,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 720, testId }
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  const content = (
     <div
       className="sd-modal-backdrop"
       role="presentation"
@@ -271,6 +272,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 720, testId }
       </section>
     </div>
   );
+  return typeof document !== "undefined" && document.body ? createPortal(content, document.body) : content;
 }
 
 export function Drawer({ open, onClose, title, children, testId }) {
@@ -284,7 +286,7 @@ export function Drawer({ open, onClose, title, children, testId }) {
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  const content = (
     <div
       className="sd-drawer-backdrop"
       role="presentation"
@@ -303,6 +305,7 @@ export function Drawer({ open, onClose, title, children, testId }) {
       </aside>
     </div>
   );
+  return typeof document !== "undefined" && document.body ? createPortal(content, document.body) : content;
 }
 
 export function DataTable({ columns = [], rows = [], rowKey, ariaLabel = "Bảng dữ liệu", emptyText = "Chưa có dữ liệu." }) {

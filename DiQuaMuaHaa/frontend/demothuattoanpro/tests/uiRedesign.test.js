@@ -98,3 +98,17 @@ test("Landing page floating contact starts collapsed and Road Driving WebGL redr
   const roadCss = readSrc("simulation/RoadDrivingDemo.css");
   assert.match(roadCss, /overflow-wrap:\s*anywhere/);
 });
+
+test("Modal/Drawer use document.body portal, ADAS validates local demo video via HEAD, and Vietnamese spacing typo is fixed", () => {
+  const primitives = readSrc("design-system/Primitives.jsx");
+  assert.match(primitives, /createPortal/);
+  assert.match(primitives, /document\.body/);
+
+  const adas = readSrc("adas/ADASSimulation.jsx");
+  assert.match(adas, /method:\s*"HEAD"/);
+  assert.match(adas, /DEMO VIDEO MISSING/);
+
+  const messages = readSrc("cockpit/productMessages.js");
+  assert.match(messages, /tối đa 10 phút/);
+  assert.doesNotMatch(messages, /tối đa10phút/);
+});

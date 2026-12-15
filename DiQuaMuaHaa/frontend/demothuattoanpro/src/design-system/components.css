@@ -612,25 +612,31 @@
 .sd-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--sd-z-modal);
+  z-index: 9999;
   display: grid;
   place-items: center;
   padding: var(--sd-space-4);
-  background-color: var(--sd-bg-backdrop);
-  backdrop-filter: blur(4px);
+  background-color: rgba(5, 9, 15, 0.84);
+  opacity: 1;
+  visibility: visible;
 }
 
 .sd-modal {
+  position: relative;
+  z-index: 1;
   width: min(100%, 720px);
   max-height: 88vh;
   overflow-y: auto;
-  background-color: var(--sd-bg-surface);
-  border: 1px solid var(--sd-border-strong);
+  background-color: var(--sd-bg-surface, #121A25);
+  border: 1px solid var(--sd-border-strong, #3A4B5E);
   border-radius: var(--sd-radius-xl);
   box-shadow: var(--sd-shadow-lg);
+  color: var(--sd-text-primary, #F1F5F9);
   display: grid;
   gap: var(--sd-space-4);
   padding: var(--sd-space-5);
+  opacity: 1;
+  visibility: visible;
 }
 
 .sd-modal-header,
@@ -653,23 +659,30 @@
 .sd-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--sd-z-drawer);
+  z-index: 9998;
   display: flex;
   justify-content: flex-end;
-  background-color: var(--sd-bg-backdrop);
+  background-color: rgba(5, 9, 15, 0.84);
+  opacity: 1;
+  visibility: visible;
 }
 
 .sd-drawer {
+  position: relative;
+  z-index: 1;
   width: min(100%, 440px);
   height: 100%;
   overflow-y: auto;
-  background-color: var(--sd-bg-surface);
-  border-inline-start: 1px solid var(--sd-border-strong);
+  background-color: var(--sd-bg-surface, #121A25);
+  border-inline-start: 1px solid var(--sd-border-strong, #3A4B5E);
+  color: var(--sd-text-primary, #F1F5F9);
   padding: var(--sd-space-5);
   box-shadow: var(--sd-shadow-lg);
   display: grid;
   align-content: start;
   gap: var(--sd-space-4);
+  opacity: 1;
+  visibility: visible;
 }
 
 /* ── 11. DataTable & Timeline ─────────────────────────────────── */

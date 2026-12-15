@@ -288,10 +288,10 @@ export default function DriverHead3D({
         data-testid="driver-head-3d"
         style={{ height: expanded ? 330 : 210 }}
       />
-      <div className="driver-head-controls" style={{ padding: "8px 10px", flexWrap: "wrap", borderTop: "1px solid var(--sd-border-muted)" }}>
+      <div className="driver-head-controls">
         <button type="button" className="hud-mini-btn" onClick={handleResetOrientation} title="Đặt lại góc quan sát tham chiếu">
-          <RotateCcw size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
-          Đặt lại góc
+          <RotateCcw size={12} aria-hidden="true" />
+          Đặt lại
         </button>
         <button
           type="button"
@@ -300,7 +300,7 @@ export default function DriverHead3D({
           onClick={() => setShowGazeVector((v) => !v)}
           title="Bật hoặc tắt mũi tên hướng nhìn"
         >
-          <Compass size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+          <Compass size={12} aria-hidden="true" />
           Gaze {showGazeVector ? "ON" : "OFF"}
         </button>
         <button
@@ -310,11 +310,11 @@ export default function DriverHead3D({
           onClick={() => setWireframe((v) => !v)}
           title="Bật hoặc tắt chế độ khung lưới kỹ thuật"
         >
-          <Grid3x3 size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+          <Grid3x3 size={12} aria-hidden="true" />
           Lưới {wireframe ? "ON" : "OFF"}
         </button>
         {engineeringMode && (
-          <label className="hud-mini-check">
+          <label className="hud-mini-check" title="Hiển thị trục tọa độ XYZ">
             <input type="checkbox" checked={showAxes} onChange={(e) => setShowAxes(e.target.checked)} />
             <span>Trục XYZ</span>
           </label>

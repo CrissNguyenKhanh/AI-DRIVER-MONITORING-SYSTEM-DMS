@@ -338,6 +338,32 @@
   color: var(--sd-warning);
 }
 
+.v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.v7-cockpit.sd-cockpit :is(.button-primary, .button-secondary).sd-btn-sm {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 0.78rem;
+}
+.v7-cockpit.sd-cockpit .button-primary:disabled,
+.v7-cockpit.sd-cockpit .button-secondary:disabled {
+  opacity: 0.38 !important;
+  filter: saturate(0.25);
+  cursor: not-allowed !important;
+}
+
+.v7-cockpit.sd-cockpit .cockpit-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .sd-header-controls {
   display: flex;
   flex-wrap: wrap;
@@ -345,12 +371,14 @@
   gap: 8px;
 }
 
+.v7-cockpit.sd-cockpit .cockpit-preferences .sd-header-select-wrap,
 .sd-header-select-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  min-height: 36px;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 0 8px 0 10px !important;
+  min-height: 36px !important;
   border-radius: var(--sd-radius-sm);
   border: 1px solid var(--sd-border);
   background: var(--sd-bg-surface);
@@ -358,11 +386,17 @@
   font-size: 0.76rem;
 }
 
+.v7-cockpit.sd-cockpit .cockpit-preferences .sd-header-select-wrap span {
+  white-space: nowrap;
+  font-size: 0.74rem;
+  color: var(--sd-text-muted);
+}
+
 .v7-cockpit.sd-cockpit .sd-header-select-wrap select {
-  min-height: 32px;
-  padding: 4px 6px;
-  border: 0;
-  background: transparent;
+  min-height: 32px !important;
+  padding: 4px 6px !important;
+  border: 0 !important;
+  background: transparent !important;
   color: var(--sd-text-primary);
   font-size: 0.8rem;
   font-weight: 500;
@@ -431,6 +465,8 @@
 }
 
 .v7-cockpit.sd-cockpit .camera-card-header {
+  position: relative;
+  z-index: 60;
   padding: 10px 14px !important;
   border-bottom: 1px solid var(--sd-border-muted);
   display: flex;
@@ -490,21 +526,25 @@
 /* Compact Overlay Controls Menu */
 .sd-overlay-menu-wrap {
   position: relative;
+  z-index: 65;
 }
 
-.sd-overlay-popover {
+.v7-cockpit.sd-cockpit .sd-overlay-popover {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: min(350px, 88vw);
-  z-index: var(--sd-z-popover);
-  background: var(--sd-bg-elevated);
-  border: 1px solid var(--sd-border-strong);
+  width: min(360px, 88vw);
+  z-index: 120;
+  background: #192431 !important;
+  border: 1px solid #3A4B5E !important;
   border-radius: var(--sd-radius-md);
   padding: 12px 14px;
-  box-shadow: var(--sd-shadow-lg);
-  display: grid;
+  box-shadow: 0 18px 44px rgba(2, 6, 12, 0.72);
+  color: var(--sd-text-primary);
+  display: grid !important;
   gap: 10px;
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .sd-overlay-popover-head {
@@ -575,7 +615,7 @@
   gap: 10px;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1120px) {
   .sd-behavior-grid-8 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -614,12 +654,18 @@
 
 .sd-behavior-tile-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--sd-text-secondary);
+}
+
+.sd-behavior-tile-top > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sd-behavior-tile-value {
@@ -660,6 +706,37 @@
   border: 1px solid var(--sd-border-muted);
   background: radial-gradient(circle at 50% 42%, #182534 0%, #0D141E 78%);
   overflow: hidden;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-top: 0;
+  padding: 6px 8px;
+  border-top: 1px solid var(--sd-border-muted);
+  overflow-x: auto;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls .hud-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.v7-cockpit.sd-cockpit .driver-head-controls .hud-mini-check {
+  gap: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sd-head3d-metrics {
