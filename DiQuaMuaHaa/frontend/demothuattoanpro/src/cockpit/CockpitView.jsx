@@ -42,6 +42,7 @@ import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
 import AIRuntimeProfilePanel from "./AIRuntimeProfilePanel.jsx";
 import GestureGuideModal from "./GestureGuideModal.jsx";
 import MobileConnectModal from "./MobileConnectModal.jsx";
+import MobileDemoPresetModal from "./MobileDemoPresetModal.jsx";
 import { AutomotiveBottomDock, AutomotiveInfotainmentCluster, AutomotiveTopBar } from "./AutomotiveDisplayMode.jsx";
 import { useVisualViewport } from "../utils/useVisualViewport.js";
 import "./v7.css";
@@ -272,6 +273,9 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [overlayMenuOpen,setOverlayMenuOpen]=useState(false);
   const [gestureGuideOpen,setGestureGuideOpen]=useState(false);
   const [mobileConnectOpen,setMobileConnectOpen]=useState(false);
+  const [mobileDemoPresetOpen,setMobileDemoPresetOpen]=useState(false);
+  const [mobilePresetBusy,setMobilePresetBusy]=useState(false);
+  const [mobilePresetMessage,setMobilePresetMessage]=useState("");
   const [automotiveMode,setAutomotiveMode]=useState(false);
   const [autoSubTab,setAutoSubTab]=useState("overview");
   const [calibrationBusy,setCalibrationBusy]=useState(false);
@@ -471,6 +475,24 @@ export default function CockpitView({ runtime, setupOnly }) {
     await runtime.resetNeutralHeadPose?.();
     setCalibrationFeedback("Đã đặt lại chuẩn góc đầu về 0° gốc của camera.");
   }
+  async function handleApplyMobileDemoPreset() {
+    if (mobilePresetBusy) return;
+    setMobilePresetBusy(true);
+    setMobilePresetMessage("");
+    try {
+      // Explicitly keeps stationaryDemo untouched — user MUST confirm PARKED_DEMO manually.
+      update({ mode: "engineering", lowPower: false });
+      const res = await runtime.runtimeProfile?.applyProfile?.("standard");
+      runtime.hand?.updateSettings?.((s) => ({ ...s, tracking: true }));
+      if (res?.ok) {
+        setMobilePresetMessage("Đã bật Standard AI Profile + Hand Tracking. Xác nhận xe dừng yên để mở bảng cử chỉ.");
+      } else {
+        setMobilePresetMessage(res?.error || "Đã chuyển chế độ Demo / kỹ thuật (Standard).");
+      }
+    } finally {
+      setMobilePresetBusy(false);
+    }
+  }
   useEffect(() => {
     if (!activeKey) return;
     setTimeline(items => [{ id: crypto.randomUUID(), time: Date.now(), signals: activeKey.split(",") }, ...items].slice(0, 8));
@@ -533,6 +555,7 @@ export default function CockpitView({ runtime, setupOnly }) {
       automotiveMode={automotiveMode}
       onToggleAutomotive={toggleAutomotiveMode}
       onOpenMobileConnect={() => setMobileConnectOpen(true)}
+      onOpenMobileDemoPreset={() => setMobileDemoPresetOpen(true)}
     />
     <div className="cockpit-body">
       {automotiveMode && (
@@ -551,13 +574,16 @@ export default function CockpitView({ runtime, setupOnly }) {
       )}
       {!automotiveMode && landscapePromptVisible && !landscapePromptDismissed && (
         <div className="sd-landscape-prompt" data-testid="landscape-automotive-prompt" role="status">
-          <span>Đã xoay ngang điện thoại — Bật <strong>Màn hình Ô tô (Automotive Display)</strong> để trình diễn rộng rãi?</span>
+          <span>Đã xoay ngang — Mở <strong>Màn hình Ô tô</strong> để xem toàn khung camera?</span>
           <div className="sd-landscape-prompt-actions">
             <button type="button" className="button-primary sd-btn-sm" onClick={() => setAutomotiveMode(true)}>
-              <MonitorSmartphone size={14} aria-hidden="true" /> Mở ngay
+              <MonitorSmartphone size={14} aria-hidden="true" /> Mở Ô tô
+            </button>
+            <button type="button" className="button-secondary sd-btn-sm" onClick={() => setMobileDemoPresetOpen(true)}>
+              Demo Di động
             </button>
             <button type="button" className="button-secondary sd-btn-sm" onClick={() => setLandscapePromptDismissed(true)}>
-              Để sau
+              Ẩn
             </button>
           </div>
         </div>
@@ -990,6 +1016,8 @@ export default function CockpitView({ runtime, setupOnly }) {
             onResetNeutralPose={handleResetNeutralPose}
             calibrationBusy={calibrationBusy}
             calibrationFeedback={calibrationFeedback}
+            onApplyMobileDemoPreset={handleApplyMobileDemoPreset}
+            mobilePresetBusy={mobilePresetBusy}
           />
         )}
 
@@ -1404,6 +1432,27 @@ export default function CockpitView({ runtime, setupOnly }) {
       {locale!=='vi' && <small className="v7-localization-note">{t('legacyCopy')}</small>}
       <GestureGuideModal open={gestureGuideOpen} onClose={() => setGestureGuideOpen(false)} />
       <MobileConnectModal open={mobileConnectOpen} onClose={() => setMobileConnectOpen(false)} />
+      <MobileDemoPresetModal
+        open={mobileDemoPresetOpen}
+        onClose={() => setMobileDemoPresetOpen(false)}
+        cameraOn={cameraOn}
+        sessionActive={sessionActive}
+        orientation={viewport.orientation}
+        activeProfile={runtime.runtimeProfile?.snapshot?.active_profile || "standard"}
+        prefs={prefs}
+        product={product}
+        demoAllowed={demoAllowed}
+        hand={runtime.hand}
+        handStatus={handStatus}
+        handContextStatus={handContextStatus}
+        presetBusy={mobilePresetBusy}
+        presetMessage={mobilePresetMessage}
+        onApplyStandardPreset={handleApplyMobileDemoPreset}
+        onOpenAutomotive={() => setAutomotiveMode(true)}
+        onCalibrateNow={handleQuickCalibrate}
+        calibrationBusy={calibrationBusy}
+        calibrationFeedback={calibrationFeedback}
+      />
     </div>
   </main>;
 }

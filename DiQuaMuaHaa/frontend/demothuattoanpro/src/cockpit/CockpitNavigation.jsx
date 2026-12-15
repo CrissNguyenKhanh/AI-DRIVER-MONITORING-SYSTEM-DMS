@@ -20,6 +20,7 @@ import {
   ScanLine,
   Settings,
   Shield,
+  SlidersHorizontal,
   UserRound,
 } from "lucide-react";
 import { useLocale } from "./useLocale.js";
@@ -83,6 +84,7 @@ export default function CockpitNavigation({
   automotiveMode = false,
   onToggleAutomotive,
   onOpenMobileConnect,
+  onOpenMobileDemoPreset,
 }) {
   const { t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -168,6 +170,18 @@ export default function CockpitNavigation({
           </div>
 
           <div className="sd-mobile-top-actions">
+            {onOpenMobileDemoPreset && (
+              <button
+                type="button"
+                className="sd-header-icon-btn sd-mobile-action-btn"
+                data-testid="mobile-demo-preset-open"
+                aria-label="Mobile Demo Preset (Standard)"
+                title="Mobile Demo Preset (Standard)"
+                onClick={onOpenMobileDemoPreset}
+              >
+                <SlidersHorizontal size={16} aria-hidden="true" />
+              </button>
+            )}
             {onToggleAutomotive && (
               <button
                 type="button"
@@ -282,6 +296,20 @@ export default function CockpitNavigation({
           }}
         >
           <div className="sd-drawer-quick-actions">
+            {onOpenMobileDemoPreset && (
+              <button
+                type="button"
+                className="button-secondary sd-drawer-quick-btn"
+                data-testid="drawer-mobile-demo-preset"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  onOpenMobileDemoPreset();
+                }}
+              >
+                <SlidersHorizontal size={16} aria-hidden="true" />
+                Mobile Demo Preset (Standard)
+              </button>
+            )}
             {onToggleAutomotive && (
               <button
                 type="button"

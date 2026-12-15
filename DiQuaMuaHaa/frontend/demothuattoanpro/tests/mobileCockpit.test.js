@@ -5,6 +5,13 @@ import path from "node:path";
 
 import { encodeQrMatrix, qrSvgPath, sanitizeMobileLaunchUrl } from "../src/utils/qrSvg.js";
 import { createCameraSession } from "../src/utils/cameraSession.js";
+import { detectViewportOrientation, isContainerFullscreenSupported } from "../src/utils/useVisualViewport.js";
+import {
+  evaluateCalibrationQuality,
+  loadCalibrationProfile,
+  saveCalibrationProfile,
+} from "../src/cockpit/calibrationWizardState.js";
+import { classifyHandGeometry } from "../src/dms/handControl.js";
 
 const srcDir = path.resolve(import.meta.dirname, "../src");
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
@@ -94,4 +101,83 @@ test("Mobile responsive navigation, Automotive Display Mode, safe-area viewport,
   assert.match(startPs1, /\[switch\]\$EnableLan/);
   assert.match(startPs1, /DMS_BIND_HOST = '127\.0\.0\.1'/);
   assert.doesNotMatch(startPs1, /CORS_ALLOWED_ORIGINS\s*=\s*['"]\*['"]/);
+});
+
+test("useVisualViewport distinguishes iPhone orientations and hides unsupported iOS container Fullscreen", () => {
+  assert.equal(detectViewportOrientation({ screen: { orientation: { type: "landscape-primary" } } }), "landscape-left");
+  assert.equal(detectViewportOrientation({ screen: { orientation: { type: "landscape-secondary" } } }), "landscape-right");
+  assert.equal(detectViewportOrientation({ orientation: -90 }), "landscape-right");
+  assert.equal(detectViewportOrientation({ orientation: 90 }), "landscape-left");
+  assert.equal(detectViewportOrientation({ orientation: 0 }), "portrait");
+
+  const fakeDoc = { fullscreenEnabled: true, documentElement: { requestFullscreen: () => Promise.resolve() } };
+  assert.equal(
+    isContainerFullscreenSupported(fakeDoc, { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)" }),
+    false,
+  );
+  assert.equal(
+    isContainerFullscreenSupported(fakeDoc, { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0" }),
+    true,
+  );
+});
+
+test("Orientation-aware calibration isolates landscape-left vs landscape-right and flags camera parallax", () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  saveCalibrationProfile("Driver_001", { neutralYawDeg: 17.7, neutralPitchDeg: 7.4 }, storage, "42", "landscape-left:640x480");
+  assert.ok(loadCalibrationProfile("Driver_001", storage, "42", "landscape-left:640x480"));
+  assert.equal(loadCalibrationProfile("Driver_001", storage, "42", "landscape-right:640x480"), null);
+  assert.equal(loadCalibrationProfile("Driver_001", storage, "42", "portrait:480x640"), null);
+
+  const gate = evaluateCalibrationQuality("neutral_pose", {
+    cameraOn: true,
+    faceState: { state: "FACE_DETECTED" },
+    attention: {
+      attention_state: "NORMAL",
+      direction: "RIGHT",
+      head_pose: { reason: "ok", confidence: 0.9, yaw: 17.7, pitch: 7.4, calibration: { source: "none" } },
+    },
+  });
+  assert.equal(gate.pass, false);
+  assert.equal(gate.reason, "camera_offset_needs_neutral");
+});
+
+test("classifyHandGeometry accepts wide-FOV mobile Open_Palm without weakening pinch or fist", () => {
+  const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8, z: 0 }));
+  // Wrist at (0.5, 0.85), palm scale (0->9) = 0.20
+  lm[0] = { x: 0.5, y: 0.85, z: 0 };
+  lm[2] = { x: 0.42, y: 0.78, z: 0 };
+  lm[3] = { x: 0.37, y: 0.72, z: 0 };
+  lm[4] = { x: 0.30, y: 0.66, z: 0 }; // thumb extended far from pinky MCP (17)
+  // Index, middle, ring extended clearly
+  lm[5] = { x: 0.44, y: 0.68, z: 0 }; lm[6] = { x: 0.43, y: 0.58, z: 0 }; lm[8] = { x: 0.42, y: 0.42, z: 0 };
+  lm[9] = { x: 0.50, y: 0.65, z: 0 }; lm[10] = { x: 0.50, y: 0.55, z: 0 }; lm[12] = { x: 0.50, y: 0.38, z: 0 };
+  lm[13] = { x: 0.56, y: 0.67, z: 0 }; lm[14] = { x: 0.57, y: 0.57, z: 0 }; lm[16] = { x: 0.58, y: 0.42, z: 0 };
+  // Pinky foreshortened (not curled, slightly below 1.12 ratio)
+  lm[17] = { x: 0.61, y: 0.70, z: 0 }; lm[18] = { x: 0.63, y: 0.62, z: 0 }; lm[20] = { x: 0.64, y: 0.59, z: 0 };
+
+  const res = classifyHandGeometry({ state: "HAND_DETECTED", hands: [{ landmarks: lm }] });
+  assert.equal(res?.label, "Open_Palm");
+  assert.ok(res.prob >= 0.85);
+});
+
+test("Automotive Display portals VirtualHandScreen above viewport and Mobile Demo Preset requires explicit PARKED_DEMO confirmation", () => {
+  const cockpit = fs.readFileSync(path.join(srcDir, "cockpit/CockpitView.jsx"), "utf8");
+  assert.match(cockpit, /createPortal/);
+  assert.match(cockpit, /virtual-hand-portal/);
+  assert.match(cockpit, /MobileDemoPresetModal/);
+  assert.match(cockpit, /applyProfile\?\.\("standard"\)/);
+
+  const css = fs.readFileSync(path.join(srcDir, "cockpit/automotiveDisplay.css"), "utf8");
+  assert.match(css, /var\(--sd-vvh,\s*100dvh\)/);
+  assert.match(css, /var\(--sd-vv-top,\s*0px\)/);
+  assert.match(css, /\.sd-virtual-hand-portal/);
+
+  const presetModal = fs.readFileSync(path.join(srcDir, "cockpit/MobileDemoPresetModal.jsx"), "utf8");
+  assert.match(presetModal, /mobile-preset-stationary-checkbox/);
+  assert.match(presetModal, /disabled=\{!demoAllowed\}/);
 });
