@@ -40,7 +40,8 @@ export function facePresence({ cameraActive, cameraReady = true, modelState, obs
 export function createFaceMeshSession({ load, create, onObservation, onState, now = () => performance.now() }) {
   let disposed = false, graph = null, initialization = null, inFlight = null, epoch = 0;
   let initialized = false;
-  let pending = null, lastVideoTime = null;
+  let pending = null;
+  const frames = createVideoFrameGate();
   const ready = () => {
     initialization ||= (async () => {
       onState("initializing");
@@ -66,10 +67,7 @@ export function createFaceMeshSession({ load, create, onObservation, onState, no
     return initialization;
   };
   async function send(video) {
-    if (disposed || inFlight || !initialized || !graph || video?.readyState < 2
-        || !(video?.videoWidth > 0 && video?.videoHeight > 0)) return false;
-    if (Number.isFinite(video.currentTime) && video.currentTime === lastVideoTime) return false;
-    lastVideoTime = video.currentTime;
+    if (disposed || inFlight || !initialized || !graph || !frames.take(video)) return false;
     pending = { capturedAt: now(), epoch, delivered: false };
     inFlight = (async () => {
       try { await graph.send({ image: video }); return true; }
@@ -82,7 +80,7 @@ export function createFaceMeshSession({ load, create, onObservation, onState, no
     })();
     try { return await inFlight; } finally { inFlight = null; }
   }
-  function reset() { epoch += 1; lastVideoTime = null; }
+  function reset() { epoch += 1; frames.reset(); }
   async function dispose() {
     disposed = true;
     reset();

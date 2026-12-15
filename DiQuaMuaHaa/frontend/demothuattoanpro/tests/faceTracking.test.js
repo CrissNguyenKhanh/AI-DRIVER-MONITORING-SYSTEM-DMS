@@ -54,6 +54,25 @@ test("one in-flight frame, capture timestamps, duplicate callbacks and reconnect
   assert.equal(states.at(-1), "ready");
 });
 
+test("FaceMesh accepts a newly presented frame when media time has not advanced", async () => {
+  let callback, sends = 0, frameCount = 10, clock = 100;
+  const observations = [];
+  const session = createFaceMeshSession({ load: async () => {}, now: () => clock,
+    create: () => ({ setOptions() {}, onResults(fn) { callback = fn; }, initialize: async () => {},
+      async send() { sends += 1; callback({ multiFaceLandmarks: [face()] }); }, close() {} }),
+    onObservation: result => observations.push(result), onState() {} });
+  await session.ready();
+  const v = video();
+  v.getVideoPlaybackQuality = () => ({ totalVideoFrames: frameCount });
+  assert.equal(await session.send(v), true);
+  assert.equal(await session.send(v), false);
+  frameCount += 1; clock += 33;
+  assert.equal(await session.send(v), true);
+  assert.equal(sends, 2);
+  assert.deepEqual(observations.map(result => result.timestampMs), [100, 133]);
+  await session.dispose();
+});
+
 test("initialization failure and missing video dimensions never submit a frame", async () => {
   const states = []; let sends = 0;
   const session = createFaceMeshSession({ load: async () => {}, create: () => ({ setOptions() {},
