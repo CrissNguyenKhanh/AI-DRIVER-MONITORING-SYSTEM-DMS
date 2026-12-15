@@ -23,7 +23,7 @@ import SessionHistoryPanel from "./SessionHistoryPanel.jsx";
 import DemoAppWorkspace from "./DemoAppWorkspace.jsx";
 import {
   Activity, AlertTriangle, ArrowRight, Camera, ChevronDown, CircleCheck, Clock3, Eye, EyeOff,
-  LogOut, Phone, Square, UserRound, Volume2,
+  LogOut, Phone, Settings, Square, UserRound, Volume2,
 } from "lucide-react";
 import CockpitNavigation from "./CockpitNavigation.jsx";
 import { useDmsSessionContext } from "../auth/DmsSessionContext.js";
@@ -37,6 +37,7 @@ import CalibrationWizard from "./CalibrationWizard.jsx";
 import ModelRegistryPanel from "./ModelRegistryPanel.jsx";
 import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
 import "./v7.css";
+import "./cockpitRedesign.css";
 const SessionReports=lazy(()=>import('./SessionReports.jsx'));
 const DriverHead3D=lazy(()=>import("../dms/DriverHead3D.jsx"));
 
@@ -185,9 +186,10 @@ export default function CockpitView({ runtime, setupOnly }) {
   const product=useProduct(),{prefs,update}=product,{t,locale,localeTag}=useLocale();
   const dmsSession = useDmsSessionContext();
   const [view,setView]=useState(setupOnly?'driver':'monitor');
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(() => (typeof window !== "undefined" ? window.innerWidth < 1400 : false));
   const [toolsOpen,setToolsOpen]=useState(false);
   const contentRef = useRef(null);
-  const monitorVisible=['monitor','driver','calibration'].includes(view),privatePreview=prefs.hidePreview || prefs.mode==='privacy';
+  const monitorVisible=['monitor','driver','calibration','handControl'].includes(view),privatePreview=prefs.hidePreview || prefs.mode==='privacy';
   const demoAllowed=demoControlsAllowed(prefs,product.stationaryDemo);
   const { flow, controller } = useDriverEntry(runtime);
   const settings = view === "driver";
@@ -299,33 +301,70 @@ export default function CockpitView({ runtime, setupOnly }) {
   function navigateView(next) {
     setView(next);
     if (next !== "driver") setReplace(false);
-    if (next === 'calibration') setToolsOpen(true);
-    if (!['monitor', 'calibration'].includes(next)) product.setStationaryDemo(false);
+    if (next === 'calibration' || next === 'handControl') setToolsOpen(true);
+    if (!['monitor', 'calibration', 'handControl'].includes(next)) product.setStationaryDemo(false);
     if (next !== view) {
       contentRef.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
   }
-  return <main className={`cockpit v7-cockpit mode-${prefs.mode}${privatePreview?' private-preview':''}${prefs.reducedMotion?' reduced-motion':''}`} data-testid="smart-cockpit" data-view={view} data-authorized={Boolean(runtime.sessionId)} lang={locale} style={{'--text-scale':prefs.textScale}}>
+  return <main className={`cockpit v7-cockpit sd-cockpit mode-${prefs.mode}${privatePreview?' private-preview':''}${prefs.reducedMotion?' reduced-motion':''}`} data-testid="smart-cockpit" data-view={view} data-authorized={Boolean(runtime.sessionId)} data-sidebar-collapsed={sidebarCollapsed} lang={locale} style={{'--text-scale':prefs.textScale}}>
     <a className="v7-skip" href="#v7-content">{t('skip')}</a>
-    <CockpitNavigation view={view} onNavigate={navigateView} restricted={prefs.mode === "driving" && cameraOn} />
+    <CockpitNavigation
+      view={view}
+      onNavigate={navigateView}
+      restricted={prefs.mode === "driving" && cameraOn}
+      collapsed={sidebarCollapsed}
+      onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+    />
     <div className="cockpit-body">
-      <header className="cockpit-header">
-        <div className="cockpit-page-title">
+      <header className="cockpit-header sd-cockpit-header">
+        <div className="cockpit-page-title sd-header-left">
           <h1>{t(view === "monitor" ? "dashboardTitle" : view === "driver" ? "manageDriver" : view)}</h1>
-          <p className="system-status" role="status" data-health={healthState}>
-            <span className={`status-dot ${backendReady ? "normal" : "unknown"}`} aria-hidden="true" />
-            {healthLabel}
-          </p>
+          <div className="sd-header-pills">
+            <span className="sd-header-pill system-status" role="status" data-health={healthState} data-tone={backendReady ? "normal" : "warning"}>
+              <span className={`status-dot ${backendReady ? "normal" : "unknown"}`} aria-hidden="true" />
+              {healthLabel}
+            </span>
+            <span className="sd-header-pill" data-tone={sessionActive ? "normal" : "unknown"}>
+              <UserRound size={13} aria-hidden="true" />
+              {driverName} · {t(driverStatus)}
+            </span>
+            <span className="sd-header-pill" data-tone={cameraOn ? "accent" : "unknown"}>
+              <Camera size={13} aria-hidden="true" />
+              {cameraStatusLabel}
+            </span>
+          </div>
         </div>
-        <div className="cockpit-preferences">
-          <label className="v7-language">{t('mode')}<select data-testid="product-mode" value={prefs.mode} onChange={e=>update({mode:e.target.value})}>
-            <option value="driving">{t('driving')}</option><option value="engineering">{t('engineering')}</option><option value="privacy">{t('privateMode')}</option>
-          </select></label>
-          <label className="v7-language">{t('language')}<select data-testid="product-language" value={locale} onChange={e=>update({locale:e.target.value})}><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="ko">한국어</option></select></label>
-          {dmsSession?.logout && <button className="button-secondary cockpit-logout" onClick={dmsSession.logout}
+        <div className="cockpit-preferences sd-header-controls">
+          <label className="v7-language sd-header-select-wrap">
+            <span>{t('mode')}</span>
+            <select data-testid="product-mode" aria-label={t('mode')} value={prefs.mode} onChange={e=>update({mode:e.target.value})}>
+              <option value="driving">{t('driving')}</option>
+              <option value="engineering">{t('engineering')}</option>
+              <option value="privacy">{t('privateMode')}</option>
+            </select>
+          </label>
+          <label className="v7-language sd-header-select-wrap">
+            <span>{t('language')}</span>
+            <select data-testid="product-language" aria-label={t('language')} value={locale} onChange={e=>update({locale:e.target.value})}>
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">English</option>
+              <option value="ko">한국어</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="button-secondary sd-header-icon-btn"
+            aria-label={t("settings")}
+            title={t("settings")}
+            onClick={() => navigateView("settings")}
+          >
+            <Settings size={17} aria-hidden="true" />
+          </button>
+          {dmsSession?.logout && <button className="button-secondary cockpit-logout sd-header-icon-btn" onClick={dmsSession.logout}
             aria-label={t(dmsSession.logoutLoading ? "loggingOutDms" : "logoutDms")} title={t("logoutDms")}
-            disabled={dmsSession.logoutLoading}><LogOut size={18} aria-hidden="true" /></button>}
+            disabled={dmsSession.logoutLoading}><LogOut size={17} aria-hidden="true" /></button>}
         </div>
       </header>
 
