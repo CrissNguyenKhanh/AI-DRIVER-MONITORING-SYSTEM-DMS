@@ -53,6 +53,8 @@ function cloneStepState(state) {
     events: state.events.map((event) => ({ ...event })),
     orchestrator: { ...state.orchestrator },
     maneuver: { ...state.maneuver },
+    roadSignals: state.roadSignals ? { ...state.roadSignals } : undefined,
+    intervention: state.intervention ? { ...state.intervention } : null,
     metrics: {
       ...state.metrics,
       collidedObstacleIds: [...state.metrics.collidedObstacleIds],
@@ -292,6 +294,36 @@ function applyScenarioEvents(state) {
           active: obstacle.active,
         });
       }
+    } else if (event.type === "OBSTACLE_DECEL") {
+      const obstacle = state.obstacles.find((item) => item.id === event.obstacleId);
+      if (obstacle) {
+        obstacle.braking = true;
+        obstacle.dynamic = true;
+        obstacle.targetSpeed = Number.isFinite(event.targetSpeed) ? Math.max(0, event.targetSpeed) : 0;
+        obstacle.deceleration = Number.isFinite(event.deceleration) ? Math.max(0.5, event.deceleration) : 6.5;
+        appendTimeline(state, "LEAD_BRAKING", `${obstacle.id} started sudden simulated braking`, {
+          obstacleId: obstacle.id,
+          targetSpeed: obstacle.targetSpeed,
+        });
+      }
+    } else if (event.type === "OBSTACLE_CROSS") {
+      const obstacle = state.obstacles.find((item) => item.id === event.obstacleId);
+      if (obstacle) {
+        obstacle.active = true;
+        obstacle.crossing = true;
+        obstacle.lateralSpeed = Number.isFinite(event.lateralSpeed) ? event.lateralSpeed : 2.1;
+        obstacle.targetX = Number.isFinite(event.targetX) ? event.targetX : 0;
+        appendTimeline(state, "PEDESTRIAN_CROSSING", `${obstacle.id} entered virtual crossing corridor`, {
+          obstacleId: obstacle.id,
+        });
+      }
+    } else if (event.type === "LANE_DRIFT") {
+      state.ego.laneDriftActive = Boolean(event.active ?? true);
+      state.ego.laneDriftTargetOffset = Number.isFinite(event.offset) ? event.offset : 1.35;
+      state.ego.laneDriftRate = Number.isFinite(event.rate) ? Math.max(0.1, event.rate) : 0.65;
+      appendTimeline(state, "LANE_DRIFT", state.ego.laneDriftActive ? "Simulated lane drift started" : "Simulated lane drift ended", {
+        active: state.ego.laneDriftActive,
+      });
     } else if (event.type === "LOCAL_ALERT") {
       state.localSession.alertCount += 1;
       appendTimeline(state, "LOCAL_ALERT", `Local simulated alert: ${event.value}`, {
@@ -311,8 +343,25 @@ function applyScenarioEvents(state) {
 function updateObstaclePositions(state, deltaSeconds) {
   for (const obstacle of state.obstacles) {
     obstacle.x = obstacleX(state, obstacle);
+    if (obstacle.active && obstacle.braking) {
+      const targetSpeed = Number.isFinite(obstacle.targetSpeed) ? obstacle.targetSpeed : 0;
+      const decel = Number.isFinite(obstacle.deceleration) ? obstacle.deceleration : 6.5;
+      obstacle.speed = Math.max(targetSpeed, obstacle.speed - decel * deltaSeconds);
+      if (obstacle.speed <= targetSpeed + EPSILON) {
+        obstacle.speed = targetSpeed;
+      }
+    }
     if (obstacle.active && obstacle.dynamic) {
       obstacle.s += obstacle.speed * deltaSeconds;
+    }
+    if (obstacle.active && obstacle.crossing && Number.isFinite(obstacle.targetX)) {
+      const diff = obstacle.targetX - obstacle.x;
+      const step = Math.abs(obstacle.lateralSpeed || 2.0) * deltaSeconds;
+      if (Math.abs(diff) <= step) {
+        obstacle.x = obstacle.targetX;
+      } else {
+        obstacle.x += Math.sign(diff) * step;
+      }
     }
   }
 }
@@ -506,6 +555,38 @@ function updateLateralMotion(state) {
       MANEUVER_PHASES.ABORTING,
     ].includes(state.maneuver.phase)
   ) {
+    const center = state.road.laneCenters[state.ego.currentLane] ?? 0;
+    const laneCenterAssist = state.intervention?.mode === "LANE_CENTER_ASSIST";
+    if (laneCenterAssist || (!state.ego.laneDriftActive && Math.abs(state.ego.x - center) > EPSILON)) {
+      const step = 1.15 * state.config.fixedTimeStep;
+      const diff = center - state.ego.x;
+      const previousX = state.ego.x;
+      state.ego.x = Math.abs(diff) <= step ? center : state.ego.x + Math.sign(diff) * step;
+      state.ego.heading = Math.atan2(
+        state.ego.x - previousX,
+        Math.max(0.001, Math.max(state.ego.speed, 1) * state.config.fixedTimeStep),
+      );
+      if (Math.abs(state.ego.x - center) <= 0.12) {
+        state.ego.laneDriftActive = false;
+      }
+      return;
+    }
+    if (state.ego.laneDriftActive && state.ego.speed > state.config.stoppedSpeed) {
+      const targetX = clamp(
+        center + (state.ego.laneDriftTargetOffset || 1.35),
+        state.road.minX + state.ego.width / 2,
+        state.road.maxX - state.ego.width / 2,
+      );
+      const step = (state.ego.laneDriftRate || 0.65) * state.config.fixedTimeStep;
+      const diff = targetX - state.ego.x;
+      const previousX = state.ego.x;
+      state.ego.x = Math.abs(diff) <= step ? targetX : state.ego.x + Math.sign(diff) * step;
+      state.ego.heading = Math.atan2(
+        state.ego.x - previousX,
+        Math.max(0.001, state.ego.speed * state.config.fixedTimeStep),
+      );
+      return;
+    }
     state.ego.heading = 0;
     return;
   }
@@ -579,6 +660,34 @@ function nearestRelevantFrontGap(state) {
 
 function desiredAcceleration(state, policy, hazard) {
   const phase = state.maneuver.phase;
+  if (state.intervention?.mode === "EMERGENCY_STOP") {
+    if (state.ego.speed <= state.config.stoppedSpeed) return 0;
+    const gap = nearestRelevantFrontGap(state);
+    const usableGap = Math.max(0.5, gap - state.config.stopBuffer);
+    const requiredBrake = Number.isFinite(gap)
+      ? (state.ego.speed * state.ego.speed) / (2 * usableGap)
+      : state.config.comfortableBrake + 1.5;
+    return -clamp(
+      Math.max(state.config.comfortableBrake + 1.2, requiredBrake),
+      0,
+      state.config.maximumBrake,
+    );
+  }
+  if (state.intervention?.mode === "HOLD_STOP") {
+    return state.ego.speed > state.config.stoppedSpeed ? -state.config.comfortableBrake : 0;
+  }
+  if (state.intervention?.mode === "CONTROLLED_SLOWDOWN" || state.intervention?.mode === "LANE_CENTER_ASSIST") {
+    const targetSpeed = Number.isFinite(state.intervention.targetSpeed)
+      ? Math.max(0, state.intervention.targetSpeed)
+      : state.config.cruiseSpeed * 0.45;
+    if (state.ego.speed > targetSpeed + 0.15) {
+      return -state.config.comfortableBrake;
+    }
+    if (state.intervention.holdUntilRecovered && state.ego.speed < targetSpeed) {
+      return 0;
+    }
+    return clamp((targetSpeed - state.ego.speed) * 0.6, -state.config.comfortableBrake, state.config.maximumAcceleration * 0.5);
+  }
   if ([MANEUVER_PHASES.STOPPING, MANEUVER_PHASES.ABORTING].includes(phase)) {
     const gap = nearestRelevantFrontGap(state);
     const usableGap = Math.max(0.5, gap - state.config.stopBuffer);
@@ -678,7 +787,15 @@ export function createInitialSimulationState(
   scenarioId = "S01",
   options = {},
 ) {
-  const scenario = createScenario(scenarioId, options.seed);
+  const scenario = options.customScenario
+    ? {
+        ...JSON.parse(JSON.stringify(options.customScenario)),
+        seed: Number.isFinite(options.seed) ? (options.seed >>> 0) : 20261105,
+        initialSpeed: Number.isFinite(options.customScenario.initialSpeed)
+          ? options.customScenario.initialSpeed
+          : 18,
+      }
+    : createScenario(scenarioId, options.seed);
   const config = { ...DEFAULT_SIMULATION_CONFIG, ...(options.config || {}) };
   validateConfig(config);
   const centers = laneCenters(config.laneCount, config.laneWidth);
@@ -741,9 +858,16 @@ export function createInitialSimulationState(
     },
     obstacles: scenario.obstacles.map((obstacle) => ({
       ...obstacle,
-      x: centers[obstacle.lane],
+      x: Number.isFinite(obstacle.x) ? obstacle.x : centers[obstacle.lane],
     })),
     events: scenario.events.map((event) => ({ ...event, applied: false })),
+    intervention: null,
+    roadSignals: {
+      leadVehicleBraking: false,
+      pedestrianInCorridor: false,
+      laneDeparture: false,
+      laneOffsetMeters: 0,
+    },
     orchestrator: {
       mode: ASSISTANCE_MODES.MANUAL_SIMULATED,
       decision: ADAS_DECISIONS.KEEP_LANE,
@@ -821,6 +945,34 @@ export function stepSimulation(state) {
     : 0;
 
   const hazard = frontHazards(next)[0] || null;
+  const currentCenterX = next.road.laneCenters[next.ego.currentLane] ?? 0;
+  const laneOffsetMeters = round(next.ego.x - currentCenterX, 3);
+  const inIntentionalLaneChange = [
+    MANEUVER_PHASES.LANE_CHANGE,
+    MANEUVER_PHASES.RECOVERY,
+    MANEUVER_PHASES.ABORTING,
+  ].includes(next.maneuver.phase);
+  const laneDeparture = !inIntentionalLaneChange && Math.abs(laneOffsetMeters) >= 0.72;
+  const leadVehicleBraking = activeObstacles(next).some(
+    (obstacle) =>
+      obstacle.braking &&
+      obstacle.s > next.ego.s &&
+      obstacle.s - next.ego.s <= next.config.hazardDistance + 25 &&
+      Math.abs(obstacleX(next, obstacle) - next.ego.x) <= (obstacle.width + next.ego.width) / 2 + 0.6,
+  );
+  const pedestrianInCorridor = activeObstacles(next).some(
+    (obstacle) =>
+      obstacle.kind === "pedestrian" &&
+      obstacle.s > next.ego.s &&
+      obstacle.s - next.ego.s <= next.config.hazardDistance + 18 &&
+      Math.abs(obstacleX(next, obstacle) - next.ego.x) <= next.road.laneWidth * 0.85,
+  );
+  next.roadSignals = {
+    leadVehicleBraking,
+    pedestrianInCorridor,
+    laneDeparture,
+    laneOffsetMeters,
+  };
   next.risk = {
     level: hazard
       ? hazard.timeToCollision <= next.config.emergencyTtc
@@ -996,6 +1148,14 @@ export class SimulationController {
 
   setDriverState(driverState) {
     this.state = updateSimulationInput(this.state, { driverState });
+    return this.state;
+  }
+
+  setExternalIntervention(intervention) {
+    this.state = {
+      ...this.state,
+      intervention: intervention ? { ...intervention } : null,
+    };
     return this.state;
   }
 }

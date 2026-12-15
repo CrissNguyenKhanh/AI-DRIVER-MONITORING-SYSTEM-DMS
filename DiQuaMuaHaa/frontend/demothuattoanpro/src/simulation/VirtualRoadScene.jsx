@@ -95,7 +95,38 @@ function createVehicle(color, variant = "sedan") {
   return group;
 }
 
+function createPedestrianMesh() {
+  const group = new THREE.Group();
+  const vestMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xca8a04,
+    emissiveIntensity: 0.45,
+    roughness: 0.5,
+  });
+  const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.28), vestMaterial);
+  torso.position.y = 1.08;
+  torso.castShadow = true;
+  group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skinMaterial);
+  head.position.y = 1.56;
+  head.castShadow = true;
+  group.add(head);
+  for (const lx of [-0.12, 0.12]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.18), darkMaterial);
+    leg.position.set(lx, 0.36, 0);
+    leg.castShadow = true;
+    group.add(leg);
+  }
+  group.userData = { isPedestrian: true };
+  return group;
+}
+
 function createObstacleMesh(obstacle) {
+  if (obstacle.kind === "pedestrian") {
+    return createPedestrianMesh();
+  }
   if (obstacle.kind === "vehicle" || obstacle.type === "vehicle") {
     const variants = ["sedan", "compact", "van"];
     const variant = variants[Math.abs(String(obstacle.id).length) % variants.length];
@@ -294,6 +325,7 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
       const width = mount.clientWidth;
       const height = mount.clientHeight;
       if (width < 1 || height < 1) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 1.75));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -346,6 +378,12 @@ export default function VirtualRoadScene({ snapshot, cameraMode, onCanvasReady, 
         mesh.rotation.y = curveHeading(z, currentAmplitude);
         mesh.visible = obstacle.active !== false;
         mesh.userData.wheels?.forEach((wheel) => { wheel.rotation.x -= Number(obstacle.speed || 0) * delta / 0.35; });
+        if (mesh.userData.brakeLights) {
+          const obsBraking = Boolean(obstacle.braking);
+          mesh.userData.brakeLights.forEach((light) => {
+            light.material.emissiveIntensity = obsBraking ? 4.8 : 0.6;
+          });
+        }
       }
       for (const [id, mesh] of obstacleMeshes) {
         if (!activeIds.has(id)) {
