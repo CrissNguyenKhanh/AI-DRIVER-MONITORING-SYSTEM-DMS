@@ -4,7 +4,7 @@ export class AudioAlertController {
   constructor({onState=()=>{},createContext=()=>new (window.AudioContext||window.webkitAudioContext)(),
     timers=globalThis,vibration=globalThis.navigator,speech=new LocalAlertSpeech()}={}) {
     Object.assign(this,{onState,createContext,timers,vibration});this.context=null;this.kind=null;
-    this.interval=null;this.vibrateInterval=null;this.delays=new Set();this.state="UNINITIALIZED";
+    this.interval=null;this.vibrateInterval=null;this.delays=new Set();this.state="UNINITIALIZED";this.vibrating=false;
     this.track=()=>this.setState(this.context?.state?.toUpperCase()||"UNAVAILABLE");
     this.speech=speech;this.preferences={volume:.5,muted:false,voice:false,locale:'vi'};
   }
@@ -48,14 +48,22 @@ export class AudioAlertController {
     if(this.preferences.voice)this.speech.speak(kind,this.preferences);
     const high=["high_risk","drowsy"].includes(kind),first=high?1040:820,second=high?760:620;
     this.pair(first,second);this.interval=this.timers.setInterval(()=>this.pair(first,second),high?720:1050);
-    try{this.vibration?.vibrate?.([300,150,300]);}catch{/* optional browser capability */}
+    try{if(this.canVibrate()){this.vibration.vibrate([300,150,300]);this.vibrating=true;}}catch{/* optional browser capability */}
+  }
+  canVibrate(){
+    if(typeof this.vibration?.vibrate!=="function")return false;
+    if(this.vibration.userActivation)return this.vibration.userActivation.hasBeenActive===true;
+    return true;
   }
   stop(){
     this.speech.cancel();
     this.kind=null;
     if(this.interval!==null)this.timers.clearInterval(this.interval);this.interval=null;
     for(const id of this.delays)this.timers.clearTimeout(id);this.delays.clear();
-    try{this.vibration?.vibrate?.(0);}catch{/* optional browser capability */}
+    if(this.vibrating){
+      this.vibrating=false;
+      try{if(this.canVibrate())this.vibration.vibrate(0);}catch{/* optional browser capability */}
+    }
   }
   dispose(){this.stop();const ctx=this.context;this.context=null;ctx?.removeEventListener?.("statechange",this.track);void ctx?.close?.().catch?.(()=>{});}
 }

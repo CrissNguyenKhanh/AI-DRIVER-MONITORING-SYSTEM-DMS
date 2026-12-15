@@ -19,6 +19,10 @@ export function diagnosticSnapshot({ face = {}, observation = {}, processedFps, 
       compatibility: known(value.compatibility?.status, ["VERSION_MISMATCH", "LOADED", "LOAD_FAILED", "NOT_CHECKED"]) } : null;
   }
   return { timestamp_ms: number(nowMs),
+    frame_id: number(observation.frameId),
+    evidence_timestamp_ms: number(observation.timestampMs ?? observation.observedAtMs),
+    evidence_age_ms: number(metrics.transport?.observation_age_ms),
+    attention_state: known(metrics.attention_state, ["NORMAL", "DISTRACTED", "DROWSY", "HIGH_RISK", "UNKNOWN"]),
     face_state: known(face.state, ["FACE_DETECTED", "NO_FACE", "FACE_PARTIAL", "FACE_UNRELIABLE", "CAMERA_UNAVAILABLE", "MODEL_UNAVAILABLE"]),
     face_reason: known(face.reason, REASONS), face_tracking_confidence: number(observation.trackingConfidence),
     camera_fps: null, processed_fps: number(processedFps), mediapipe_latency_ms: number(observation.latencyMs),

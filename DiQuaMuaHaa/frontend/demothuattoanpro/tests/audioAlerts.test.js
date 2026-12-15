@@ -20,3 +20,25 @@ test("autoplay rejection remains suspended and unavailable audio is explicit",as
   const absent=new AudioAlertController({createContext:()=>{throw Error("missing");}});
   assert.equal(await absent.unlock(),"UNAVAILABLE");
 });
+test("stop() never triggers navigator.vibrate before user activation or when idle (BUG-011)",async()=>{
+  const calls=[];
+  const vibration={userActivation:{hasBeenActive:false},vibrate:(p)=>calls.push(p)};
+  const timers={setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  const ctx={state:"running",currentTime:0,destination:{},resume:async()=>{},
+    createOscillator:()=>({connect(){},frequency:{setValueAtTime(){}},start(){},stop(){}}),
+    createGain:()=>({connect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}}),close:async()=>{}};
+  const audio=new AudioAlertController({createContext:()=>ctx,vibration,timers});
+  await audio.unlock();
+  audio.stop();
+  audio.sync(null);
+  audio.sync("drowsy");
+  audio.stop();
+  assert.deepEqual(calls,[]);
+  vibration.userActivation.hasBeenActive=true;
+  audio.sync("drowsy");
+  audio.stop();
+  assert.deepEqual(calls,[[300,150,300],0]);
+  audio.stop();
+  assert.equal(calls.length,2);
+  audio.dispose();
+});
