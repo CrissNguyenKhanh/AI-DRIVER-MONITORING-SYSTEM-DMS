@@ -4,6 +4,8 @@ import { dmsAuthHeaders } from "../utils/authApi.js";
 import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
 import { captureEyeCrops } from "../dms/eyeCrops.js";
 import { captureYawningFrame } from "../dms/yawningFrame.js";
+import StatusBadge from "../design-system/StatusBadge.jsx";
+import { AlertBanner } from "../design-system/Primitives.jsx";
 
 const AI_TEST_MODELS = Object.freeze([
   {
@@ -356,17 +358,70 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
       )}
 
       {registry?.phone_stage2?.provenance?.stage1_duplicate_detected && (
-        <div className="aitc-blocker-banner" role="status">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <div>
-            <strong>Phone V2 Stage 2 Provenance Guard: STAGE 1 DUPLICATE BLOCKED</strong>
-            <p>
-              File <code>Phone_V2_Stage2/models/best.pt</code> trùng SHA-256 với Stage 1 (20 epochs).
-              Hệ thống chặn giả mạo Stage 2; bạn có thể kiểm thử <strong>Phone V2 Stage 1 ONNX (960×960)</strong> trực tiếp ở thẻ Phone Detection bên dưới.
-            </p>
-          </div>
-        </div>
+        <AlertBanner
+          tone="warning"
+          title="Phone V2 Stage 2 Provenance Guard: Đã chặn bản sao Stage 1"
+          description="File trong Phone_V2_Stage2 trùng SHA-256 với Stage 1 (20 epochs). Hệ thống chặn gắn nhãn giả Stage 2; bạn vẫn có thể kiểm thử Phone V2 Stage 1 ONNX (960×960)."
+        />
       )}
+
+      {/* Dedicated Phone Model Comparison Matrix (Real Registry + Verified Provenance Only) */}
+      <section className="sd-phone-compare-card" data-testid="phone-model-comparison" aria-label="So sánh mô hình nhận diện điện thoại">
+        <div className="sd-section-head">
+          <span className="sd-section-title">
+            <Smartphone size={15} aria-hidden="true" />
+            So sánh mô hình Điện thoại (V1 vs V2 Stage 1 vs V2 Stage 2)
+          </span>
+          <StatusBadge status="SHADOW" label="Holdout độc lập: PENDING" size="sm" />
+        </div>
+        <div className="sd-phone-compare-grid">
+          <article className="sd-phone-model-box">
+            <div className="sd-section-head">
+              <strong style={{ fontSize: "0.84rem" }}>Phone YOLO V1 ONNX</strong>
+              <StatusBadge status={registry?.models?.phone_yolo_v1_onnx?.load_status || "UNKNOWN"} label="Active Baseline" size="sm" />
+            </div>
+            <dl>
+              <div><dt>Độ phân giải</dt><dd>640×640 (Baseline)</dd></div>
+              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_yolo_v1_onnx?.load_status || "UNKNOWN"}</dd></div>
+              <div><dt>Latency trung bình</dt><dd>{formatMs(registry?.models?.phone_yolo_v1_onnx?.mean_latency_ms)}</dd></div>
+              <div><dt>Quyền cảnh báo</dt><dd>Visibility-only (không tự báo động)</dd></div>
+            </dl>
+          </article>
+
+          <article className="sd-phone-model-box">
+            <div className="sd-section-head">
+              <strong style={{ fontSize: "0.84rem" }}>Phone V2 Stage 1 ONNX</strong>
+              <StatusBadge status={registry?.models?.phone_v2_stage1_onnx?.load_status || "SHADOW"} label="Shadow (20 ep)" size="sm" />
+            </div>
+            <dl>
+              <div><dt>Kiến trúc / Res</dt><dd>YOLO11s · 960×960</dd></div>
+              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage1_onnx?.load_status || "SHADOW"}</dd></div>
+              <div><dt>Latency trung bình</dt><dd>{formatMs(registry?.models?.phone_v2_stage1_onnx?.mean_latency_ms)}</dd></div>
+              <div><dt>Promotion Gate</dt><dd>{registry?.models?.phone_v2_stage1_onnx?.promotion_gate || "SHADOW_ONLY"}</dd></div>
+            </dl>
+          </article>
+
+          <article className="sd-phone-model-box">
+            <div className="sd-section-head">
+              <strong style={{ fontSize: "0.84rem" }}>Phone V2 Stage 2 ONNX</strong>
+              <StatusBadge
+                status={registry?.models?.phone_v2_stage2_onnx?.load_status || "SHADOW"}
+                label="Shadow (30 ep)"
+                size="sm"
+              />
+            </div>
+            <dl>
+              <div><dt>Reference / Exp</dt><dd>960×960 (Ref) · 640×640 (Exp)</dd></div>
+              <div><dt>Trạng thái runtime</dt><dd>{registry?.models?.phone_v2_stage2_onnx?.load_status || "UNKNOWN"}</dd></div>
+              <div><dt>Training-fit 200 HN</dt><dd>0% FP (chỉ trên tập train)</dd></div>
+              <div><dt>Independent Holdout</dt><dd>PENDING · chưa cấp quyền cảnh báo</dd></div>
+            </dl>
+          </article>
+        </div>
+        <small style={{ color: "var(--sd-text-muted)", fontSize: "0.74rem", lineHeight: 1.45 }}>
+          Lưu ý minh bạch: Kết quả 0% FP trên 200 ảnh hard negatives chỉ phản ánh mức học trên dữ liệu huấn luyện (training-set fit), <strong>không</strong> phải bằng chứng tổng quát hóa. Stage 2 chỉ được xem xét nâng cấp sau khi vượt qua tập holdout độc lập và kiểm thử webcam thực tế.
+        </small>
+      </section>
 
       <div className="aitc-grid">
         {AI_TEST_MODELS.map((item) => {
@@ -400,12 +455,19 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
               </header>
 
               <div className="aitc-badges">
-                <span className="hud-mini-tag">v{data?.version || regEntry?.version || "1.0.0"}</span>
-                <span className={`hud-mini-tag ${regEntry?.load_status === "READY" ? "is-on" : ""}`}>
-                  {data?.runtime_status || regEntry?.load_status || "UNKNOWN"}
-                </span>
-                <span className="hud-mini-tag">{data?.validation_status || regEntry?.evaluation_status || "UNVERIFIED"}</span>
-                <span className="hud-mini-tag">Alerts: OFF</span>
+                <StatusBadge status="ACTIVE" label={`v${data?.version || regEntry?.version || "1.0.0"}`} size="sm" showIcon={false} />
+                <StatusBadge
+                  status={data?.runtime_status || regEntry?.load_status || "UNKNOWN"}
+                  label={data?.runtime_status || regEntry?.load_status || "UNKNOWN"}
+                  size="sm"
+                />
+                <StatusBadge
+                  status="UNVERIFIED"
+                  label={data?.validation_status || regEntry?.evaluation_status || "UNVERIFIED"}
+                  size="sm"
+                  showIcon={false}
+                />
+                <StatusBadge status="SHADOW" label="Alerts: OFF" size="sm" showIcon={false} />
               </div>
 
               <dl className="aitc-metrics">

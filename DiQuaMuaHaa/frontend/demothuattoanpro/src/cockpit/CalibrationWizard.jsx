@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Crosshair, RefreshCw, SkipForward, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Crosshair, RefreshCw, ShieldCheck, SkipForward, XCircle } from "lucide-react";
+import StatusBadge from "../design-system/StatusBadge.jsx";
+import { AlertBanner, ProgressIndicator } from "../design-system/Primitives.jsx";
 import {
   CALIBRATION_STEPS,
   clearCalibrationProfile,
@@ -162,21 +164,41 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
       : Math.round(((stepIndex + samples / Math.max(1, currentStep.requiredSamples)) / CALIBRATION_STEPS.length) * 100);
   const remainingSec = Math.max(0, Math.ceil((currentStep.timeoutMs - elapsedMs) / 1000));
 
+  const statusLabelMap = {
+    IDLE: "Sẵn sàng hiệu chuẩn",
+    RUNNING: "Đang thu mẫu",
+    COMPLETED: "Đã hoàn tất",
+    BLOCKED: "Tạm chặn chất lượng",
+    TIMEOUT: "Hết thời gian bước",
+    CANCELLED: "Đã hủy",
+  };
+
   return (
     <section className="cockpit-card calibration-wizard" data-testid="calibration-wizard" aria-label="Hiệu chuẩn tài xế">
       <header className="cal-wiz-header">
         <div>
-          <span className="hud-eyebrow">ADAPTIVE DRIVER CALIBRATION</span>
-          <h2>Hiệu chuẩn thích ứng đa bước</h2>
+          <span className="sd-page-header-kicker">HIỆU CHUẨN THÍCH ỨNG CÁ NHÂN · DRIVER + SESSION ISOLATED</span>
+          <h2>Hiệu chuẩn tài xế đa bước</h2>
         </div>
-        <span className={`hud-pill ${status === "COMPLETED" ? "is-ok" : status === "BLOCKED" || status === "TIMEOUT" ? "is-warn" : ""}`}>
-          {status} · {totalPct}%
-        </span>
+        <StatusBadge
+          status={
+            status === "COMPLETED"
+              ? "NORMAL"
+              : status === "RUNNING"
+                ? "ACTIVE"
+                : status === "BLOCKED" || status === "TIMEOUT"
+                  ? "WARNING"
+                  : "STANDBY"
+          }
+          label={`${statusLabelMap[status] || status} · ${totalPct}%`}
+        />
       </header>
 
-      <div className="cal-wiz-progress" aria-hidden="true">
-        <div style={{ width: `${totalPct}%` }} />
-      </div>
+      <ProgressIndicator
+        label={`Tiến độ hiệu chuẩn (${Math.min(stepIndex + 1, CALIBRATION_STEPS.length)}/${CALIBRATION_STEPS.length} bước)`}
+        value={totalPct}
+        tone={status === "COMPLETED" ? "normal" : status === "BLOCKED" || status === "TIMEOUT" ? "warning" : "accent"}
+      />
 
       <ol className="cal-wiz-steps">
         {CALIBRATION_STEPS.map((step, idx) => {
@@ -196,17 +218,55 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
 
       <div className="cal-wiz-body" role="status">
         {status === "BLOCKED" || status === "TIMEOUT" ? (
-          <p className="cal-wiz-alert"><AlertTriangle size={16} aria-hidden="true" /> {feedback}</p>
+          <AlertBanner
+            tone="warning"
+            title={status === "BLOCKED" ? "Hiệu chuẩn tạm dừng để bảo đảm an toàn" : "Bước hiệu chuẩn đã quá thời gian"}
+            description={feedback}
+          />
         ) : (
-          <p>{status === "RUNNING" ? `${currentStep.title}: ${feedback}` : feedback}</p>
+          <p style={{ margin: 0, color: "var(--sd-text-primary)", fontSize: "0.88rem" }}>
+            {status === "RUNNING" ? (
+              <><strong>{currentStep.title}:</strong> {feedback}</>
+            ) : (
+              feedback
+            )}
+          </p>
+        )}
+        {!cameraOn && status !== "COMPLETED" && (
+          <p className="cal-wiz-alert" style={{ marginTop: 8, fontSize: "0.8rem" }}>
+            <AlertTriangle size={15} aria-hidden="true" /> Camera chưa bật — hãy bật camera và giữ khuôn mặt rõ, đủ sáng, mắt mở tự nhiên trước khi bắt đầu.
+          </p>
         )}
         {status === "RUNNING" && (
-          <div className="cal-wiz-meta">
+          <div className="cal-wiz-meta sd-tabular">
             <span>Mẫu đạt chất lượng: <b>{samples}/{currentStep.requiredSamples}</b></span>
             <span>Thời gian còn lại: <b>{remainingSec}s</b></span>
-            <span>EAR Baseline: <b>{runtime.attention?.eye_calibration_quality || "COLLECTING"}</b></span>
+            <span>Chuẩn EAR: <b>{runtime.attention?.eye_calibration_quality || "ĐANG THU MẪU"}</b></span>
           </div>
         )}
+      </div>
+
+      {/* Clear Vietnamese prerequisites checklist so driver immediately sees blocking conditions */}
+      <div className="sd-grid-3" style={{ gap: 8 }}>
+        <div className="sd-metric" style={{ padding: "8px 10px" }}>
+          <span className="sd-metric-label">Khuôn mặt &amp; Ánh sáng</span>
+          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: cameraOn && runtime.faceState?.state === "FACE_DETECTED" ? "var(--sd-normal)" : "var(--sd-warning)" }}>
+            {!cameraOn ? "Camera chưa bật" : runtime.faceState?.state === "FACE_DETECTED" ? "Khuôn mặt rõ trong khung" : "Khuôn mặt chưa rõ / thiếu sáng"}
+          </span>
+        </div>
+        <div className="sd-metric" style={{ padding: "8px 10px" }}>
+          <span className="sd-metric-label">Hướng đầu &amp; Mắt</span>
+          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: runtime.attention?.direction === "FORWARD" && runtime.attention?.eye_state === "OPEN" ? "var(--sd-normal)" : "var(--sd-text-secondary)" }}>
+            {runtime.attention?.direction === "FORWARD" ? "Hướng đầu ổn định" : "Hướng đầu chưa ổn định"} · {runtime.attention?.eye_state === "OPEN" ? "Mắt mở rõ" : "Mắt chưa được nhận diện"}
+          </span>
+        </div>
+        <div className="sd-metric" style={{ padding: "8px 10px" }}>
+          <span className="sd-metric-label">Phạm vi phiên</span>
+          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: sessionScope ? "var(--sd-accent)" : "var(--sd-text-secondary)" }}>
+            <ShieldCheck size={13} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+            {sessionScope ? `Phiên #${sessionScope}` : "Phiên dự bị (chưa xác minh)"}
+          </span>
+        </div>
       </div>
 
       <div className="cal-wiz-actions">
