@@ -1,5 +1,22 @@
 const angle = (value) => (Number.isFinite(value) ? `${value.toFixed(1)}°` : "—");
 
+const GAZE_CAL_STEP_VI = Object.freeze({
+  FORWARD: { label: "Nhìn thẳng (Camera)", guide: "Giữ đầu thẳng và nhìn vào ống kính webcam ~2 giây.", pos: { left: "50%", top: "50%" } },
+  LEFT: { label: "Nhìn trái", guide: "Giữ đầu thẳng, liếc mắt sang mép trái màn hình ~2 giây.", pos: { left: "14%", top: "50%" } },
+  RIGHT: { label: "Nhìn phải", guide: "Giữ đầu thẳng, liếc mắt sang mép phải màn hình ~2 giây.", pos: { left: "86%", top: "50%" } },
+  UP: { label: "Nhìn lên", guide: "Giữ đầu thẳng, liếc mắt lên mép trên ~2 giây.", pos: { left: "50%", top: "18%" } },
+  DOWN: { label: "Nhìn xuống", guide: "Giữ đầu thẳng, nhìn xuống bảng đồng hồ phía dưới ~2 giây.", pos: { left: "50%", top: "82%" } },
+  PHONE_REFERENCE: { label: "Vị trí điện thoại", guide: "Nhìn về vị trí thường đặt điện thoại ~2 giây (tham chiếu 2D).", pos: { left: "78%", top: "78%" } },
+});
+
+const GAZE_CAL_FEEDBACK_VI = Object.freeze({
+  NOISY_KEEP_STILL: "Dao động cao — giữ đầu và mắt thật yên rồi thử lại.",
+  WAIT_FOR_VALID_GAZE: "Chờ L2CS-Net nhận hướng nhìn hợp lệ (mặt rõ, đủ sáng).",
+  KEEP_LOOKING: "Đang thu mẫu hợp lệ — giữ nguyên ánh mắt tại chấm đích.",
+  COLLECTED: "Đã ghi nhận hướng này — chuyển sang hướng tiếp theo.",
+  CALIBRATED_REFERENCE_ONLY: "Hoàn tất 6 hướng tham chiếu (tương đối camera, chưa chứng minh 3D).",
+});
+
 export default function GazePanel({ gaze, cameraOn, blocked = false }) {
   if (!gaze) return null;
   const update = (key, value) => gaze.updateSettings((s) => ({ ...s, [key]: value }));
@@ -127,13 +144,48 @@ export default function GazePanel({ gaze, cameraOn, blocked = false }) {
             data-completed={calibration.completed}
             data-collecting={String(calibration.collecting)}
           >
-            <p>
-              Calibration {calibration.completed}/{calibration.total}: <b>{calibration.step}</b>
-            </p>
-            <p>
-              {calibration.quality} · {calibration.feedback} · {calibration.samples} mẫu ·{" "}
-              {calibration.collecting ? "Giữ mắt tại hướng được yêu cầu" : "Chọn Thu mẫu để bắt đầu bước"}
-            </p>
+            {(() => {
+              const info = GAZE_CAL_STEP_VI[calibration.step];
+              return (
+                <>
+                  <p>
+                    Hiệu chuẩn hướng nhìn {calibration.completed}/{calibration.total}: <b>{info ? `${info.label} (${calibration.step})` : calibration.step}</b>
+                  </p>
+                  {info && !calibration.complete && (
+                    <div
+                      style={{
+                        position: "relative",
+                        height: 68,
+                        margin: "6px 0",
+                        borderRadius: 8,
+                        border: "1px dashed rgba(85, 214, 190, 0.35)",
+                        background: "rgba(11, 16, 24, 0.72)",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          left: info.pos.left,
+                          top: info.pos.top,
+                          transform: "translate(-50%, -50%)",
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: calibration.collecting ? "#34d399" : "#55d6be",
+                          boxShadow: "0 0 12px rgba(85, 214, 190, 0.7)",
+                        }}
+                      />
+                    </div>
+                  )}
+                  <p>
+                    {calibration.quality} · {GAZE_CAL_FEEDBACK_VI[calibration.feedback] || calibration.feedback} · {calibration.samples} mẫu
+                  </p>
+                  {info && !calibration.complete && (
+                    <p className="vision-panel-note" style={{ marginTop: 2 }}>{info.guide}</p>
+                  )}
+                </>
+              );
+            })()}
             <div className="vision-panel-actions">
               <button
                 data-testid="gaze-collect"
@@ -149,7 +201,7 @@ export default function GazePanel({ gaze, cameraOn, blocked = false }) {
               </button>
             </div>
             <p className="vision-panel-note">
-              Nhìn FORWARD → LEFT → RIGHT → UP → DOWN → vị trí điện thoại. Mỗi bước ≥1,8s; lưu tạm theo camera và phiên. Tham chiếu này chưa xác nhận gaze-to-phone.
+              Thứ tự 6 hướng: Thẳng → Trái → Phải → Lên → Xuống → Vị trí điện thoại (mỗi bước giữ yên ≥1,8s, giữ đầu thẳng). Hiệu chuẩn lại khi đổi ghế, góc camera hoặc tài xế.
             </p>
           </div>
         )}

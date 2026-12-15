@@ -5,6 +5,7 @@ import { createDriverFlow, backendExpiry } from "./driverFlow.js";
 import { captureFreshFrames, QUALITY_MESSAGES } from "./capture.js";
 import { alertSignalMessage, attentionPresentation, cockpitLifecycle, pendingMonitorPresentation, systemHealthState } from "./cockpitState.js";
 import { requestIdentityJson } from "../utils/identityEnrollmentApi.js";
+import { dmsAuthHeaders } from "../utils/authApi.js";
 import "./cockpit.css";
 import "./restoration.css";
 import VisionOverlay from "../dms/VisionOverlay.jsx";
@@ -37,6 +38,7 @@ import StatusBadge from "../design-system/StatusBadge.jsx";
 import CalibrationWizard from "./CalibrationWizard.jsx";
 import ModelRegistryPanel from "./ModelRegistryPanel.jsx";
 import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
+import AIRuntimeProfilePanel from "./AIRuntimeProfilePanel.jsx";
 import GestureGuideModal from "./GestureGuideModal.jsx";
 import "./v7.css";
 import "./cockpitRedesign.css";
@@ -62,6 +64,37 @@ const PHONE_CANDIDATE_LABELS = {
 };
 const finite = (value, suffix = "") => Number.isFinite(value) ? `${value.toFixed(2)}${suffix}` : "—";
 const EYE_LABELS = { OPEN: "Mở", PARTIAL: "Lim dim", CLOSED: "Nhắm", UNKNOWN: "Chưa xác định" };
+const PHONE_INTEL_STATE_VI = {
+  NO_PHONE: "Không phát hiện điện thoại",
+  PHONE_DETECTED_IDLE: "Điện thoại đặt yên / nhìn thẳng (không mất tập trung)",
+  PHONE_POSSIBLY_HELD: "Đang cầm điện thoại — chưa xác nhận nhìn",
+  POSSIBLE_PHONE_INTERACTION: "Nghi vấn tương tác điện thoại (Thử nghiệm · Candidate)",
+  SUSTAINED_PHONE_DISTRACTION_CANDIDATE: "Ứng viên mất tập trung điện thoại ≥2,5s (Chưa cảnh báo chính thức)",
+  LOOKING_AWAY: "Tài xế nhìn lệch hướng — không xác nhận điện thoại",
+  EVIDENCE_INSUFFICIENT: "Chưa đủ bằng chứng đồng bộ (UNKNOWN)",
+};
+const PHONE_INTEL_REASON_VI = {
+  phone_detected: "Đã thấy điện thoại",
+  phone_near_ear: "Gần vùng mặt/tai",
+  hand_proximity: "Bàn tay gần/cầm điện thoại",
+  looking_forward: "Mắt/đầu hướng thẳng",
+  looking_forward_no_distraction: "Mắt hướng thẳng phía trước",
+  gaze_down_synced: "Hướng nhìn đi xuống đồng bộ",
+  head_pose_down: "Đầu cúi xuống",
+  gaze_or_pose_toward_phone_side: "Mắt/đầu hướng về phía điện thoại đang cầm",
+  gaze_2d_ray_not_3d_fixation_proof: "Chỉ là phân tích 2D — chưa chứng minh 3D",
+  gaze_unavailable: "Thiếu hướng nhìn hợp lệ",
+  gaze_uncalibrated: "Hướng nhìn chưa hiệu chuẩn",
+  phone_unavailable_or_stale: "Dữ liệu điện thoại cũ hoặc chưa có",
+  low_confidence_object_rejected: "Loại vật thể độ tin cậy thấp (ví/chuột/vật chữ nhật)",
+  ambiguous_multiple_phone_boxes: "Nhiều khung điện thoại — không kết luận",
+  temporary_phone_loss_grace: "Che khuất tạm thời (<400ms)",
+  usage_unconfirmed: "Chưa đủ bằng chứng sử dụng",
+  no_phone_detected: "Không có điện thoại trong khung",
+  no_phone_looking_away: "Nhìn lệch, không thấy điện thoại",
+  gaze_sync_or_availability_missing: "Chưa đồng bộ thời gian mắt & điện thoại",
+  gaze_elsewhere: "Mắt hướng vị trí khác",
+};
 const PHONE_REASONS = {
   phone_unavailable_or_stale: "Chưa có kết quả điện thoại mới đáng tin cậy.", no_phone_detection: "Không có detection điện thoại ở khung mới.",
   phone_detection_uncertain: "Detection điện thoại chưa đủ chắc chắn.", phone_detection_invalid: "Kết quả điện thoại không hợp lệ.",
@@ -263,6 +296,45 @@ export default function CockpitView({ runtime, setupOnly }) {
   const cameraError = runtime.status === "error";
   const handStatus = handReadiness({cameraOn,sessionId:runtime.sessionId,status:runtime.status,
     prefs,stationaryDemo:product.stationaryDemo,hand:runtime.hand});
+
+  // Pre-authorize server-side PARKED_DEMO context BEFORE the driver raises Open_Palm,
+  // and immediately revoke to DRIVING whenever stationary demo, hand controls, or session ends.
+  const handContextReady = Boolean(
+    demoAllowed &&
+    runtime.hand?.settings?.enabled &&
+    runtime.hand?.settings?.tracking &&
+    runtime.apiBase &&
+    runtime.driverId &&
+    runtime.sessionId &&
+    runtime.status === "active"
+  );
+  useEffect(() => {
+    if (!handContextReady) return undefined;
+    const ctrl = new AbortController();
+    void fetch(`${runtime.apiBase}/api/dms/hand/context`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        driver_id: runtime.driverId,
+        session_id: String(runtime.sessionId),
+        context: "PARKED_DEMO",
+        stationary_demo_confirmed: true,
+      }),
+    }).catch(() => {});
+    return () => {
+      ctrl.abort();
+      void fetch(`${runtime.apiBase}/api/dms/hand/context`, {
+        method: "POST",
+        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          driver_id: runtime.driverId,
+          session_id: String(runtime.sessionId),
+          context: "DRIVING",
+        }),
+      }).catch(() => {});
+    };
+  }, [handContextReady, runtime.apiBase, runtime.driverId, runtime.sessionId]);
   const sessionActive = lifecycle === "MONITORING";
   const healthState=systemHealthState(health,healthFailed),backendReady=healthState==="READY";
   const healthLabel = t({
@@ -551,7 +623,7 @@ export default function CockpitView({ runtime, setupOnly }) {
                             </label>
                           )}
                           <label title={!demoAllowed ? "Cần bật chế độ Demo/kỹ thuật và tick Xe dừng yên (Demo)" : ""}>
-                            <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked}))} />
+                            <input type="checkbox" disabled={!demoAllowed} checked={Boolean(runtime.hand?.settings.enabled)} onChange={e=>runtime.hand?.updateSettings(s=>({...s,enabled:e.target.checked,...(e.target.checked?{tracking:true}:{})}))} />
                             <span>Điều khiển cử chỉ</span>
                           </label>
                         </div>
@@ -628,6 +700,9 @@ export default function CockpitView({ runtime, setupOnly }) {
             <VirtualHandScreen
               hand={runtime.hand}
               handsRef={runtime.vision.handsRef}
+              videoRef={runtime.videoRef}
+              handTaskEnabled={Boolean(runtime.runtimeProfile?.snapshot?.models?.hand_gesture_v1)}
+              contextAuthorizedExternally={handContextReady}
               getContext={runtime.getVisionContext}
               active
               onNavigateView={navigateView}
@@ -645,12 +720,17 @@ export default function CockpitView({ runtime, setupOnly }) {
             attention={attention}
             phoneStatus={phoneStatus}
             phoneAttention={runtime.phoneAttention}
+            phoneIntelligence={runtime.phoneIntelligence}
             hand={runtime.hand}
             l2csGaze={runtime.l2csGaze}
             gaze={runtime.gaze}
             engineeringMode={prefs.mode === "engineering"}
             lowPower={prefs.lowPower}
           />
+
+          {prefs.mode === "engineering" && runtime.runtimeProfile && (
+            <AIRuntimeProfilePanel runtimeProfile={runtime.runtimeProfile} compact />
+          )}
 
           {prefs.mode !== "driving" && (
             <GazeWindshieldHud
@@ -771,7 +851,7 @@ export default function CockpitView({ runtime, setupOnly }) {
                       type="checkbox"
                       disabled={!demoAllowed}
                       checked={Boolean(runtime.hand?.settings.enabled)}
-                      onChange={(e) => runtime.hand?.updateSettings((s) => ({ ...s, enabled: e.target.checked }))}
+                      onChange={(e) => runtime.hand?.updateSettings((s) => ({ ...s, enabled: e.target.checked, ...(e.target.checked ? { tracking: true } : {}) }))}
                     />
                     <span>Bật bảng ảo</span>
                   </label>
@@ -987,7 +1067,20 @@ export default function CockpitView({ runtime, setupOnly }) {
           <Metric label="Gaze-to-phone" value={runtime.phoneAttention?.gazeToPhone || "UNKNOWN"} detail={PHONE_REASONS[runtime.phoneAttention?.reason] || "Chưa xác nhận được điểm nhìn trên điện thoại."} />
           <Metric label="Attention duration" value={`${finite(runtime.phoneAttention?.durationSeconds, "s")} / ${finite(runtime.phoneAttention?.thresholdSeconds ?? 2.5,"s")}`} />
           <Metric label="Phone / L2CS fusion" value={runtime.l2csGaze?.fusion?.state || "GAZE_TARGET_UNKNOWN"} detail={runtime.l2csGaze?.fusion?.reason || "target_mapping_unvalidated"} />
-          <Metric label="Phone+Gaze+Hand Engine (Shadow)" value={runtime.phoneIntelligence?.state || "UNKNOWN"} detail={(runtime.phoneIntelligence?.reason_codes || runtime.phoneIntelligence?.reasons || ["awaiting_backend_sync"]).join(" · ")} />
+          <Metric
+            label="Phone+Gaze+Hand Engine (Shadow · Candidate Only)"
+            value={PHONE_INTEL_STATE_VI[runtime.phoneIntelligence?.state] || runtime.phoneIntelligence?.state || "UNKNOWN"}
+            detail={
+              (runtime.phoneIntelligence?.reason_codes || runtime.phoneIntelligence?.reasons || [])
+                .map((code) => PHONE_INTEL_REASON_VI[code] || code)
+                .join(" · ") || "Chờ dữ liệu đồng bộ từ backend · Không phát cảnh báo chính thức"
+            }
+          />
+          <Metric
+            label="Thời lượng ứng viên Phone+Gaze"
+            value={`${finite(runtime.phoneIntelligence?.duration_seconds, "s")} / 2.50s`}
+            detail={`Gaze sẵn sàng: ${runtime.phoneIntelligence?.gaze_available ? "Có" : "Không"} · Lệch đồng bộ: ${finite(runtime.phoneIntelligence?.sync_gap_ms, " ms")} · Alert Authority: OFF`}
+          />
           <p data-testid="phone-candidate-label"><strong>EXPERIMENTAL / NOT VALIDATED</strong> · {PHONE_CANDIDATE_LABELS[runtime.l2csGaze?.candidate?.state] || "Không đủ dữ liệu"}</p>
           <Metric label="Candidate evidence" value={finite(runtime.l2csGaze?.candidate?.durationSeconds,"s")}
             detail={runtime.l2csGaze?.candidate?.reason || "L2CS chưa bật hoặc chưa có frame đồng bộ."} />

@@ -6,6 +6,7 @@ import { captureEyeCrops } from "../dms/eyeCrops.js";
 import { captureYawningFrame } from "../dms/yawningFrame.js";
 import StatusBadge from "../design-system/StatusBadge.jsx";
 import { AlertBanner } from "../design-system/Primitives.jsx";
+import AIRuntimeProfilePanel from "./AIRuntimeProfilePanel.jsx";
 
 const AI_TEST_MODELS = Object.freeze([
   {
@@ -288,7 +289,9 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
   }, [liveAutoMode, cameraOn]);
 
   return (
-    <section className="cockpit-card ai-test-center" data-testid="ai-engineering-test-center" aria-label="AI Engineering Test Center">
+    <div style={{ display: "grid", gap: 14 }}>
+      {runtime.runtimeProfile && <AIRuntimeProfilePanel runtimeProfile={runtime.runtimeProfile} />}
+      <section className="cockpit-card ai-test-center" data-testid="ai-engineering-test-center" aria-label="AI Engineering Test Center">
       <header className="aitc-header">
         <div>
           <span className="hud-eyebrow">ENGINEERING MODE · AUTHENTICATED LIVE AI TEST SANDBOX</span>
@@ -551,5 +554,6 @@ export default function AIEngineeringTestCenter({ runtime, cameraOn }) {
         })}
       </div>
     </section>
+    </div>
   );
 }

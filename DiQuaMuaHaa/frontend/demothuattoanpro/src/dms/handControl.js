@@ -59,6 +59,106 @@ export function handVector(observation) {
   return scale>1e-6 && vector.every(Number.isFinite) ? vector.map(v=>v/scale) : null;
 }
 
+const dist2d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/**
+ * Deterministic, scale-invariant 21-landmark geometric classifier.
+ * Provides reliable Open_Palm (open panel), Pointing_Up (pointer), and Closed_Fist (close panel)
+ * without relying on legacy sklearn `no_sign` (which previously misclassified pointing/pinching as close_menu).
+ */
+export function classifyHandGeometry(observation) {
+  if (observation?.state !== "HAND_DETECTED" || observation.hands?.length !== 1) return null;
+  const lm = observation.hands[0].landmarks;
+  if (!Array.isArray(lm) || lm.length !== 21) return null;
+  const wrist = lm[0];
+  const palmScale = dist2d(wrist, lm[9]);
+  if (!Number.isFinite(palmScale) || palmScale < 0.03) return null;
+
+  const fingers = [
+    [5, 6, 8],   // index
+    [9, 10, 12], // middle
+    [13, 14, 16], // ring
+    [17, 18, 20], // pinky
+  ];
+  const states = fingers.map(([mcp, pip, tip]) => {
+    const dMcp = dist2d(wrist, lm[mcp]);
+    const dPip = dist2d(wrist, lm[pip]);
+    const dTip = dist2d(wrist, lm[tip]);
+    return {
+      extended: dTip > dPip * 1.12 && dTip > dMcp * 1.22,
+      curled: dTip < dPip * 1.04 && dTip < dMcp * 1.28,
+    };
+  });
+
+  const extendedCount = states.filter((f) => f.extended).length;
+  const curledCount = states.filter((f) => f.curled).length;
+  const thumbExtended = dist2d(lm[4], lm[17]) > dist2d(lm[3], lm[17]) * 1.12;
+  const thumbUp = thumbExtended && lm[4].y < lm[3].y && lm[3].y < lm[2].y;
+  const pinchRatio = dist2d(lm[4], lm[8]) / Math.max(1e-6, dist2d(lm[5], lm[17]));
+
+  // Never misclassify an active pinch as a closed fist.
+  if (pinchRatio < 0.34 && !states[0].curled) {
+    return { label: "Pointing_Up", prob: 0.86, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  if (extendedCount === 4) {
+    return { label: "Open_Palm", prob: 0.92, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  if (curledCount === 4 && !thumbUp) {
+    return { label: "Closed_Fist", prob: 0.92, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  if (curledCount === 4 && thumbUp) {
+    return { label: "Thumb_Up", prob: 0.88, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  if (states[0].extended && states[1].curled && states[2].curled && states[3].curled) {
+    return { label: "Pointing_Up", prob: 0.90, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  if (states[0].extended && states[1].extended && states[2].curled && states[3].curled) {
+    return { label: "Victory", prob: 0.88, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+  }
+  return { label: "None", prob: 0.8, extendedCount, curledCount, pinchRatio, source: "geometry_21lm" };
+}
+
+/**
+ * Selects the safe effective gesture classification for GestureController.
+ * Key safety & UX fix: when VirtualHandScreen is already OPEN, legacy `no_sign`
+ * must NOT prematurely close the menu while the driver is pointing or pinching;
+ * explicit `Closed_Fist` is required to close the virtual panel by gesture.
+ */
+export function selectEffectiveHandClassification({ observation, apiClassification, menuOpen, now }) {
+  const geom = classifyHandGeometry(observation);
+  const geomWrapped = geom
+    ? {
+        label: geom.label,
+        prob: geom.prob,
+        timestampMs: observation.timestampMs,
+        context: observation.context,
+        source: geom.source,
+      }
+    : null;
+  const apiFresh = Boolean(
+    apiClassification &&
+      Number.isFinite(apiClassification.timestampMs) &&
+      now - apiClassification.timestampMs <= 750 &&
+      apiClassification.context === observation?.context,
+  );
+
+  if (menuOpen) {
+    if (geomWrapped?.label === "Closed_Fist") return geomWrapped;
+    if (apiFresh && apiClassification.label === "Closed_Fist") return apiClassification;
+    // Suppress legacy `no_sign` while the virtual screen is open so pointing/pinching stays uninterrupted.
+    if (apiFresh && apiClassification.label !== "no_sign" && apiClassification.label !== "None") {
+      return apiClassification;
+    }
+    return geomWrapped;
+  }
+
+  if (geomWrapped?.label === "Open_Palm") return geomWrapped;
+  if (apiFresh && (apiClassification.label === "open" || apiClassification.label === "Open_Palm")) {
+    return apiClassification;
+  }
+  return apiFresh ? apiClassification : geomWrapped;
+}
+
 export class GestureController {
   constructor(){ this.reset(); }
   reset(){ this.context=null; this.label=null; this.since=null; this.last=null; this.fired=false; this.cooldownUntil=0; }

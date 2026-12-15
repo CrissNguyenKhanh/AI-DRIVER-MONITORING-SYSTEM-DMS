@@ -10,6 +10,60 @@ import {
   saveCalibrationProfile,
 } from "./calibrationWizardState.js";
 
+const STEP_VISUAL_GUIDE = Object.freeze({
+  face_positioning: {
+    lookAt: "Nhìn thẳng vào ống kính webcam phía trên màn hình",
+    headGuide: "Đặt khuôn mặt ngay giữa khung hình, cách camera 45–65 cm, ánh sáng đều",
+    holdSec: 2,
+    dotPos: { left: "50%", top: "50%" },
+  },
+  neutral_pose: {
+    lookAt: "Giữ ánh mắt nhìn thẳng điểm xanh trung tâm",
+    headGuide: "Giữ đầu thẳng tự nhiên (|Yaw| ≤ 12° và |Pitch| ≤ 12°), không nghiêng",
+    holdSec: 2,
+    dotPos: { left: "50%", top: "50%" },
+  },
+  natural_eyes: {
+    lookAt: "Nhìn thẳng và mở mắt tự nhiên (có thể chớp mắt bình thường)",
+    headGuide: "Không nheo mắt, tránh ánh đèn phản chiếu chói lên kính",
+    holdSec: 2,
+    dotPos: { left: "50%", top: "50%" },
+  },
+  mouth_baseline: {
+    lookAt: "Giữ ánh mắt thoải mái về phía trước",
+    headGuide: "Khép miệng tự nhiên, không nói chuyện hoặc ngáp trong lúc thu mẫu",
+    holdSec: 1.5,
+    dotPos: { left: "50%", top: "50%" },
+  },
+  gaze_reference: {
+    lookAt: "Nhìn thẳng điểm xanh hoặc dùng lưới 6 hướng L2CS bên dưới",
+    headGuide: "Giữ đầu cố định, chỉ di chuyển mắt khi thu mẫu tham chiếu hướng nhìn",
+    holdSec: 2,
+    dotPos: { left: "50%", top: "50%" },
+  },
+});
+
+const GAZE_STEP_GUIDE_VI = Object.freeze({
+  FORWARD: { label: "Nhìn thẳng (Camera)", tip: "Nhìn thẳng vào chấm xanh giữa màn hình, giữ đầu cố định 2 giây.", pos: { left: "50%", top: "50%" } },
+  LEFT: { label: "Nhìn sang trái", tip: "Giữ đầu thẳng, chỉ liếc mắt sang chấm xanh bên trái 2 giây.", pos: { left: "14%", top: "50%" } },
+  RIGHT: { label: "Nhìn sang phải", tip: "Giữ đầu thẳng, chỉ liếc mắt sang chấm xanh bên phải 2 giây.", pos: { left: "86%", top: "50%" } },
+  UP: { label: "Nhìn lên trên", tip: "Giữ đầu thẳng, hướng mắt lên mép trên màn hình 2 giây.", pos: { left: "50%", top: "16%" } },
+  DOWN: { label: "Nhìn xuống dưới", tip: "Giữ đầu thẳng, hướng mắt xuống vùng bảng đồng hồ bên dưới 2 giây.", pos: { left: "50%", top: "84%" } },
+  PHONE_REFERENCE: { label: "Vị trí đặt điện thoại", tip: "Nhìn vào vị trí thường đặt điện thoại (chỉ dùng tham chiếu tương đối, chưa chứng minh 3D).", pos: { left: "78%", top: "78%" } },
+});
+
+const FAILURE_REASON_TIPS = Object.freeze({
+  camera_off: "Camera đang tắt — bật camera trước khi bắt đầu hiệu chuẩn.",
+  unsafe_driver_state: "Hệ thống phát hiện dấu hiệu buồn ngủ/ngáp/mất tập trung nên tự động chặn hiệu chuẩn để không làm sai lệch ngưỡng an toàn.",
+  face_missing: "Không thấy rõ khuôn mặt — điều chỉnh vị trí ngồi và nguồn sáng phía trước.",
+  pose_low_quality: "Chất lượng điểm mốc khuôn mặt thấp — tăng sáng hoặc bỏ vật che mặt.",
+  head_not_neutral: "Góc đầu đang lệch quá ±12° — xoay đầu về chính diện trước khi thu mẫu.",
+  eye_quality_invalid: "Tín hiệu mắt dao động (chói kính hoặc nheo mắt) — mở mắt tự nhiên và giữ yên.",
+  eyes_not_open: "Mắt chưa mở rõ (EAR thấp) — mở mắt tự nhiên và nhìn thẳng.",
+  mouth_not_neutral: "Miệng đang mở hoặc đang nói chuyện — khép miệng tự nhiên 1,5 giây.",
+  gaze_unavailable: "L2CS-Net chưa trả về hướng nhìn hợp lệ — chờ model ấm lên hoặc bỏ qua bước tùy chọn.",
+});
+
 /** Guided, quality-gated Adaptive Driver Calibration Wizard (driver+session isolated scalar profile only). */
 export default function CalibrationWizard({ runtime, cameraOn }) {
   const sessionScope = runtime.sessionId || null;
@@ -23,6 +77,7 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
       : "Sẵn sàng hiệu chuẩn chuẩn cá nhân cho phiên hiện tại.",
   );
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [lastGate, setLastGate] = useState({ pass: false, blocked: false, reason: "idle", message: "" });
   const stepStartedRef = useRef(0);
   const latestRef = useRef({ runtime, cameraOn, sessionScope });
 
@@ -63,6 +118,7 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
         attention: rt.attention,
         l2csGaze: rt.l2csGaze,
       });
+      setLastGate(gate);
       setFeedback(gate.message);
       if (gate.blocked) {
         setStatus("BLOCKED");
@@ -173,6 +229,16 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
     CANCELLED: "Đã hủy",
   };
 
+  const stepVisual = STEP_VISUAL_GUIDE[currentStep.id] || STEP_VISUAL_GUIDE.neutral_pose;
+  const remainingSamples = Math.max(0, currentStep.requiredSamples - samples);
+  const estHoldSec = (remainingSamples * 0.3).toFixed(1);
+  const yawVal = runtime.attention?.head_pose?.yaw;
+  const pitchVal = runtime.attention?.head_pose?.pitch;
+  const headCenteredNow = Number.isFinite(yawVal) && Number.isFinite(pitchVal) && Math.abs(yawVal) <= 12 && Math.abs(pitchVal) <= 12;
+  const l2csCal = runtime.l2csGaze?.calibration || null;
+  const activeGazeStep = l2csCal?.step ? GAZE_STEP_GUIDE_VI[l2csCal.step] : null;
+  const targetPos = status === "RUNNING" && currentStep.id === "gaze_reference" && activeGazeStep ? activeGazeStep.pos : stepVisual.dotPos;
+
   return (
     <section className="cockpit-card calibration-wizard" data-testid="calibration-wizard" aria-label="Hiệu chuẩn tài xế">
       <header className="cal-wiz-header">
@@ -217,11 +283,87 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
       </ol>
 
       <div className="cal-wiz-body" role="status">
+        {/* Visual Target & Posture Guidance Stage */}
+        <div
+          data-testid="calibration-visual-stage"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(180px, 240px) 1fr",
+            gap: 14,
+            alignItems: "center",
+            padding: 12,
+            marginBottom: 12,
+            borderRadius: 10,
+            border: "1px solid var(--sd-border, #283544)",
+            background: "rgba(11, 16, 24, 0.72)",
+          }}
+        >
+          <div
+            aria-label="Vùng điểm đích hướng nhìn"
+            style={{
+              position: "relative",
+              height: 124,
+              borderRadius: 8,
+              border: "1px dashed rgba(85, 214, 190, 0.35)",
+              background: "radial-gradient(circle at center, rgba(85,214,190,0.08), rgba(11,16,24,0.92))",
+              overflow: "hidden",
+            }}
+          >
+            <span style={{ position: "absolute", top: 6, left: 8, fontSize: "0.66rem", color: "#94a3b8" }}>ĐIỂM ĐÍCH HƯỚNG NHÌN</span>
+            <span
+              style={{
+                position: "absolute",
+                left: targetPos.left,
+                top: targetPos.top,
+                transform: "translate(-50%, -50%)",
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                border: `2px solid ${status === "RUNNING" && lastGate.pass ? "#34d399" : "#55d6be"}`,
+                background: status === "RUNNING" && lastGate.pass ? "rgba(52, 211, 153, 0.35)" : "rgba(85, 214, 190, 0.22)",
+                boxShadow: "0 0 14px rgba(85, 214, 190, 0.55)",
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#55d6be" }} />
+            </span>
+            <span style={{ position: "absolute", bottom: 6, left: 8, right: 8, fontSize: "0.68rem", textAlign: "center", color: headCenteredNow ? "#34d399" : "#fbbf24" }}>
+              {Number.isFinite(yawVal) && Number.isFinite(pitchVal)
+                ? `Đầu: Yaw ${yawVal.toFixed(1)}° · Pitch ${pitchVal.toFixed(1)}° ${headCenteredNow ? "✓ Thẳng" : "⚠ Chỉnh ≤12°"}`
+                : "Chưa đo được góc đầu"}
+            </span>
+          </div>
+
+          <div style={{ display: "grid", gap: 6, fontSize: "0.82rem" }}>
+            <div><strong style={{ color: "#55d6be" }}>Nhìn vào đâu:</strong> {stepVisual.lookAt}</div>
+            <div><strong style={{ color: "#60a5fa" }}>Giữ đầu như thế nào:</strong> {stepVisual.headGuide}</div>
+            <div>
+              <strong style={{ color: "#f1f5f9" }}>Thời gian giữ yên:</strong>{" "}
+              {status === "RUNNING"
+                ? `Còn khoảng ${estHoldSec} giây (${samples}/${currentStep.requiredSamples} mẫu hợp lệ)`
+                : `Giữ yên khoảng ${stepVisual.holdSec} giây mỗi bước (tối đa ${Math.round(currentStep.timeoutMs / 1000)}s)`}
+            </div>
+            <div>
+              <strong style={{ color: status === "RUNNING" ? (lastGate.pass ? "#34d399" : "#fbbf24") : "#a0aec0" }}>
+                Trạng thái dữ liệu:
+              </strong>{" "}
+              {status === "RUNNING"
+                ? lastGate.pass
+                  ? "Hợp lệ — đang tự động ghi mẫu chuẩn"
+                  : `Tạm dừng đếm mẫu — ${FAILURE_REASON_TIPS[lastGate.reason] || lastGate.message}`
+                : status === "COMPLETED"
+                  ? "Dữ liệu hợp lệ — hồ sơ phiên đã được lưu"
+                  : "Nhấn Bắt đầu hiệu chuẩn khi khuôn mặt và mắt đạt xanh bên dưới"}
+            </div>
+          </div>
+        </div>
+
         {status === "BLOCKED" || status === "TIMEOUT" ? (
           <AlertBanner
             tone="warning"
             title={status === "BLOCKED" ? "Hiệu chuẩn tạm dừng để bảo đảm an toàn" : "Bước hiệu chuẩn đã quá thời gian"}
-            description={feedback}
+            description={`${feedback} ${FAILURE_REASON_TIPS[lastGate.reason] ? `Nguyên nhân: ${FAILURE_REASON_TIPS[lastGate.reason]}` : ""}`}
           />
         ) : (
           <p style={{ margin: 0, color: "var(--sd-text-primary)", fontSize: "0.88rem" }}>
@@ -306,6 +448,76 @@ export default function CalibrationWizard({ runtime, cameraOn }) {
           <span>Gaze: <b>{savedProfile.gazeCalibrated ? "CALIBRATED" : "OPTIONAL"}</b></span>
         </div>
       )}
+
+      {/* Optional 6-point L2CS Gaze Reference Quick Guide inside Calibration Workspace */}
+      {runtime.l2csGaze && (
+        <div
+          data-testid="calibration-l2cs-guide"
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            border: "1px solid var(--sd-border, #283544)",
+            background: "rgba(18, 26, 37, 0.65)",
+            display: "grid",
+            gap: 8,
+            fontSize: "0.8rem",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <strong>Hiệu chuẩn tham chiếu hướng nhìn L2CS-Net ({l2csCal?.completed || 0}/{l2csCal?.total || 6} hướng)</strong>
+            <div style={{ display: "inline-flex", gap: 6 }}>
+              {!runtime.l2csGaze.settings?.enabled ? (
+                <button
+                  type="button"
+                  className="hud-mini-btn"
+                  onClick={() => runtime.l2csGaze.updateSettings((s) => ({ ...s, enabled: true }))}
+                >
+                  Bật L2CS-Net để hiệu chuẩn 6 hướng
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="button-secondary sd-btn-sm"
+                    disabled={!cameraOn || !runtime.l2csGaze.valid || l2csCal?.complete || l2csCal?.collecting}
+                    onClick={runtime.l2csGaze.collect}
+                  >
+                    Thu mẫu: {activeGazeStep?.label || l2csCal?.step || "Hoàn tất"}
+                  </button>
+                  <button type="button" className="hud-mini-btn" onClick={runtime.l2csGaze.reset}>
+                    Làm lại 6 hướng
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          {runtime.l2csGaze.settings?.enabled && activeGazeStep && !l2csCal?.complete && (
+            <p style={{ margin: 0, color: "var(--sd-text-secondary, #a0aec0)" }}>
+              <strong>Hướng tiếp theo ({activeGazeStep.label}):</strong> {activeGazeStep.tip}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Clear Recalibration Triggers Checklist */}
+      <div
+        data-testid="calibration-when-to-recalibrate"
+        style={{
+          padding: "10px 12px",
+          borderRadius: 8,
+          border: "1px solid rgba(40, 53, 68, 0.7)",
+          background: "rgba(11, 16, 24, 0.45)",
+          fontSize: "0.78rem",
+          color: "var(--sd-text-secondary, #a0aec0)",
+        }}
+      >
+        <strong style={{ color: "var(--sd-text-primary, #f1f5f9)", display: "block", marginBottom: 4 }}>
+          Khi nào cần hiệu chuẩn lại?
+        </strong>
+        <span>
+          (1) Thay đổi vị trí ghế lái hoặc góc webcam · (2) Đổi sang tài xế khác · (3) Vừa đeo hoặc tháo kính · (4) Ánh sáng môi trường thay đổi mạnh hoặc bắt đầu phiên giám sát mới.
+        </span>
+      </div>
 
       <small className="cal-wiz-footnote">
         Không hiệu chuẩn khi tài xế đang buồn ngủ/mất tập trung. Chỉ lưu tham số scalar trong phiên bảo mật, không lưu ảnh khuôn mặt hay log sinh trắc học.

@@ -25,7 +25,7 @@ import { DriverGazeEstimator } from "../dms/driverGaze.js";
 import { PhoneAttentionAnalyzer } from "../dms/phoneAttention.js";
 import { AudioAlertController } from "../dms/audioAlerts.js";
 import { phoneTargetAdapter } from "../dms/targetAssociation.js";
-import { GestureController, handObservation, handVector } from "../dms/handControl.js";
+import { GestureController, handObservation, handVector, selectEffectiveHandClassification } from "../dms/handControl.js";
 import { createVisionRequest } from "../dms/visionRequest.js";
 import { useL2csGaze } from "../dms/useL2csGaze.js";
 import { TemporalFeatureEngine } from "../dms/temporalFeatureEngine.js";
@@ -1048,6 +1048,22 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
   const handClassifierStateRef = useRef("awaiting_landmarks");
   const [handSettings,setHandSettings] = useState({tracking:true,enabled:false,minConfidence:.75,debounceMs:600,cooldownMs:1500,sensitivity:1});
   const handSettingsRef = useRef(handSettings), handMenuRef = useRef(false);
+  const [runtimeProfileSnap, setRuntimeProfileSnap] = useState(null);
+  const [runtimeProfileError, setRuntimeProfileError] = useState("");
+  const runtimeProfileRef = useRef({
+    active_profile: "standard",
+    models: {
+      eye_state_v1: EYE_STATE_CNN_CLIENT_ENABLED,
+      yawning_v1: YAWNING_CNN_CLIENT_ENABLED,
+      gaze_v1_onnx: false,
+      hand_gesture_v1: true,
+      phone_yolo_v1_onnx: true,
+      phone_v2_stage1: false,
+      phone_v2_stage2: false,
+    },
+    phone_detector: "v1_onnx",
+    schedule: { l2cs_max_fps: 0, eye_interval_ms: 0, yawning_interval_ms: 0, hand_task_interval_ms: 450, phone_max_fps: 4 },
+  });
   const [handTelemetry,setHandTelemetry] = useState({state:"NO_HANDS",hands:[],gesture:null,reason:"controls_disabled"});
   const [lastHandAction,setLastHandAction] = useState(null);
   const [handApp,setHandApp]=useState(null);
@@ -1777,8 +1793,12 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
           receivedAt: now,
         }));
       }
+      const profileDet = runtimeProfileRef.current?.phone_detector || "v1_onnx";
+      if (profileDet === "off") return;
+      const profileFps = Number(runtimeProfileRef.current?.schedule?.phone_max_fps);
+      const effectiveInterval = Number.isFinite(profileFps) && profileFps > 0 ? 1000 / profileFps : interval;
       if (!sock || !wsReadyRef.current || wsPendingRef.current) return;
-      if (now - wsLastSentRef.current < interval) return;
+      if (now - wsLastSentRef.current < effectiveInterval) return;
       if (!vid || vid.readyState < 2) return;
       if (!phoneFrames.take(vid, phoneStreamIdRef.current)) return;
 
@@ -2067,14 +2087,20 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
         Number.isFinite(handObs.timestampMs) && visionNow-handObs.timestampMs<=750 && handObs.timestampMs<=visionNow;
       const observedHand=freshHand ? handObs : {state:"HAND_UNKNOWN",hands:[],timestampMs:null};
       if(!freshHand) handLandmarksRef.current=[];
-      const control=gestureControllerRef.current.update({observation:observedHand,classification:handClassRef.current,
+      const effectiveHandClass = selectEffectiveHandClassification({
+        observation: observedHand,
+        apiClassification: handClassRef.current,
+        menuOpen: handMenuRef.current,
+        now: visionNow,
+      });
+      const control=gestureControllerRef.current.update({observation:observedHand,classification:effectiveHandClass,
         context:JSON.stringify(context),now:visionNow,enabled:handSettingsRef.current.enabled && Boolean(drivingSessionIdRef.current),
         menuOpen:handMenuRef.current,...handSettingsRef.current,
         // An authenticated, active driving session is required even when the checkbox is enabled.
         ...(!drivingSessionIdRef.current ? {enabled:false} : {})});
       if(control.action) handActionRef.current?.(control.action);
       setHandTelemetry({state:observedHand.state,hands:observedHand.hands.map(({handedness,handednessScore})=>({handedness,handednessScore})),
-        gesture:freshHand && handClassRef.current && visionNow-handClassRef.current.timestampMs<=750 ? handClassRef.current : null,
+        gesture:freshHand && effectiveHandClass && visionNow-effectiveHandClass.timestampMs<=750 ? effectiveHandClass : null,
         reason:control.reason,durationMs:control.durationMs,modelState:handModelStateRef.current,classifierState:handClassifierStateRef.current,
         fps:visionTimingsRef.current.hands.length/3});
       const gaze = gazeEstimatorRef.current.update(attentionObservationRef.current, JSON.stringify(context), visionNow);
@@ -2090,7 +2116,7 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       if (
         drivingSessionIdRef.current &&
         currentDriverRef.current &&
-        visionNow - lastPhoneIntelSyncRef.current >= 500 &&
+        visionNow - lastPhoneIntelSyncRef.current >= 350 &&
         (phoneDetectionRef.current?.available || observedHand.hands?.length > 0)
       ) {
         lastPhoneIntelSyncRef.current = visionNow;
@@ -2107,7 +2133,37 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
           const ys = h.landmarks.map((p) => p.y);
           return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         });
+        const faceLms = attentionObservationRef.current?.landmarks || [];
+        let faceBox = null;
+        if (faceLms.length >= 64) {
+          let fMinX = 1, fMinY = 1, fMaxX = 0, fMaxY = 0;
+          for (let i = 0; i < faceLms.length; i += 4) {
+            const p = faceLms[i];
+            if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+              if (p.x < fMinX) fMinX = p.x;
+              if (p.y < fMinY) fMinY = p.y;
+              if (p.x > fMaxX) fMaxX = p.x;
+              if (p.y > fMaxY) fMaxY = p.y;
+            }
+          }
+          if (fMaxX > fMinX && fMaxY > fMinY) faceBox = [fMinX, fMinY, fMaxX, fMaxY];
+        }
         const gLive = l2csRuntimeRef.current?.gazeRef.current;
+        const gazePayload = gLive?.valid
+          ? {
+              valid: true,
+              calibrated: Boolean(l2csRuntimeRef.current?.calibration?.calibrated),
+              direction: gLive.direction || "UNKNOWN",
+              timestamp_ms: gLive.timestampMs ?? Math.round(visionNow),
+            }
+          : gaze?.valid
+            ? {
+                valid: true,
+                calibrated: Boolean(gaze.calibrated),
+                direction: gaze.direction || "UNKNOWN",
+                timestamp_ms: Math.round(visionNow),
+              }
+            : null;
         void fetch(`${API_BASE}/api/dms/phone/intelligence`, {
           method: "POST",
           headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
@@ -2117,10 +2173,11 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
             timestamp_ms: Math.round(visionNow),
             phone_status: pDet.status || "UNKNOWN",
             phone_boxes: pBoxes,
-            phone_timestamp_ms: pDet.capturedAt ?? null,
-            gaze: gLive ? { valid: Boolean(gLive.valid), calibrated: Boolean(l2csRuntimeRef.current?.calibration?.calibrated), direction: gLive.direction || "UNKNOWN", timestamp_ms: gLive.timestampMs ?? null } : null,
+            phone_timestamp_ms: Number.isFinite(pDet.capturedAt) ? pDet.capturedAt : null,
+            gaze: gazePayload,
             head_pose: { reason: attentionMetricsRef.current?.head_pose?.reason || "unavailable", direction: attentionMetricsRef.current?.direction || "UNKNOWN", pitch: attentionMetricsRef.current?.head_pose?.pitch ?? null, yaw: attentionMetricsRef.current?.head_pose?.yaw ?? null },
             hand_boxes: hBoxes,
+            ...(faceBox ? { face_box: faceBox } : {}),
           }),
         })
           .then((r) => (r.ok ? r.json() : null))
@@ -2336,8 +2393,14 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       getObservation: () => attentionObservationRef.current,
       getContext: () => JSON.stringify(getVisionContext()),
       getVideo: () => videoRef.current,
-      getEyeCrops: EYE_STATE_CNN_CLIENT_ENABLED ? captureEyeCrops : undefined,
-      getYawningFrame: YAWNING_CNN_CLIENT_ENABLED ? captureYawningFrame : undefined,
+      getEyeCrops: (video, sample) =>
+        EYE_STATE_CNN_CLIENT_ENABLED || runtimeProfileRef.current?.models?.eye_state_v1
+          ? captureEyeCrops(video, sample)
+          : null,
+      getYawningFrame: (video, sample) =>
+        YAWNING_CNN_CLIENT_ENABLED || runtimeProfileRef.current?.models?.yawning_v1
+          ? captureYawningFrame(video, sample)
+          : null,
       getShadowContext: (tsMs) => {
         const gLive = l2csRuntimeRef.current?.gazeRef.current;
         const pLive = phoneDetectionRef.current;
@@ -2673,6 +2736,68 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
     phoneRef:phoneDetectionRef,phoneObservationsRef,metricsRef:attentionMetricsRef,sessionRef:drivingSessionIdRef,getVisionContext});
   useEffect(()=>{l2csRuntimeRef.current=l2csGaze;},[l2csGaze]);
   const updateGazeSettings=l2csGaze.updateSettings;
+
+  const syncRuntimeProfileToClients = useCallback((snap) => {
+    if (!snap || typeof snap !== "object") return;
+    runtimeProfileRef.current = snap;
+    setRuntimeProfileSnap(snap);
+    const models = snap.models || {};
+    const schedule = snap.schedule || {};
+    const wantGaze = Boolean(models.gaze_v1_onnx);
+    const maxFps = Number(schedule.l2cs_max_fps) || 2;
+    updateGazeSettings((prev) => ({
+      ...prev,
+      enabled: wantGaze,
+      ...(wantGaze ? { fps: Math.min(prev.fps || maxFps, maxFps) } : {}),
+    }));
+    const wantHand = Boolean(models.hand_gesture_v1);
+    setHandSettings((prev) => (prev.tracking === wantHand ? prev : { ...prev, tracking: wantHand, ...(wantHand ? {} : { enabled: false }) }));
+  }, [updateGazeSettings]);
+
+  const refreshRuntimeProfile = useCallback(async () => {
+    const res = await requestIdentityJson(
+      `${API_BASE}/api/dms/runtime-profile`,
+      { headers: dmsAuthHeaders() },
+      { timeoutMs: 4000 },
+    );
+    if (res.ok && res.data) {
+      setRuntimeProfileError("");
+      runtimeProfileRef.current = res.data;
+      setRuntimeProfileSnap(res.data);
+      return { ok: true, data: res.data };
+    }
+    return { ok: false, error: res.data?.error || "Không thể đọc cấu hình AI Runtime." };
+  }, []);
+
+  const applyRuntimeProfile = useCallback(async (profileId, overrides = undefined) => {
+    setRuntimeProfileError("");
+    const body = { profile: profileId, ...(overrides || {}) };
+    const res = await requestIdentityJson(
+      `${API_BASE}/api/dms/runtime-profile`,
+      {
+        method: "POST",
+        headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      },
+      { timeoutMs: 5000 },
+    );
+    if (res.ok && res.data) {
+      syncRuntimeProfileToClients(res.data);
+      return { ok: true, data: res.data };
+    }
+    const errMsg = res.data?.error || res.data?.code || "Không thể áp dụng cấu hình AI Runtime.";
+    setRuntimeProfileError(errMsg);
+    return { ok: false, error: errMsg, code: res.data?.code };
+  }, [syncRuntimeProfileToClients]);
+
+  useEffect(() => {
+    if (!renderCockpit) return;
+    void refreshRuntimeProfile().then((res) => {
+      if (res?.ok && res.data && res.data.active_profile !== "standard") {
+        syncRuntimeProfileToClients(res.data);
+      }
+    });
+  }, [renderCockpit, refreshRuntimeProfile, syncRuntimeProfileToClients]);
   useEffect(()=>{
     if(renderCockpit && product.prefs.lowPower){setHandSettings(s=>({...s,tracking:false,enabled:false}));updateGazeSettings(s=>({...s,enabled:false}));}
   },[renderCockpit,product.prefs.lowPower,updateGazeSettings]);
@@ -2778,6 +2903,12 @@ export default function DriverMonitorDMS({ renderCockpit } = {}) {
       getVisionContext,
       phoneAttention,
       phoneIntelligence,
+      runtimeProfile: {
+        snapshot: runtimeProfileSnap,
+        error: runtimeProfileError,
+        refresh: refreshRuntimeProfile,
+        applyProfile: applyRuntimeProfile,
+      },
       vision: { observationRef: attentionObservationRef, metricsRef: attentionMetricsRef,
         phoneRef: phoneDetectionRef, gazeRef, handsRef: handObservationRef },
       calibrateGaze,

@@ -32,9 +32,26 @@ const NAV_ICONS = {
   settings: Settings,
 };
 
+function captureHandTaskJpeg(video, maxW = 240) {
+  if (!video || !video.videoWidth || !video.videoHeight) return null;
+  const scale = Math.min(1, maxW / video.videoWidth);
+  const w = Math.max(120, Math.round(video.videoWidth * scale));
+  const h = Math.max(90, Math.round(video.videoHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", 0.72);
+}
+
 export default function VirtualHandScreen({
   hand,
   handsRef,
+  videoRef = null,
+  handTaskEnabled = false,
+  contextAuthorizedExternally = false,
   getContext,
   active,
   onNavigateView,
@@ -53,11 +70,12 @@ export default function VirtualHandScreen({
   const [backendStatus, setBackendStatus] = useState(null);
 
   useEffect(() => {
-    latest.current = { hand, handsRef, getContext, active, virtualPointerRef, apiBase, driverId, sessionId, alertActive };
+    latest.current = { hand, handsRef, videoRef, handTaskEnabled, getContext, active, virtualPointerRef, apiBase, driverId, sessionId, alertActive };
   });
 
-  // Explicitly request & revoke server-side PARKED_DEMO context authorization bound to driver+session.
+  // Fallback context grant if rendered standalone without CockpitView parent lifecycle.
   useEffect(() => {
+    if (contextAuthorizedExternally) return undefined;
     const canAuthorize = Boolean(active && hand?.settings?.enabled && hand?.settings?.tracking && apiBase && driverId && sessionId);
     if (!canAuthorize) return undefined;
     const ctrl = new AbortController();
@@ -84,7 +102,7 @@ export default function VirtualHandScreen({
         }),
       }).catch(() => {});
     };
-  }, [active, hand?.settings?.enabled, hand?.settings?.tracking, apiBase, driverId, sessionId]);
+  }, [contextAuthorizedExternally, active, hand?.settings?.enabled, hand?.settings?.tracking, apiBase, driverId, sessionId]);
 
   useEffect(() => {
     const controller = machine.current;
@@ -105,6 +123,7 @@ export default function VirtualHandScreen({
         open: v.hand.menuOpen,
         gain: v.hand.settings.sensitivity,
         cooldownMs: v.hand.settings.cooldownMs,
+        lostMs: 2500,
       });
       if (v.virtualPointerRef) {
         v.virtualPointerRef.current = {
@@ -123,11 +142,12 @@ export default function VirtualHandScreen({
       }
       setView(next);
 
-      // Throttled non-blocking backend HandGestureEngine sync (PARKED_DEMO context only).
-      if (enabled && v.apiBase && v.driverId && v.sessionId && now - lastSyncRef.current >= 400) {
+      // Throttled non-blocking backend HandGestureEngine (+ optional MediaPipe .task) sync in PARKED_DEMO context.
+      if (enabled && v.apiBase && v.driverId && v.sessionId && now - lastSyncRef.current >= 450) {
         lastSyncRef.current = now;
         const obs = v.handsRef?.current;
         const firstHand = obs?.hands?.[0];
+        const taskImage = v.handTaskEnabled ? captureHandTaskJpeg(v.videoRef?.current, 240) : null;
         void fetch(`${v.apiBase}/api/dms/hand/gesture`, {
           method: "POST",
           headers: dmsAuthHeaders({ "Content-Type": "application/json" }),
@@ -141,6 +161,7 @@ export default function VirtualHandScreen({
             confidence: v.hand.gesture?.prob ?? null,
             landmarks: firstHand?.landmarks?.map((p) => [p.x, p.y, p.z || 0]) ?? null,
             hand_id: firstHand?.handedness ?? null,
+            ...(taskImage ? { image: taskImage } : {}),
             active_safety_alert: Boolean(v.alertActive),
           }),
         })
@@ -302,7 +323,7 @@ export default function VirtualHandScreen({
       </div>
 
       <small className="virtual-hand-guide">
-        Open Palm: mở · Closed Fist / Esc: đóng · Trỏ + Pinch: chọn · Swipe trái/phải hoặc phím mũi tên: đổi mục. Chuột &amp; bàn phím luôn sẵn sàng; không điều khiển xe thật và không tắt cảnh báo an toàn.
+        <strong>Thao tác nhanh:</strong> Trỏ ngón trỏ vào ô (giữ đầy vòng {progressPct}%) → <strong>Chụm ngón cái &amp; trỏ (Pinch)</strong> để mở ứng dụng Demo · <strong>Nắm chặt tay (Closed Fist)</strong> hoặc <code>Esc</code> để đóng · Swipe trái/phải đổi mục. {view.pinchActive ? "Đang nhận Pinch!" : Number.isFinite(view.pinchRatio) ? `Khoảng chụm: ${view.pinchRatio.toFixed(2)}` : ""}
       </small>
       <p aria-live="polite" data-testid="virtual-action" data-action={hand.lastAction?.action || ""}>
         {hand.lastAction && APPS[hand.lastAction.action]

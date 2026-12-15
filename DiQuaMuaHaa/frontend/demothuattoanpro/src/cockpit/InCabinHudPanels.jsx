@@ -60,11 +60,21 @@ function translateGazeDir(dir) {
  * Eyes, Drowsiness, Yawning, Gaze, Head Pose, Phone, Hand, Gesture.
  * Never colors phone or hand visibility red without a confirmed safety alert.
  */
+const PHONE_INTEL_BRIEF_VI = {
+  PHONE_DETECTED_IDLE: "Điện thoại đặt yên · mắt nhìn thẳng (Thử nghiệm)",
+  PHONE_POSSIBLY_HELD: "Tay gần/cầm điện thoại · chưa xác nhận nhìn",
+  POSSIBLE_PHONE_INTERACTION: "Ứng viên tương tác điện thoại (CANDIDATE ONLY)",
+  SUSTAINED_PHONE_DISTRACTION_CANDIDATE: "Ứng viên mất tập trung ≥2,5s (Chưa cảnh báo chính thức)",
+  LOOKING_AWAY: "Nhìn lệch hướng · không xác nhận điện thoại",
+  EVIDENCE_INSUFFICIENT: "Thiếu dữ liệu hướng nhìn/điện thoại (UNKNOWN)",
+};
+
 export function BehavioralMonitoringPanel({
   cameraOn,
   attention,
   phoneStatus,
   phoneAttention,
+  phoneIntelligence = null,
   hand,
   l2csGaze,
   gaze,
@@ -82,6 +92,21 @@ export function BehavioralMonitoringPanel({
   const phoneConfirmedAlert = Boolean(phoneAttention?.warning);
   const phoneVisibleOnly = cameraOn && phoneStatus === "PHONE_DETECTED" && !phoneConfirmedAlert;
   const phoneUnavailable = !cameraOn || ["MODEL_UNAVAILABLE", "STREAM_ERROR", "AWAITING_FRAME"].includes(phoneStatus);
+  const phoneIntelState = cameraOn ? phoneIntelligence?.state || null : null;
+  const phoneCandidateActive =
+    phoneIntelState === "POSSIBLE_PHONE_INTERACTION" ||
+    phoneIntelState === "SUSTAINED_PHONE_DISTRACTION_CANDIDATE";
+  const phoneMetaText = phoneConfirmedAlert
+    ? `Xác nhận ${finite(phoneAttention?.durationSeconds, "s")}`
+    : phoneIntelState && PHONE_INTEL_BRIEF_VI[phoneIntelState]
+      ? `${PHONE_INTEL_BRIEF_VI[phoneIntelState]}${
+          Number.isFinite(phoneIntelligence?.duration_seconds) && phoneIntelligence.duration_seconds > 0
+            ? ` · ${phoneIntelligence.duration_seconds.toFixed(1)}s`
+            : ""
+        }`
+      : phoneVisibleOnly
+        ? "Chỉ phát hiện vật thể · chưa đủ bằng chứng cảnh báo"
+        : "Không cảnh báo nhầm khi chỉ thấy vật thể";
 
   const handDisabled = lowPower || !hand?.settings?.tracking;
   const handDetected = Boolean(cameraOn && !handDisabled && hand?.state === "HAND_DETECTED");
@@ -185,22 +210,21 @@ export function BehavioralMonitoringPanel({
       icon: Smartphone,
       value: phoneConfirmedAlert
         ? "Cảnh báo nhìn điện thoại"
-        : phoneVisibleOnly
-          ? "Phát hiện trong khung"
-          : phoneStatus === "NO_PHONE" && cameraOn
-            ? "Không phát hiện"
-            : phoneStatus === "MODEL_UNAVAILABLE"
-              ? "Model không khả dụng"
-              : "Chưa đủ dữ liệu",
-      meta: phoneVisibleOnly
-        ? "Chỉ phát hiện vật thể · chưa đủ bằng chứng cảnh báo"
-        : phoneConfirmedAlert
-          ? `Xác nhận ${finite(phoneAttention?.durationSeconds, "s")}`
-          : "Không cảnh báo nhầm khi chỉ thấy vật thể",
+        : phoneCandidateActive
+          ? "Ứng viên tương tác (Thử nghiệm)"
+          : phoneVisibleOnly
+            ? "Phát hiện trong khung"
+            : phoneStatus === "NO_PHONE" && cameraOn
+              ? "Không phát hiện"
+              : phoneStatus === "MODEL_UNAVAILABLE"
+                ? "Model đang tắt / không khả dụng"
+                : "Chưa đủ dữ liệu",
+      meta: phoneMetaText,
       semantic: resolveBehaviorTone({
         kind: "phone",
         confirmedAlert: phoneConfirmedAlert,
-        objectVisible: phoneVisibleOnly,
+        shadowOnly: phoneCandidateActive && !phoneConfirmedAlert,
+        objectVisible: phoneVisibleOnly && !phoneCandidateActive,
         activeOk: Boolean(cameraOn && phoneStatus === "NO_PHONE"),
         unavailable: phoneUnavailable,
       }),

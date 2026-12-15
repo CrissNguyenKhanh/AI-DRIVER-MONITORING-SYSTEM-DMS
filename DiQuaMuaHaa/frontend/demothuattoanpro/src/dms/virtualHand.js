@@ -169,8 +169,8 @@ export class VirtualHandController {
       this.pinchSince = null;
     }
     const ratio = distance(4, 8) / width;
-    const pinchActive = ratio < 0.3;
-    if (ratio > 0.5) {
+    const pinchActive = ratio < 0.36;
+    if (ratio > 0.52) {
       this.latched = false;
       this.pinchSince = null;
     }
