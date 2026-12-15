@@ -23,18 +23,18 @@ export function unknownGaze(reason="disabled") { return {valid:false,reason,stat
 
 /** Rendering-only smoothing, never target evidence. Reset at every camera/session boundary. */
 export class GazeSmoother {
-  constructor(){this.reset();}
+  constructor({maxAgeMs=750}={}) {this.maxAgeMs=maxAgeMs;this.reset();}
   reset(){this.context=null;this.last=null;this.vector=null;}
   update(value,context,now){
     if(context!==this.context){this.reset();this.context=context;}
     const vector=value?.gaze_vector;
-    if(!value?.valid || !Number.isFinite(value.timestampMs) || value.timestampMs>now || now-value.timestampMs>750 ||
+    if(!value?.valid || !Number.isFinite(value.timestampMs) || value.timestampMs>now || now-value.timestampMs>this.maxAgeMs ||
       !Array.isArray(vector) || vector.length!==3 || !vector.every(Number.isFinite) ||
       ![value.yaw,value.pitch].every(v=>Number.isFinite(v) && Math.abs(v)<=180) ||
       Math.abs(Math.hypot(...vector)-1)>.05 || this.last!==null && value.timestampMs<=this.last){
       this.vector=null;return {...unknownGaze(value?.reason || "invalid_gaze"),timestampMs:value?.timestampMs};
     }
-    if(this.last!==null && value.timestampMs-this.last>750) this.vector=null;
+    if(this.last!==null && value.timestampMs-this.last>this.maxAgeMs) this.vector=null;
     const blended=this.vector ? vector.map((v,i)=>this.vector[i]+.4*(v-this.vector[i])) : vector;
     const norm=Math.hypot(...blended);
     if(norm<.1){this.vector=null;return unknownGaze("gaze_jump");}

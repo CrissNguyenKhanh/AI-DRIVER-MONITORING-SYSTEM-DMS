@@ -11,7 +11,7 @@ import { PhoneTargetCandidate } from "./phoneTargetCandidate.js";
 export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,phoneObservationsRef,metricsRef,sessionRef,getVisionContext}) {
   const [settings,setSettings]=useState({enabled:false,arrow:true,angles:true,vector:false,calibration:true,adaptive:true,fps:2});
   const [retryToken,setRetryToken]=useState(0);
-  const gazeRef=useRef(unknownGaze()),smooth=useRef(new GazeSmoother()),wizard=useRef(new GazeCalibration());
+  const gazeRef=useRef(unknownGaze()),smooth=useRef(new GazeSmoother({maxAgeMs:1000})),wizard=useRef(new GazeCalibration());
   const fusion=useRef(new PhoneGazeFusion()),candidate=useRef(new PhoneTargetCandidate()),accepted=useRef([]),contextRef=useRef(null);
   const performanceRef=useRef({requested:0,accepted:0,stale:0,contextDrops:0,latencies:[],warmup:"UNLOADED"});
   const [telemetry,setTelemetry]=useState({...unknownGaze(),calibration:wizard.current.state(),fusion:{state:"GAZE_TARGET_UNKNOWN"},fps:0});
@@ -24,11 +24,11 @@ export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,pho
     let channel,stopped=false,prepareTimer;
     const prepareAbort=new AbortController();
     const stats=performanceRef.current={requested:0,accepted:0,stale:0,contextDrops:0,errors:0,invalid:0,latencies:[],warmup:"DISABLED"};
-    const scheduler=new DeadlineAwareInferenceController({targetFps:settings.fps,deadlineMs:1200});
+    const scheduler=new DeadlineAwareInferenceController({targetFps:settings.fps,deadlineMs:1000});
     const sent=[],frames=createVideoFrameGate();
     if(settings.enabled && ["auth","locked","active"].includes(status)) {
       stats.warmup="WARMING";
-      channel=createVisionRequest({context,interval:()=>scheduler.intervalMs(settings.adaptive),maxAge:1500,
+      channel=createVisionRequest({context,interval:()=>scheduler.intervalMs(settings.adaptive),maxAge:1000,
         sample:()=>frames.take(videoRef.current,context()) ? captureGazeCrop(videoRef.current,observationRef.current) : null,
         request:async(value,{signal,frameId})=>{
           stats.requested++;
@@ -72,7 +72,7 @@ export function useL2csGaze({apiBase,status,videoRef,observationRef,phoneRef,pho
       if(binding!==contextRef.current){contextRef.current=binding;clear("context_changed");calibration.start(binding);}
       if(!["auth","locked","active"].includes(status) || face?.state!=="FACE_DETECTED" ||
         !Number.isFinite(face?.timestampMs) || now-face.timestampMs>750 || face.timestampMs>now) clear(settings.enabled ? "face_unavailable" : "disabled");
-      if(gazeRef.current.valid && (gazeRef.current.context!==binding || now-gazeRef.current.timestampMs>1500)) clear("gaze_stale");
+      if(gazeRef.current.valid && (gazeRef.current.context!==binding || now-gazeRef.current.timestampMs>1000)) clear("gaze_stale");
       const state=calibration.update(gazeRef.current,binding,now);
       const bound=JSON.parse(binding),latest=phoneRef.current;
       const matched=phoneObservationsRef?.current.select(gazeRef.current,bound,now,latest);
