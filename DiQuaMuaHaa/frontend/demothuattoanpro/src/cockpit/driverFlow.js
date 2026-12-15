@@ -17,7 +17,7 @@ export function abortableWait(ms, signal) {
 export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnauthorized,
   onIdentityLost = () => {}, now = Date.now, wait = abortableWait }) {
   let state = { step: "INITIALIZING", enrollment: "NOT_ENROLLED", profile: null, error: "", challenge: null };
-  let active = null, disposed = false;
+  let active = null, disposed = false, transientIdentityFails = 0;
   const emit = values => { if (!disposed) { state = { ...state, ...values,
     ...(values.error === "" ? { errorCode: null } : {}) }; onChange(state); } };
   const requireOk = result => {
@@ -81,6 +81,7 @@ export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnaut
     const data = requireOk(await api.entryVerify(task.challenge, images, signal));
     if (!alive(task)) return;
     if (data.recognized !== true || !data.verification_grant) throw Error("DRIVER NOT VERIFIED");
+    transientIdentityFails = 0;
     emit({ step: "AUTHORIZED", authorizationSource: "face_match", challenge: null, error: "" });
     task.handedOff = true;
     onAuthorized(data);
@@ -118,12 +119,53 @@ export function createDriverFlow({ api, capture, onChange, onAuthorized, onUnaut
     task.handedOff = true;
     onAuthorized({ verification_grant: challenge.verification_token, source: "owner_approval", recognized: false });
   }, "UNVERIFIED"); }
-  function checkIdentity() { return run(async (task, signal) => {
-    const images = await capture(signal);
-    if (!alive(task)) return;
-    const data = requireOk(await api.checkIdentity(images, signal));
-    if (alive(task) && !data.is_owner) { emit({ step: "UNVERIFIED", error: "Khuôn mặt không khớp. Phiên đã tạm dừng." }); onIdentityLost(); }
-  }, "UNVERIFIED").then(ok => { if (!ok && !disposed && state.step === "UNVERIFIED") onIdentityLost(); return ok; }); }
+  function checkIdentity() {
+    if (disposed || active) return Promise.resolve(false);
+    const task = { abort: new AbortController(), challenge: null };
+    active = task;
+    return (async () => {
+      try {
+        const images = await capture(task.abort.signal);
+        if (!alive(task)) return false;
+        const result = await api.checkIdentity(images, task.abort.signal);
+        if (!alive(task)) return false;
+        if (result.status === 401 || (result.status === 403 && result.data?.code === "auth_session_required")) {
+          onUnauthorized();
+          emit({ step: "UNVERIFIED", error: result.data?.error || "Phiên xác thực đã hết hạn." });
+          onIdentityLost();
+          return false;
+        }
+        // Transient capture/quality 422 (e.g. brief head turn or hand occlusion) tolerates
+        // one retry before locking; explicit impostor mismatch (is_owner === false) still locks immediately.
+        if (!result.ok && result.status === 422 && transientIdentityFails < 1) {
+          transientIdentityFails += 1;
+          return true;
+        }
+        const data = requireOk(result);
+        if (alive(task) && !data.is_owner) {
+          transientIdentityFails = 0;
+          emit({ step: "UNVERIFIED", error: "Khuôn mặt không khớp. Phiên đã tạm dừng." });
+          onIdentityLost();
+          return false;
+        }
+        transientIdentityFails = 0;
+        return alive(task);
+      } catch (error) {
+        if (!alive(task)) return false;
+        if (error?.name === "AbortError") return false;
+        if (transientIdentityFails < 1 && !error?.code) {
+          transientIdentityFails += 1;
+          return true;
+        }
+        transientIdentityFails = 0;
+        emit({ step: "UNVERIFIED", error: error.message, errorCode: error.code || null });
+        onIdentityLost();
+        return false;
+      } finally {
+        if (active === task) active = null;
+      }
+    })();
+  }
   async function cancel() {
     const task = active; active = null; task?.abort.abort();
     emit({ step: "CAMERA_READY", authorizationSource: null, enrollment: state.profile?.has_registered ? "ENROLLED" : "NOT_ENROLLED", error: "", challenge: null });

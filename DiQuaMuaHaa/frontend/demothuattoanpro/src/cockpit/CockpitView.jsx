@@ -138,7 +138,7 @@ function LiveMonitorStatus({ presentation, sessionActive, duration, eye, phone, 
 function useDriverEntry(runtime) {
   const { apiBase, driverId, status, videoRef, faceState, pause, sessionId } = runtime;
   const latest = useRef(runtime), controller = useRef(null), attemptedStream = useRef(null);
-  const previousStatus = useRef(null);
+  const previousStatus = useRef(null), autoRetryCount = useRef(0), manualPause = useRef(false);
   const [flow, setFlow] = useState({ step: "INITIALIZING", enrollment: "NOT_ENROLLED", profile: null });
   useEffect(() => { latest.current = runtime; });
   useEffect(() => {
@@ -146,9 +146,9 @@ function useDriverEntry(runtime) {
     const owner = createDriverFlow({ api, onChange: setFlow,
       capture: signal => captureFreshFrames({ getVideo: () => latest.current.videoRef.current,
         getObservation: () => latest.current.observationRef.current, signal }),
-      onAuthorized: detail => latest.current.authorize(detail),
+      onAuthorized: detail => { autoRetryCount.current = 0; manualPause.current = false; latest.current.authorize(detail); },
       onUnauthorized: () => latest.current.onAuthExpired(),
-      onIdentityLost: () => latest.current.pause("Danh tính chưa được xác minh. Phiên đã tạm dừng."),
+      onIdentityLost: () => latest.current.pause("Danh tính chưa được xác minh. Đưa khuôn mặt rõ vào khung để tự động xác minh lại."),
     });
     controller.current = owner;
     void owner.load();
@@ -160,8 +160,14 @@ function useDriverEntry(runtime) {
     previousStatus.current = status;
     if (["idle", "error"].includes(status)) {
       attemptedStream.current = null;
+      autoRetryCount.current = 0;
+      manualPause.current = false;
       if (wasRunning && flow.step !== "INITIALIZING") void controller.current?.cancel();
       return;
+    }
+    if (status === "active") {
+      autoRetryCount.current = 0;
+      manualPause.current = false;
     }
     if (status === "active" && attemptedStream.current && stream !== attemptedStream.current) {
       void controller.current?.cancel(); pause("Camera đã thay đổi. Cần xác minh lại."); return;
@@ -173,19 +179,42 @@ function useDriverEntry(runtime) {
     attemptedStream.current = stream;
     void controller.current?.verify();
   }, [status, faceState, videoRef, pause, flow.profile, flow.step]);
+  // Auto-reverify smoothly when face returns after a failed/paused verification (without manual click),
+  // strictly respecting real server face verification and skipping explicit manual user pauses.
+  useEffect(() => {
+    const stream = videoRef.current?.srcObject;
+    if (manualPause.current || !stream || faceState.state !== "FACE_DETECTED") return;
+    if (!["auth", "locked"].includes(status)) return;
+    if (!flow.profile?.has_registered || flow.profile.enrollment_status !== "active") return;
+    if (!["UNVERIFIED", "CAMERA_READY", "DRIVER_READY"].includes(flow.step)) return;
+    if (autoRetryCount.current >= 5) return;
+    const timer = setTimeout(() => {
+      if (manualPause.current || controller.current?.isBusy()) return;
+      if (latest.current.faceState?.state !== "FACE_DETECTED") return;
+      autoRetryCount.current += 1;
+      void controller.current?.verify();
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [status, faceState.state, videoRef, flow.profile, flow.step]);
   useEffect(() => {
     if (status !== "active" || !sessionId || flow.authorizationSource === "owner_approval") return;
-    const timer = setInterval(() => { if (!controller.current?.isBusy()) void controller.current?.checkIdentity(); }, 15000);
+    const timer = setInterval(() => {
+      if (controller.current?.isBusy()) return;
+      if (latest.current.faceState?.state !== "FACE_DETECTED") return;
+      const yaw = latest.current.attention?.head_pose?.yaw;
+      if (Number.isFinite(yaw) && Math.abs(yaw) > 25) return;
+      void controller.current?.checkIdentity();
+    }, 15000);
     return () => clearInterval(timer);
   }, [status, sessionId, flow.authorizationSource]);
   useEffect(() => {
     if (status !== "active" || faceState.state === "FACE_DETECTED") return;
     const timer = setTimeout(() => {
-      void controller.current?.cancel(); pause("Không còn khuôn mặt đủ tin cậy. Phiên đã tạm dừng.");
-    }, 2000);
+      void controller.current?.cancel(); pause("Không còn khuôn mặt đủ tin cậy. Nhìn thẳng vào camera để tự động xác minh lại.");
+    }, 3500);
     return () => clearTimeout(timer);
   }, [status, faceState.state, pause]);
-  return { flow, controller };
+  return { flow, controller, markManualPause: (v) => { manualPause.current = Boolean(v); if (!v) autoRetryCount.current = 0; } };
 }
 
 export default function CockpitView({ runtime, setupOnly }) {
@@ -201,7 +230,7 @@ export default function CockpitView({ runtime, setupOnly }) {
   const contentRef = useRef(null);
   const monitorVisible=['monitor','driver','calibration','handControl'].includes(view),privatePreview=prefs.hidePreview || prefs.mode==='privacy';
   const demoAllowed=demoControlsAllowed(prefs,product.stationaryDemo);
-  const { flow, controller } = useDriverEntry(runtime);
+  const { flow, controller, markManualPause } = useDriverEntry(runtime);
   const settings = view === "driver";
   const [replace, setReplace] = useState(false);
   const [health, setHealth] = useState(null), [clock, setClock] = useState(Date.now());
@@ -301,11 +330,12 @@ export default function CockpitView({ runtime, setupOnly }) {
   }
   function start() {
     if (!monitorVisible) navigateView("monitor");
+    markManualPause(false);
     if (flow.profile) void controller.current?.cancel();
     runtime.startCamera();
   }
-  function stop() { controller.current?.end(); runtime.stopCamera(); }
-  function pause() { void controller.current?.cancel(); runtime.pause("Phiên được người dùng tạm dừng."); }
+  function stop() { markManualPause(false); controller.current?.end(); runtime.stopCamera(); }
+  function pause() { markManualPause(true); void controller.current?.cancel(); runtime.pause("Phiên được người dùng tạm dừng."); }
   const started = backendExpiry(runtime.sessionStartedAt);
   const elapsed = runtime.sessionId && Number.isFinite(started) ? Math.max(0, Math.floor((clock - started) / 1000)) : 0;
   const duration = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;

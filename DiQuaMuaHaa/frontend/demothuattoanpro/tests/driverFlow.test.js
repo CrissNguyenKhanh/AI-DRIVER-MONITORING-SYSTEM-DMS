@@ -120,6 +120,36 @@ test("paused, ended and invalid-time video cannot supply identity samples", asyn
   }
 });
 
+test("periodic checkIdentity tolerates one transient 422 quality miss, fails closed on 2nd or immediate impostor (BUG-017)", async () => {
+  let lost = 0;
+  const f = fixture(true);
+  const flow = createDriverFlow({
+    api: f.api,
+    capture: async () => ["frame-a", "frame-b", "frame-c"],
+    onChange() {},
+    onAuthorized() {},
+    onUnauthorized() {},
+    onIdentityLost: () => { lost += 1; },
+  });
+  await flow.load();
+  await flow.verify();
+
+  // First transient 422 (e.g. momentary head turn / hand occlusion) does not drop the session
+  f.api.checkIdentity = async () => ({ ok: false, status: 422, data: { error: "face quality low" } });
+  assert.equal(await flow.checkIdentity(), true);
+  assert.equal(lost, 0);
+
+  // Second consecutive 422 fails closed and pauses the session
+  assert.equal(await flow.checkIdentity(), false);
+  assert.equal(lost, 1);
+
+  // Explicit impostor mismatch (is_owner: false) locks IMMEDIATELY on the very first check
+  await flow.verify();
+  f.api.checkIdentity = async () => ({ ok: true, status: 200, data: { is_owner: false } });
+  assert.equal(await flow.checkIdentity(), false);
+  assert.equal(lost, 2);
+});
+
 test("replacing the video element invalidates capture even when its stream is reused", async () => {
   let stamp = 0, video = { srcObject: {}, readyState: 4, videoWidth: 640, videoHeight: 480, currentTime: 0 };
   await assert.rejects(captureFreshFrames({ getVideo: () => video, getObservation: () => null, now: () => stamp,
