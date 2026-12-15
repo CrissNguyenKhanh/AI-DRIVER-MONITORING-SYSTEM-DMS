@@ -1,5 +1,16 @@
 # DMS — validation matrix
 
+## Stable checkpoint packaging — 2026-12-15
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Backend full regression | 295 total: 294 PASS, 1 SKIP | Automated synthetic/in-process checks; private log `.runtime/checkpoint-backend.log`. |
+| Frontend full regression | 334/334 PASS | Node contract tests; private log `.runtime/checkpoint-frontend.log`. |
+| ESLint / Vite production build | 0 errors, 2 existing warnings / PASS with `VITE_API_BASE=/` | Static and bundle checks only; private logs `.runtime/checkpoint-lint.log` and `.runtime/checkpoint-build.log`. |
+| Startup preflight | PASS with `-NoExternalIntegrations -CheckOnly` | Read-only MySQL probe; no migration, server start, Telegram polling, or message. |
+| Unpushed history and working-tree screen | 31 commits, 104 blobs, 17 candidate files; no sensitive-content or new model-binary finding | Heuristic scan plus manual classification of three `api.py` function-call assignments. Ignored local models/data were not staged. |
+| Real webcam, independent model quality, external integrations | NOT VERIFIED in this checkpoint | Historical live-webcam results remain in earlier reports; this task only packages current code. |
+
 ## V14 live webcam repair audit — 2026-12-15
 
 | Check | Result | Evidence boundary |

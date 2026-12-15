@@ -1,5 +1,11 @@
 # SafeDrive AI — next tasks
 
+## Owner feature freeze and stable checkpoint — 2026-12-15
+
+- New feature development is paused. Preserve the current UI/UX, AI Runtime Profiles, runtime fixes, local AI artifacts, and existing behavior.
+- Complete only the authorized GitHub checkpoint gate on `feat/safedrive-ai-v9-evidence`: review the 31 unpushed commits and current source changes for sensitive content, run full regression, commit valid changes by group, push without merge/force, and confirm local/remote HEAD equality.
+- Local ignored models, training datasets, webcam/biometric records, secrets, and `.env` remain outside GitHub. Future model promotion or physical-road readiness work requires a separate owner decision and evidence gate.
+
 ## V14 live webcam audit — 2026-12-15
 
 | Priority | Status | Next task | Evidence needed |
