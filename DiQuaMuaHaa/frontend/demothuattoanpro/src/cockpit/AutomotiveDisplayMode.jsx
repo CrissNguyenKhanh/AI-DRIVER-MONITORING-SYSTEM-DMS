@@ -63,7 +63,9 @@ export function AutomotiveTopBar({
   orientation,
   fullscreenSupported = true,
   isFullscreen,
-  onToggleFullscreen,
+  immersiveExpand = false,
+  isIPhone = false,
+  onToggleExpand,
   onExit,
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -73,6 +75,8 @@ export function AutomotiveTopBar({
   }, []);
 
   const activeProfile = runtimeProfile?.snapshot?.active_profile || "standard";
+  const expandActive = fullscreenSupported ? isFullscreen : immersiveExpand;
+  const expandLabel = expandActive ? "Thu gọn" : fullscreenSupported ? "Toàn MH" : "Mở rộng";
 
   return (
     <header className="sd-auto-topbar" data-testid="automotive-display-topbar" aria-label="SafeDrive Automotive Display Header">
@@ -81,7 +85,7 @@ export function AutomotiveTopBar({
           <ScanLine size={15} />
         </span>
         <div className="sd-auto-brand-text">
-          <strong>SafeDrive</strong>
+          <strong>{isIPhone ? "iPhone Automotive" : "SafeDrive Display"}</strong>
           <span>STATIONARY DEMO</span>
         </div>
       </div>
@@ -100,7 +104,7 @@ export function AutomotiveTopBar({
         <span className="sd-auto-chip">
           <Cpu size={11} aria-hidden="true" /> {activeProfile.toUpperCase()}
         </span>
-        {orientation && (
+        {orientation && !expandActive && (
           <span className="sd-auto-chip" data-testid="automotive-orientation-chip">
             {ORIENTATION_LABEL_VI[orientation] || orientation}
           </span>
@@ -115,18 +119,18 @@ export function AutomotiveTopBar({
       </div>
 
       <div className="sd-auto-top-actions">
-        {fullscreenSupported && (
-          <button
-            type="button"
-            className="sd-auto-btn"
-            data-testid="automotive-fullscreen-btn"
-            onClick={onToggleFullscreen}
-            aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-            title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-          >
-            {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
-          </button>
-        )}
+        <button
+          type="button"
+          className={`sd-auto-btn ${expandActive ? "is-active" : ""}`}
+          data-testid="automotive-expand-btn"
+          aria-pressed={expandActive}
+          onClick={onToggleExpand}
+          aria-label={expandLabel}
+          title={expandLabel}
+        >
+          {expandActive ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+          <span className="sd-auto-btn-text">{expandLabel}</span>
+        </button>
         <button
           type="button"
           className="sd-auto-exit-btn"
@@ -157,6 +161,9 @@ export function AutomotiveInfotainmentCluster({
   showHead,
   privatePreview,
   orientation = "landscape",
+  immersiveExpand = false,
+  isIPhone = false,
+  isStandalone = false,
   activeTab,
   onChangeTab,
   onQuickCalibrate,
@@ -295,17 +302,21 @@ export function AutomotiveInfotainmentCluster({
           {liveWarning && <AlertTriangle size={20} className="sd-auto-alert-icon" aria-hidden="true" />}
           <div>
             <h2>{presentation?.label || "Chưa đủ dữ liệu"}</h2>
-            <p>{presentation?.detail || "Giữ khuôn mặt rõ trong khung camera."}</p>
+            <p>
+              {attention?.drowsiness?.stage === "BLINK_TRANSIENT" && attentionState !== "DROWSY"
+                ? "Chớp mắt tự nhiên · hệ thống loại trừ buồn ngủ giả."
+                : presentation?.detail || "Giữ khuôn mặt rõ trong khung camera."}
+            </p>
           </div>
         </div>
       </div>
 
-      {/* 5 core automotive telemetry tiles — auto-fit grid guarantees zero text clipping */}
+      {/* 5 core automotive telemetry tiles — 3+2 grid guarantees zero text clipping on iPhone 15 Pro Max */}
       <div className="sd-auto-signals" data-testid="automotive-signal-strip">
         {signalCards.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.id} className="sd-auto-signal" data-tone={item.tone}>
+            <div key={item.id} className="sd-auto-signal" data-signal-id={item.id} data-tone={item.tone}>
               <span className="sd-auto-signal-label">
                 <Icon size={12} aria-hidden="true" />
                 {item.label}
@@ -316,8 +327,28 @@ export function AutomotiveInfotainmentCluster({
         })}
       </div>
 
-      {/* Switchable touch sub-deck */}
-      <div className="sd-auto-subtabs" role="tablist" aria-label="Tiện ích Màn hình Ô tô">
+      {/* In Immersive Expand mode, replace subtabs with a clean live telemetry strip */}
+      {immersiveExpand ? (
+        <div className="sd-auto-overview-grid sd-auto-immersive-metrics" data-testid="automotive-immersive-metrics">
+          <div className="sd-auto-kpi">
+            <span>Đầu (Yaw / Pitch)</span>
+            <strong className="sd-tabular">
+              {Number.isFinite(attention.head_pose?.yaw) ? `${attention.head_pose.yaw.toFixed(1)}°` : "—"} /{" "}
+              {Number.isFinite(attention.head_pose?.pitch) ? `${attention.head_pose.pitch.toFixed(1)}°` : "—"}
+            </strong>
+          </div>
+          <div className="sd-auto-kpi">
+            <span>EAR / PERCLOS</span>
+            <strong className="sd-tabular">
+              {Number.isFinite(attention.ear?.average) ? attention.ear.average.toFixed(2) : "—"} ·{" "}
+              {Number.isFinite(attention.perclos) ? `${Math.round(attention.perclos * 100)}%` : "—"}
+            </strong>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Switchable touch sub-deck */}
+          <div className="sd-auto-subtabs" role="tablist" aria-label="Tiện ích Màn hình Ô tô">
         {[
           { id: "overview", label: "Tổng quan", icon: Compass },
           { id: "head3d", label: "Đầu 3D", icon: UserRound },
@@ -587,9 +618,16 @@ export function AutomotiveInfotainmentCluster({
             <p className="sd-auto-muted">
               Mặc định khuyến nghị <strong>Standard</strong> trên iPhone để vừa chạy FaceMesh + Phone V1 + Cử chỉ tay mà không quá tải.
             </p>
+            {isIPhone && !isStandalone && (
+              <p className="sd-auto-muted" data-testid="iphone-pwa-tip" style={{ color: "var(--sd-accent)" }}>
+                <strong>Mẹo iPhone toàn màn hình:</strong> Bấm Chia sẻ (Share) → <strong>Thêm vào MH chính</strong> để ẩn hoàn toàn thanh Safari khi demo.
+              </p>
+            )}
           </div>
         )}
       </div>
+        </>
+      )}
     </section>
   );
 }
@@ -603,7 +641,10 @@ export function AutomotiveBottomDock({
   onToggleOverlay,
   onQuickCalibrate,
   onFocusHandTab,
+  onToggleExpand,
   handActive = false,
+  expandActive = false,
+  fullscreenSupported = true,
   calibrationBusy = false,
 }) {
   return (
@@ -643,6 +684,16 @@ export function AutomotiveBottomDock({
       >
         <Hand size={15} aria-hidden="true" />
         <span>Cử chỉ</span>
+      </button>
+      <button
+        type="button"
+        className={`sd-auto-dock-btn ${expandActive ? "is-active" : ""}`}
+        data-testid="automotive-dock-expand"
+        aria-pressed={expandActive}
+        onClick={onToggleExpand}
+      >
+        {expandActive ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+        <span>{expandActive ? "Thu gọn" : fullscreenSupported ? "Toàn MH" : "Mở rộng"}</span>
       </button>
     </footer>
   );

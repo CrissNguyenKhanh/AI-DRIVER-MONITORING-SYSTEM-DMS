@@ -277,6 +277,7 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [mobilePresetBusy,setMobilePresetBusy]=useState(false);
   const [mobilePresetMessage,setMobilePresetMessage]=useState("");
   const [automotiveMode,setAutomotiveMode]=useState(false);
+  const [immersiveExpand,setImmersiveExpand]=useState(false);
   const [autoSubTab,setAutoSubTab]=useState("overview");
   const [calibrationBusy,setCalibrationBusy]=useState(false);
   const [calibrationFeedback,setCalibrationFeedback]=useState("");
@@ -428,6 +429,16 @@ export default function CockpitView({ runtime, setupOnly }) {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
+  // Lock underlying html/body scroll during Automotive Display Mode so iOS Safari never rubber-bands behind it.
+  useEffect(() => {
+    if (!automotiveMode || typeof document === "undefined") return undefined;
+    document.documentElement.classList.add("sd-auto-body-locked");
+    document.body.classList.add("sd-auto-body-locked");
+    return () => {
+      document.documentElement.classList.remove("sd-auto-body-locked");
+      document.body.classList.remove("sd-auto-body-locked");
+    };
+  }, [automotiveMode]);
   function toggleCameraFullscreen() {
     if (!viewport.fullscreenSupported) return;
     const el = automotiveMode ? cockpitMainRef.current : cameraCardRef.current;
@@ -438,10 +449,24 @@ export default function CockpitView({ runtime, setupOnly }) {
       void el.requestFullscreen?.().catch(() => {});
     }
   }
+  function toggleAutomotiveExpand() {
+    if (viewport.fullscreenSupported) {
+      toggleCameraFullscreen();
+      setImmersiveExpand((prev) => !prev);
+      return;
+    }
+    setImmersiveExpand((prev) => !prev);
+    try {
+      window.scrollTo({ top: 1, behavior: "instant" });
+    } catch {
+      /* Ignore browsers that disallow instant scroll */
+    }
+  }
   function toggleAutomotiveMode() {
     setAutomotiveMode((prev) => {
       const next = !prev;
       if (next && !monitorVisible) setView("monitor");
+      if (!next) setImmersiveExpand(false);
       return next;
     });
   }
@@ -544,7 +569,7 @@ export default function CockpitView({ runtime, setupOnly }) {
       window.scrollTo(0, 0);
     }
   }
-  return <main ref={cockpitMainRef} className={`cockpit v7-cockpit sd-cockpit mode-${prefs.mode}${privatePreview?' private-preview':''}${prefs.reducedMotion?' reduced-motion':''}`} data-testid="smart-cockpit" data-view={view} data-authorized={Boolean(runtime.sessionId)} data-sidebar-collapsed={sidebarCollapsed} data-automotive-mode={automotiveMode} lang={locale} style={{'--text-scale':prefs.textScale}}>
+  return <main ref={cockpitMainRef} className={`cockpit v7-cockpit sd-cockpit mode-${prefs.mode}${privatePreview?' private-preview':''}${prefs.reducedMotion?' reduced-motion':''}`} data-testid="smart-cockpit" data-view={view} data-authorized={Boolean(runtime.sessionId)} data-sidebar-collapsed={sidebarCollapsed} data-automotive-mode={automotiveMode} data-immersive-expand={automotiveMode && (immersiveExpand || isFullscreen)} lang={locale} style={{'--text-scale':prefs.textScale}}>
     <a className="v7-skip" href="#v7-content">{t('skip')}</a>
     <CockpitNavigation
       view={view}
@@ -568,8 +593,13 @@ export default function CockpitView({ runtime, setupOnly }) {
           orientation={viewport.orientation}
           fullscreenSupported={viewport.fullscreenSupported}
           isFullscreen={isFullscreen}
-          onToggleFullscreen={toggleCameraFullscreen}
-          onExit={() => setAutomotiveMode(false)}
+          immersiveExpand={immersiveExpand}
+          isIPhone={viewport.isIPhone}
+          onToggleExpand={toggleAutomotiveExpand}
+          onExit={() => {
+            setImmersiveExpand(false);
+            setAutomotiveMode(false);
+          }}
         />
       )}
       {!automotiveMode && landscapePromptVisible && !landscapePromptDismissed && (
@@ -1010,6 +1040,9 @@ export default function CockpitView({ runtime, setupOnly }) {
             showHead={showHead}
             privatePreview={privatePreview}
             orientation={viewport.orientation}
+            immersiveExpand={immersiveExpand || isFullscreen}
+            isIPhone={viewport.isIPhone}
+            isStandalone={viewport.isStandalone}
             activeTab={autoSubTab}
             onChangeTab={setAutoSubTab}
             onQuickCalibrate={handleQuickCalibrate}
@@ -1417,6 +1450,7 @@ export default function CockpitView({ runtime, setupOnly }) {
             setOverlayMenuOpen((o) => !o);
           }}
           onQuickCalibrate={() => {
+            setImmersiveExpand(false);
             if (cameraOn) {
               void handleQuickCalibrate();
             } else {
@@ -1424,8 +1458,14 @@ export default function CockpitView({ runtime, setupOnly }) {
               setCalibrationFeedback("Hãy bật camera rồi nhìn thẳng vào tâm màn hình trước khi hiệu chuẩn.");
             }
           }}
-          onFocusHandTab={() => setAutoSubTab("hand")}
+          onFocusHandTab={() => {
+            setImmersiveExpand(false);
+            setAutoSubTab("hand");
+          }}
+          onToggleExpand={toggleAutomotiveExpand}
           handActive={Boolean(runtime.hand?.menuOpen || (demoAllowed && runtime.hand?.settings?.enabled))}
+          expandActive={viewport.fullscreenSupported ? isFullscreen : immersiveExpand}
+          fullscreenSupported={viewport.fullscreenSupported}
           calibrationBusy={calibrationBusy}
         />
       )}

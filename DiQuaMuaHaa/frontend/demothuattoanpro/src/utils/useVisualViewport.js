@@ -55,6 +55,8 @@ export function readViewportMetrics(
       isMobileWidth: false,
       isCompactLandscape: false,
       fullscreenSupported: true,
+      isIPhone: false,
+      isStandalone: false,
     };
   }
   const vv = win.visualViewport;
@@ -65,6 +67,11 @@ export function readViewportMetrics(
   const isLandscape = orientation.startsWith("landscape") || width > height;
   const isMobileWidth = width < 1024;
   const isCompactLandscape = isLandscape && height <= 500;
+  const ua = String(nav?.userAgent || "");
+  const isIPhone = /iPhone|iPod/i.test(ua);
+  const isStandalone = Boolean(
+    nav?.standalone === true || win.matchMedia?.("(display-mode: standalone)")?.matches,
+  );
   const fullscreenSupported = isContainerFullscreenSupported(doc, nav);
   return {
     width,
@@ -74,6 +81,8 @@ export function readViewportMetrics(
     isMobileWidth,
     isCompactLandscape,
     fullscreenSupported,
+    isIPhone,
+    isStandalone,
   };
 }
 
@@ -100,7 +109,9 @@ export function useVisualViewport() {
         prev.height === next.height &&
         prev.offsetTop === next.offsetTop &&
         prev.orientation === next.orientation &&
-        prev.fullscreenSupported === next.fullscreenSupported
+        prev.fullscreenSupported === next.fullscreenSupported &&
+        prev.isIPhone === next.isIPhone &&
+        prev.isStandalone === next.isStandalone
           ? prev
           : next,
       );

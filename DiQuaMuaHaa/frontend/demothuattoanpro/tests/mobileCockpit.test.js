@@ -181,3 +181,29 @@ test("Automotive Display portals VirtualHandScreen above viewport and Mobile Dem
   assert.match(presetModal, /mobile-preset-stationary-checkbox/);
   assert.match(presetModal, /disabled=\{!demoAllowed\}/);
 });
+
+test("iPhone 15 Pro Max immersive expand, scroll-lock, standalone PWA manifest, and drowsiness stage surfacing hold", () => {
+  const html = fs.readFileSync(path.resolve(srcDir, "../index.html"), "utf8");
+  assert.match(html, /rel="manifest"\s+href="\/manifest\.webmanifest"/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(srcDir, "../public/manifest.webmanifest"), "utf8"));
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "/test3");
+
+  const cockpit = fs.readFileSync(path.join(srcDir, "cockpit/CockpitView.jsx"), "utf8");
+  assert.match(cockpit, /sd-auto-body-locked/);
+  assert.match(cockpit, /data-immersive-expand=/);
+  assert.match(cockpit, /toggleAutomotiveExpand/);
+
+  const auto = fs.readFileSync(path.join(srcDir, "cockpit/AutomotiveDisplayMode.jsx"), "utf8");
+  assert.match(auto, /automotive-expand-btn/);
+  assert.match(auto, /automotive-dock-expand/);
+  assert.match(auto, /automotive-immersive-metrics/);
+  assert.match(auto, /BLINK_TRANSIENT/);
+
+  const css = fs.readFileSync(path.join(srcDir, "cockpit/automotiveDisplay.css"), "utf8");
+  assert.match(css, /\.sd-auto-body-locked/);
+  assert.match(css, /\[data-immersive-expand="true"\]/);
+  assert.match(css, /repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+});
