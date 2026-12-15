@@ -22,7 +22,7 @@ import VirtualHandScreen from "./VirtualHandScreen.jsx";
 import SessionHistoryPanel from "./SessionHistoryPanel.jsx";
 import DemoAppWorkspace from "./DemoAppWorkspace.jsx";
 import {
-  Activity, AlertTriangle, ArrowRight, Camera, ChevronDown, CircleCheck, Clock3, Eye, EyeOff,
+  Activity, AlertTriangle, ArrowRight, BookOpen, Camera, ChevronDown, CircleCheck, Clock3, Eye, EyeOff,
   Hand, Layers, LogOut, Maximize2, Minimize2, Phone, Settings, Square, UserRound, Volume2, X,
 } from "lucide-react";
 import CockpitNavigation from "./CockpitNavigation.jsx";
@@ -37,6 +37,7 @@ import StatusBadge from "../design-system/StatusBadge.jsx";
 import CalibrationWizard from "./CalibrationWizard.jsx";
 import ModelRegistryPanel from "./ModelRegistryPanel.jsx";
 import AIEngineeringTestCenter from "./AIEngineeringTestCenter.jsx";
+import GestureGuideModal from "./GestureGuideModal.jsx";
 import "./v7.css";
 import "./cockpitRedesign.css";
 const SessionReports=lazy(()=>import('./SessionReports.jsx'));
@@ -194,6 +195,7 @@ export default function CockpitView({ runtime, setupOnly }) {
   const [sidebarCollapsed,setSidebarCollapsed]=useState(() => (typeof window !== "undefined" ? window.innerWidth < 1400 : false));
   const [toolsOpen,setToolsOpen]=useState(false);
   const [overlayMenuOpen,setOverlayMenuOpen]=useState(false);
+  const [gestureGuideOpen,setGestureGuideOpen]=useState(false);
   const [isFullscreen,setIsFullscreen]=useState(false);
   const cameraCardRef = useRef(null);
   const contentRef = useRef(null);
@@ -408,6 +410,22 @@ export default function CockpitView({ runtime, setupOnly }) {
       {['sessions','analytics'].includes(view) && <Suspense fallback={<p role="status">{t('loading')}</p>}><SessionReports key={runtime.driverId} apiBase={runtime.apiBase} driverId={runtime.driverId}
         onAuthExpired={runtime.onAuthExpired} view={view} closeRevision={runtime.sessionClose.revision} /></Suspense>}
       {view==='calibration' && <CalibrationWizard runtime={runtime} cameraOn={cameraOn} />}
+      {view==='handControl' && (
+        <section className="cockpit-card" data-testid="hand-control-workspace" aria-label={t("handControl")} style={{ marginBottom: 14, display: "grid", gap: 10 }}>
+          <div className="sd-section-head">
+            <span className="sd-section-title">
+              <Hand size={16} aria-hidden="true" />
+              Không gian Điều khiển bằng cử chỉ tay (Mô phỏng đứng yên)
+            </span>
+            <button type="button" className="button-secondary sd-btn-sm" onClick={() => setGestureGuideOpen(true)}>
+              <BookOpen size={14} aria-hidden="true" /> {t("gestureGuide")}
+            </button>
+          </div>
+          <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--sd-text-secondary)" }}>
+            Bật camera, xác minh tài xế, chuyển sang chế độ <strong>Demo / kỹ thuật</strong> và xác nhận <strong>Xe dừng yên (Demo)</strong> để mở Bảng điều khiển ảo bằng cử chỉ mở lòng bàn tay (Open Palm).
+          </p>
+        </section>
+      )}
       <div className="v7-monitor-workspace" hidden={!monitorVisible}>
       <div className="sd-cockpit-primary-grid">
         <div className="sd-cockpit-main-col">
@@ -688,27 +706,39 @@ export default function CockpitView({ runtime, setupOnly }) {
             <p className="sd-hand-status-line hand-control-shortcut" data-testid="hand-readiness" data-state={handStatus.code} role="status">
               {handStatus.message}
             </p>
-            {prefs.mode === "engineering" && (
-              <div className="sd-hand-entry-actions">
-                <label className="sd-toggle" style={{ fontSize: "0.78rem" }}>
-                  <input
-                    type="checkbox"
-                    checked={product.stationaryDemo}
-                    onChange={(e) => product.setStationaryDemo(e.target.checked)}
-                  />
-                  <span>Xe dừng yên (Demo)</span>
-                </label>
-                <label className="sd-toggle" style={{ fontSize: "0.78rem" }} title={!demoAllowed ? "Cần bật chế độ Kỹ thuật và xác nhận xe dừng yên" : ""}>
-                  <input
-                    type="checkbox"
-                    disabled={!demoAllowed}
-                    checked={Boolean(runtime.hand?.settings.enabled)}
-                    onChange={(e) => runtime.hand?.updateSettings((s) => ({ ...s, enabled: e.target.checked }))}
-                  />
-                  <span>Bật bảng ảo</span>
-                </label>
-              </div>
-            )}
+            <div className="sd-hand-entry-actions">
+              {prefs.mode === "engineering" && (
+                <>
+                  <label className="sd-toggle" style={{ fontSize: "0.78rem" }}>
+                    <input
+                      type="checkbox"
+                      checked={product.stationaryDemo}
+                      onChange={(e) => product.setStationaryDemo(e.target.checked)}
+                    />
+                    <span>Xe dừng yên (Demo)</span>
+                  </label>
+                  <label className="sd-toggle" style={{ fontSize: "0.78rem" }} title={!demoAllowed ? "Cần bật chế độ Kỹ thuật và xác nhận xe dừng yên" : ""}>
+                    <input
+                      type="checkbox"
+                      disabled={!demoAllowed}
+                      checked={Boolean(runtime.hand?.settings.enabled)}
+                      onChange={(e) => runtime.hand?.updateSettings((s) => ({ ...s, enabled: e.target.checked }))}
+                    />
+                    <span>Bật bảng ảo</span>
+                  </label>
+                </>
+              )}
+              <button
+                type="button"
+                className="hud-mini-btn"
+                data-testid="open-gesture-guide"
+                onClick={() => setGestureGuideOpen(true)}
+                style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                <BookOpen size={13} aria-hidden="true" />
+                {t("gestureGuide")}
+              </button>
+            </div>
           </section>
 
           <section className="cockpit-card entry-card" aria-labelledby="cockpit-driver-profile">
@@ -957,6 +987,7 @@ export default function CockpitView({ runtime, setupOnly }) {
       </div>
       </div>
       {locale!=='vi' && <small className="v7-localization-note">{t('legacyCopy')}</small>}
+      <GestureGuideModal open={gestureGuideOpen} onClose={() => setGestureGuideOpen(false)} />
     </div>
   </main>;
 }

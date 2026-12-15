@@ -3,17 +3,75 @@
 .driver-head-3d[data-state="NO FACE"]::after { color:var(--muted); }
 .driver-head-3d canvas { display:block; max-width:100%; }
 .driver-head-wrap small { display:block; color:var(--muted); font-size:10px; }
-.virtual-hand-screen { background:linear-gradient(125deg,#102f3bea,#0c1829f5); border:1px solid #4ecde77a; box-shadow:inset 0 0 25px #49d8f00a,0 0 18px #19aadd12; border-radius:12px; padding:16px; animation:hand-panel-in .2s ease-out; }
-.virtual-hand-screen header { display:flex; justify-content:space-between; align-items:center; }
-.virtual-hand-screen header button { border:0; background:transparent; color:var(--cyan); font-size:24px; line-height:1; }
-.virtual-hand-screen p { font-size:11px; margin:5px 0; color:var(--cyan); }
-.virtual-hand-screen small { display:block; font-size:11px; color:var(--muted); }
-.virtual-hand-surface { height:180px; position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; padding:32px 0 27px; }
-.virtual-hand-surface button { height:121px; min-width:0; position:relative; overflow:hidden; border:1px solid #3a6d83; background:#0d253add; border-radius:10px; margin:0 4px; color:#d9eff7; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; }
-.virtual-hand-surface button>span { font-size:29px; color:#78e2ff; }
-.virtual-hand-surface button.hand-hover { border-color:#6bf4ff; background:#1a4e60; box-shadow:0 0 15px #26dff026; }
-.virtual-hand-surface button>i { position:absolute; bottom:0; left:0; height:3px; background:#6ef1ff; }
-.virtual-hand-pointer { position:absolute; pointer-events:none; transform:translate(-50%,-50%); width:20px; height:20px; border:2px solid #b1faff; border-radius:50%; background:#38deff4a; box-shadow:0 0 12px #6eebff; }
+.virtual-hand-screen {
+  background: linear-gradient(155deg, #162231 0%, #101823 100%);
+  border: 1px solid var(--sd-border-accent, rgba(85, 214, 190, 0.42));
+  box-shadow: 0 14px 36px rgba(2, 6, 12, 0.5);
+  border-radius: var(--sd-radius-lg, 14px);
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  animation: hand-panel-in .18s ease-out;
+}
+.virtual-hand-screen header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.virtual-hand-screen p { font-size: 0.82rem; margin: 2px 0; color: var(--sd-accent, #55D6BE); }
+.virtual-hand-screen small { display: block; font-size: 0.76rem; color: var(--sd-text-secondary, #A0AEC0); }
+.virtual-hand-surface {
+  min-height: 156px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  padding: 12px 0;
+}
+.virtual-hand-surface button {
+  min-height: 124px;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--sd-border, #283544);
+  background: var(--sd-bg-elevated, #192431);
+  border-radius: var(--sd-radius-md, 10px);
+  color: var(--sd-text-primary, #F1F5F9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.virtual-hand-surface button:hover,
+.virtual-hand-surface button.hand-hover {
+  border-color: var(--sd-accent, #55D6BE);
+  background: #1D2F3E;
+  box-shadow: 0 0 0 2px rgba(85, 214, 190, 0.16);
+}
+.virtual-hand-surface button.hand-pinching {
+  transform: scale(0.98);
+  background: #213A49;
+}
+.virtual-hand-surface button > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--sd-accent, #55D6BE);
+  transition: width 80ms linear;
+}
+.virtual-hand-pointer {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--sd-accent-bright, #7AE5D2);
+  border-radius: 50%;
+  background: rgba(85, 214, 190, 0.25);
+  box-shadow: 0 0 0 4px rgba(85, 214, 190, 0.14);
+}
 .hand-control-shortcut { font:10px monospace; color:var(--muted); }
 .performance-strip {display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0;color:var(--muted);font:11px monospace;}
 .session-history {margin-top:16px;}

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { Compass, Grid3x3, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { headPresentation } from "./headPresentation.js";
 
-/** Restores and enhances the procedural 3D Head visualization (illustrative, not a face scan). */
+/**
+ * Technical automotive 3D Driver Head visualization (procedural, illustrative — not a face scan).
+ * Preserves pose algorithm, single WebGL context, stale-data rejection, and explicit NO FACE state.
+ */
 export default function DriverHead3D({
   observationRef,
   metricsRef,
@@ -14,11 +18,25 @@ export default function DriverHead3D({
   const resetOffsetRef = useRef([0, 0, 0]);
   const [unavailable, setUnavailable] = useState(false);
   const [showAxes, setShowAxes] = useState(false);
+  const [showGazeVector, setShowGazeVector] = useState(true);
+  const [wireframe, setWireframe] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
   const showAxesRef = useRef(false);
+  const showGazeRef = useRef(true);
+  const wireframeRef = useRef(false);
 
   useEffect(() => {
-    showAxesRef.current = engineeringMode && showAxes;
-  }, [engineeringMode, showAxes]);
+    showAxesRef.current = showAxes;
+  }, [showAxes]);
+
+  useEffect(() => {
+    showGazeRef.current = showGazeVector;
+  }, [showGazeVector]);
+
+  useEffect(() => {
+    wireframeRef.current = wireframe;
+  }, [wireframe]);
 
   useEffect(() => {
     const el = mount.current;
@@ -40,15 +58,15 @@ export default function DriverHead3D({
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, 0.1, 3.4);
-    camera.lookAt(0, 0.1, 0);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-    const key = new THREE.DirectionalLight(0xffffff, 1.3);
-    key.position.set(2, 3, 4);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+    camera.position.set(0, 0.08, 3.35);
+    camera.lookAt(0, 0.08, 0);
+    scene.add(new THREE.AmbientLight(0xdce7f3, 0.68));
+    const key = new THREE.DirectionalLight(0xffffff, 1.25);
+    key.position.set(2.2, 3.0, 4.0);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x6ee7e5, 0.7);
-    fill.position.set(-2, 1, 2);
+    const fill = new THREE.DirectionalLight(0x55d6be, 0.72);
+    fill.position.set(-2.4, 1.1, 2.2);
     scene.add(fill);
 
     const head = new THREE.Group();
@@ -59,10 +77,10 @@ export default function DriverHead3D({
     axes.visible = showAxesRef.current;
     head.add(axes);
 
-    const skin = new THREE.MeshPhongMaterial({ color: 0x9aafbd, shininess: 30 });
-    const eyeMaterial = new THREE.MeshPhongMaterial({ color: 0xd0e5ed, shininess: 15 });
-    const irisMaterial = new THREE.MeshPhongMaterial({ color: 0x144859 });
-    const mouthMaterial = new THREE.MeshPhongMaterial({ color: 0x405a70 });
+    const skin = new THREE.MeshPhongMaterial({ color: 0x9ab0c4, shininess: 26, wireframe: wireframeRef.current });
+    const eyeMaterial = new THREE.MeshPhongMaterial({ color: 0xdbe9f2, shininess: 18 });
+    const irisMaterial = new THREE.MeshPhongMaterial({ color: 0x154d5a });
+    const mouthMaterial = new THREE.MeshPhongMaterial({ color: 0x3f586e });
 
     function ellipsoid(radius, position, scale, material = skin) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), material);
@@ -86,7 +104,7 @@ export default function DriverHead3D({
       pupils.push(ellipsoid(0.04, [x, 0.14, 0.582], [1, 1, 0.35], irisMaterial));
     }
     const mouth = ellipsoid(0.06, [0, -0.21, 0.49], [2, 0.5, 0.8], mouthMaterial);
-    const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.14, 0.6), 0.55, 0x55eeee, 0.11, 0.06);
+    const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.14, 0.6), 0.58, 0x55d6be, 0.12, 0.065);
     head.add(arrow);
     arrow.visible = false;
 
@@ -113,7 +131,7 @@ export default function DriverHead3D({
 
     function resize() {
       const w = el.clientWidth || 240;
-      const h = el.clientHeight || 220;
+      const h = el.clientHeight || 200;
       if (w === viewWidth && h === viewHeight) return;
       viewWidth = w;
       viewHeight = h;
@@ -186,13 +204,16 @@ export default function DriverHead3D({
       }
 
       const axesVisible = showAxesRef.current;
+      const gazeEnabled = showGazeRef.current;
+      const wireOn = wireframeRef.current;
       const signature = JSON.stringify([
         data.state,
         data.eyes,
         smoothRot.map((v) => v.toFixed(3)),
-        data.gaze?.map((v) => v.toFixed(3)),
+        gazeEnabled ? data.gaze?.map((v) => v.toFixed(3)) : null,
         mouthState,
         axesVisible,
+        wireOn,
         el.clientWidth,
         el.clientHeight,
       ]);
@@ -201,13 +222,14 @@ export default function DriverHead3D({
 
       el.dataset.state = data.state;
       el.dataset.eyes = data.eyes;
-      el.dataset.gaze = String(Boolean(data.gaze));
+      el.dataset.gaze = String(Boolean(data.gaze && gazeEnabled));
       el.dataset.rotation = smoothRot.map((v) => v.toFixed(3)).join(",");
       el.setAttribute("aria-label", `Đầu 3D · ${data.state} · ${data.eyes}`);
 
       axes.visible = axesVisible;
+      skin.wireframe = wireOn;
       head.rotation.set(smoothRot[0], smoothRot[1], smoothRot[2], "ZYX");
-      skin.color.setHex(data.face ? 0x9aafbd : 0x405062);
+      skin.color.setHex(data.face ? 0x9ab0c4 : 0x3c4b5c);
 
       const openness = data.eyes === "CLOSED" ? 0.08 : data.eyes === "PARTIAL" ? 0.24 : 0.55;
       eyes.forEach((eye) => {
@@ -215,7 +237,7 @@ export default function DriverHead3D({
       });
       mouth.scale.y = mouthState === "YAWNING" ? 1.85 : mouthState === "MOUTH_OPEN" ? 1.1 : 0.5;
 
-      arrow.visible = Boolean(data.gaze && data.valid);
+      arrow.visible = Boolean(gazeEnabled && data.gaze && data.valid);
       if (arrow.visible) {
         inverse.copy(head.quaternion).invert();
         direction.set(...data.gaze).normalize().applyQuaternion(inverse);
@@ -260,24 +282,55 @@ export default function DriverHead3D({
 
   return (
     <div className="driver-head-wrap">
-      <div ref={mount} className="driver-head-3d" data-testid="driver-head-3d" />
-      <div className="driver-head-controls">
-        <button type="button" className="hud-mini-btn" onClick={handleResetOrientation}>
-          Đặt lại góc gốc
+      <div
+        ref={mount}
+        className={`driver-head-3d ${expanded ? "is-expanded" : ""}`}
+        data-testid="driver-head-3d"
+        style={{ height: expanded ? 330 : 210 }}
+      />
+      <div className="driver-head-controls" style={{ padding: "8px 10px", flexWrap: "wrap", borderTop: "1px solid var(--sd-border-muted)" }}>
+        <button type="button" className="hud-mini-btn" onClick={handleResetOrientation} title="Đặt lại góc quan sát tham chiếu">
+          <RotateCcw size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+          Đặt lại góc
+        </button>
+        <button
+          type="button"
+          className="hud-mini-btn"
+          aria-pressed={showGazeVector}
+          onClick={() => setShowGazeVector((v) => !v)}
+          title="Bật hoặc tắt mũi tên hướng nhìn"
+        >
+          <Compass size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+          Gaze {showGazeVector ? "ON" : "OFF"}
+        </button>
+        <button
+          type="button"
+          className="hud-mini-btn"
+          aria-pressed={wireframe}
+          onClick={() => setWireframe((v) => !v)}
+          title="Bật hoặc tắt chế độ khung lưới kỹ thuật"
+        >
+          <Grid3x3 size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+          Lưới {wireframe ? "ON" : "OFF"}
         </button>
         {engineeringMode && (
           <label className="hud-mini-check">
-            <input
-              type="checkbox"
-              checked={showAxes}
-              onChange={(e) => setShowAxes(e.target.checked)}
-            />
-            <span>Trục tọa độ XYZ</span>
+            <input type="checkbox" checked={showAxes} onChange={(e) => setShowAxes(e.target.checked)} />
+            <span>Trục XYZ</span>
           </label>
         )}
+        <button
+          type="button"
+          className="hud-mini-btn"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((e) => !e)}
+          title={expanded ? "Thu gọn mô hình 3D" : "Mở rộng mô hình 3D"}
+          style={{ marginLeft: "auto" }}
+        >
+          {expanded ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
+        </button>
       </div>
-      {unavailable && <p role="status">3D UNAVAILABLE · WebGL chưa sẵn sàng</p>}
-      <small>Mô hình minh họa procedural · tách biệt với phép đo hình học thực tế</small>
+      {unavailable && <p role="status" style={{ padding: "0 10px 8px", fontSize: "0.75rem", color: "var(--sd-warning)" }}>3D UNAVAILABLE · WebGL chưa sẵn sàng</p>}
     </div>
   );
 }
