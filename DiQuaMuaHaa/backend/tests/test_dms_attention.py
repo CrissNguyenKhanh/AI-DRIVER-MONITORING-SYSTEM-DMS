@@ -192,17 +192,17 @@ class HeadPoseTests(unittest.TestCase):
         self.assertEqual(classify_direction(pose.yaw, pose.pitch, 20.0, 15.0), "FORWARD")
 
     def test_anatomical_frontal_face_does_not_select_180_degree_branch(self):
-        """Regression: MediaPipe image Y points down, unlike the old model."""
+        """Regression: OpenCV camera coords are right-handed (+X right, +Y down, +Z away)."""
 
         width, height = 640, 480
         camera_aligned_face = np.array(
             [
                 (0.0, 0.0, 0.0),
-                (0.0, 330.0, -65.0),
-                (-225.0, -170.0, -135.0),
-                (225.0, -170.0, -135.0),
-                (-150.0, 150.0, -125.0),
-                (150.0, 150.0, -125.0),
+                (0.0, 330.0, 65.0),
+                (-225.0, -170.0, 135.0),
+                (225.0, -170.0, 135.0),
+                (-150.0, 150.0, 125.0),
+                (150.0, 150.0, 125.0),
             ],
             dtype=np.float64,
         )
@@ -225,6 +225,39 @@ class HeadPoseTests(unittest.TestCase):
         self.assertAlmostEqual(pose.pitch, 0.0, delta=0.5)
         self.assertAlmostEqual(pose.roll, 0.0, delta=0.5)
         self.assertEqual(classify_direction(pose.yaw, pose.pitch, 20.0, 15.0), "FORWARD")
+
+    def test_real_mediapipe_frontal_and_pitched_proportions_succeed(self):
+        """Regression (BUG-012): real webcam frontal & pitched-down faces must not fail translation_invalid."""
+        width, height = 640, 480
+        base = {
+            1: (0.50, 0.52, 0.0),
+            152: (0.50, 0.72, 0.0),
+            33: (0.42, 0.44, 0.0),
+            263: (0.58, 0.44, 0.0),
+            61: (0.45, 0.62, 0.0),
+            291: (0.55, 0.62, 0.0),
+        }
+        estimator = HeadPoseEstimator()
+        neutral = estimator.estimate(base, width, height)
+        self.assertIsNotNone(neutral, f"Neutral face failed: {estimator.last_reason}")
+        self.assertEqual(estimator.last_reason, "ok")
+        self.assertLess(abs(neutral.yaw), 5.0)
+        self.assertLess(abs(neutral.roll), 5.0)
+
+        pitched_down = dict(base)
+        pitched_down[1] = (0.50, 0.57, 0.0)
+        pitched_down[152] = (0.50, 0.73, 0.0)
+        pitched_down[61] = (0.45, 0.64, 0.0)
+        pitched_down[291] = (0.55, 0.64, 0.0)
+        down_pose = estimator.estimate(pitched_down, width, height)
+        self.assertIsNotNone(down_pose, f"Pitched-down face failed: {estimator.last_reason}")
+        self.assertGreater(down_pose.pitch, neutral.pitch)
+
+        turned_right = dict(base)
+        turned_right[1] = (0.46, 0.52, 0.0)  # driver turns right -> nose shifts left in unmirrored camera image
+        right_pose = estimator.estimate(turned_right, width, height)
+        self.assertIsNotNone(right_pose, f"Turned-right face failed: {estimator.last_reason}")
+        self.assertGreater(right_pose.yaw, 15.0)
 
     def test_direction_boundaries_and_hysteresis(self):
         self.assertEqual(classify_direction(-21.0, 0.0, 20.0, 15.0), "LEFT")

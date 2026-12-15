@@ -15,15 +15,17 @@ REQUIRED_POSE_INDICES = frozenset(POSE_LANDMARK_INDICES)
 FACE_MODEL_POINTS = np.array(
     [
         (0.0, 0.0, 0.0),
-        # OpenCV image-space Y grows downwards.  Keeping the common
-        # Y-up sample model here makes a frontal MediaPipe face solve to the
-        # equivalent 180-degree pitch/roll branch.  These points deliberately
-        # use camera/image-space Y so neutral faces solve close to zero.
-        (0.0, 330.0, -65.0),
-        (-225.0, -170.0, -135.0),
-        (225.0, -170.0, -135.0),
-        (-150.0, 150.0, -125.0),
-        (150.0, 150.0, -125.0),
+        # OpenCV camera/image coordinates use +X right, +Y down, and +Z into
+        # the scene (away from the camera). The nose tip is closest to the
+        # camera (z=0) while chin, eyes, and mouth corners lie further back
+        # (z>0). Keeping z<0 after flipping Y created a left-handed inside-out
+        # face model that forced real webcam frames to solve behind the camera
+        # (translation[2] < 0 -> translation_invalid).
+        (0.0, 330.0, 65.0),
+        (-225.0, -170.0, 135.0),
+        (225.0, -170.0, 135.0),
+        (-150.0, 150.0, 125.0),
+        (150.0, 150.0, 125.0),
     ],
     dtype=np.float64,
 )
@@ -85,11 +87,27 @@ class HeadPoseEstimator:
         if cv is None:
             import cv2 as cv  # noqa: PLC0415
         try:
+            # Seed iterative PnP in front of the camera (+Z) centered on the
+            # observed nose ray so DLT planar ambiguity cannot flip the pose
+            # behind the camera (tz < 0, roll ~ 180 deg) on real webcam faces.
+            init_z = max(800.0, min(4000.0, 450.0 / max(face_width, 0.05)))
+            init_rvec = np.zeros((3, 1), dtype=np.float64)
+            init_tvec = np.array(
+                [
+                    [(image_points[0, 0] - frame_width / 2.0) * init_z / float(frame_width)],
+                    [(image_points[0, 1] - frame_height / 2.0) * init_z / float(frame_width)],
+                    [init_z],
+                ],
+                dtype=np.float64,
+            )
             success, rotation_vector, translation_vector = cv.solvePnP(
                 FACE_MODEL_POINTS,
                 image_points,
                 intrinsic_matrix,
                 distortion,
+                init_rvec,
+                init_tvec,
+                True,
                 flags=cv.SOLVEPNP_ITERATIVE,
             )
             if not success:
