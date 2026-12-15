@@ -1,38 +1,37 @@
 .adas-page {
   min-height: 100vh;
-  padding: 28px;
-  color: #e7f5ff;
-  background:
-    radial-gradient(circle at 10% 0%, rgba(38, 112, 166, 0.2), transparent 34%),
-    linear-gradient(145deg, #07101c, #02060b 64%);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  padding: 22px 24px;
+  color: var(--sd-text-primary, #F1F5F9);
+  background: var(--sd-bg-base, #0B1018);
+  font-family: var(--sd-font-sans, Inter, system-ui, sans-serif);
 }
 
 .adas-header {
   width: min(1500px, 100%);
-  margin: 0 auto 18px;
+  margin: 0 auto 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
+  gap: 16px 24px;
 }
 
-.adas-kicker { color: #40d9ff; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; }
-.adas-header h1 { margin: 5px 0; font-size: clamp(28px, 4vw, 50px); letter-spacing: -0.04em; }
-.adas-header p { margin: 0; color: #88a0b5; }
+.adas-kicker { color: var(--sd-accent, #55D6BE); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.adas-header h1 { margin: 4px 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.03em; color: var(--sd-text-primary, #F1F5F9); }
+.adas-header p { margin: 0; color: var(--sd-text-secondary, #A0AEC0); font-size: 0.9rem; }
 
 .adas-simulation-badge {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 16px;
-  border: 1px solid rgba(255, 190, 63, 0.6);
-  border-radius: 10px;
-  color: #ffd166;
-  background: rgba(94, 58, 0, 0.26);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--sd-amber-border, rgba(251, 191, 36, 0.45));
+  border-radius: 9999px;
+  color: var(--sd-warning, #FBBF24);
+  background: var(--sd-amber-bg, rgba(251, 191, 36, 0.11));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 .adas-auth-warning,
@@ -51,52 +50,54 @@
 
 .adas-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid #172b3d;
-  border-radius: 14px;
-  background: rgba(7, 18, 29, 0.86);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+  padding: 12px 14px;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
+  box-shadow: var(--sd-shadow-sm);
 }
 
 .adas-file-button,
 .adas-control-button {
-  min-height: 40px;
+  min-height: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 13px;
-  border: 1px solid #28445a;
-  border-radius: 9px;
-  color: #c9e9ff;
-  background: #0b1b29;
+  padding: 8px 13px;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-sm, 8px);
+  color: var(--sd-text-primary, #F1F5F9);
+  background: var(--sd-bg-elevated, #192431);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .adas-file-button:hover,
-.adas-control-button:hover:not(:disabled) { border-color: #40d9ff; color: white; }
+.adas-control-button:hover:not(:disabled) { border-color: var(--sd-accent, #55D6BE); color: var(--sd-accent, #55D6BE); }
 .adas-file-button input { display: none; }
-.adas-control-button--start { border-color: #1bc78c; color: #5fffc3; }
+.adas-control-button--start { border-color: var(--sd-accent, #55D6BE); background: var(--sd-accent, #55D6BE); color: var(--sd-text-on-accent, #06211D); }
+.adas-control-button--start:hover:not(:disabled) { background: var(--sd-accent-bright, #7AE5D2); color: var(--sd-text-on-accent, #06211D); }
 .adas-control-button:disabled { cursor: not-allowed; opacity: 0.45; }
-.adas-source-name { min-width: 0; margin-left: auto; color: #7f9aaf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adas-source-name { min-width: 0; margin-left: auto; color: var(--sd-text-secondary, #A0AEC0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
 
 .adas-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 18px;
-  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  margin-top: 16px;
 }
 
 .adas-view-card,
 .adas-panel {
-  border: 1px solid #172b3d;
-  border-radius: 16px;
-  background: rgba(4, 12, 20, 0.9);
-  box-shadow: 0 20px 65px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
+  box-shadow: var(--sd-shadow-md);
 }
 .adas-view-card { overflow: hidden; }
 .adas-video-stage { position: relative; aspect-ratio: 16 / 9; background: #000; }

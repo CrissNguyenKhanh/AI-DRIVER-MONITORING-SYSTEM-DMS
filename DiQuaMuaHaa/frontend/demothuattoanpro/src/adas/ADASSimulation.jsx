@@ -397,12 +397,12 @@ export default function ADASSimulation() {
     <main className="adas-page">
       <header className="adas-header">
         <div>
-          <div className="adas-kicker">ROAD-FACING DRIVER ASSISTANCE VISUALIZATION</div>
+          <div className="adas-kicker">MÔ PHỎNG HỖ TRỢ LÁI XE ĐƯỜNG BỘ · ROAD-FACING ADAS</div>
           <h1>ADAS Road Simulation</h1>
-          <p>Vehicle tracking, relative depth, lane geometry and research risk visualization.</p>
+          <p>Theo dõi phương tiện, độ sâu tương đối, hình học làn đường và đánh giá rủi ro mô phỏng.</p>
         </div>
         <div className="adas-simulation-badge">
-          <AlertTriangle size={18} /> SIMULATION ONLY — NO VEHICLE CONTROL
+          <AlertTriangle size={16} /> MÔ PHỎNG — KHÔNG ĐIỀU KHIỂN XE (SIMULATION ONLY)
         </div>
       </header>
 
@@ -535,7 +535,10 @@ export default function ADASSimulation() {
             <span><i className="adas-key adas-key--path" /> Simulated planned path</span>
             <span><i className="adas-key adas-key--danger" /> Image-space danger</span>
           </div>
-          <Link className="adas-home-link" to="/">Back to application home</Link>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: "auto" }}>
+            <Link className="adas-home-link" to="/test3">Về Cockpit DMS</Link>
+            <Link className="adas-home-link" to="/">Về trang chủ</Link>
+          </div>
         </aside>
       </section>
     </main>

@@ -3,9 +3,8 @@
   min-height: 100vh;
   min-height: 100dvh;
   padding: clamp(24px, 6vw, 72px);
-  background: radial-gradient(circle at top right, rgba(100, 220, 210, 0.08), transparent 45%),
-    var(--sd-bg-base, #060d14);
-  color: var(--sd-text-primary, #e8f4f8);
+  background: var(--sd-bg-base, #0B1018);
+  color: var(--sd-text-primary, #F1F5F9);
   font-family: var(--sd-font-sans, "Inter", "Segoe UI", system-ui, sans-serif);
   font-size: 15px;
   line-height: 1.6;

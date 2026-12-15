@@ -41,9 +41,9 @@
 
 .report-summary div, .report-alert-counts div {
   padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #132433;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-md, 10px);
+  background: var(--sd-bg-elevated, #192431);
 }
 
 .v7-history dt { color: var(--muted); font-size: .9em; }
@@ -75,9 +75,9 @@
 .report-feedback {
   margin: 12px 0;
   padding: 13px 15px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #132433;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-md, 10px);
+  background: var(--sd-bg-elevated, #192431);
 }
 
 .report-feedback small { display: block; color: var(--muted); margin-top: 3px; }
@@ -90,9 +90,9 @@
 .v7-session-detail, .report-trend {
   margin: 16px 0;
   padding: 16px;
-  border: 1px solid #3c5567;
-  border-radius: 12px;
-  background: #101e2b;
+  border: 1px solid var(--sd-border-strong, #3A4B5E);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-elevated, #192431);
 }
 
 .v7-session-detail:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }

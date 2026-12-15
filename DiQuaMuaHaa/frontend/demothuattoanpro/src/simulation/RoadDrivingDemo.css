@@ -1,11 +1,9 @@
 .road-sim-page {
   min-height: 100vh;
-  padding: 24px;
-  color: #eaf6ff;
-  background:
-    radial-gradient(circle at 15% 0%, rgba(18, 123, 164, 0.2), transparent 35%),
-    linear-gradient(160deg, #030711 0%, #07111e 52%, #041018 100%);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  padding: 20px 24px;
+  color: var(--sd-text-primary, #F1F5F9);
+  background: var(--sd-bg-base, #0B1018);
+  font-family: var(--sd-font-sans, Inter, system-ui, sans-serif);
 }
 
 .road-sim-header-state {
@@ -65,10 +63,10 @@
 }
 
 .road-sim-eyebrow {
-  color: #38d9c5;
+  color: var(--sd-accent, #55D6BE);
   font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
 }
 
 .road-sim-safety-badge {
@@ -76,14 +74,14 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  padding: 11px 15px;
-  border: 1px solid #f6b73c;
+  padding: 9px 14px;
+  border: 1px solid var(--sd-amber-border, rgba(251, 191, 36, 0.45));
   border-radius: 999px;
-  color: #ffd477;
-  background: rgba(130, 74, 10, 0.2);
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  color: var(--sd-warning, #FBBF24);
+  background: var(--sd-amber-bg, rgba(251, 191, 36, 0.11));
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 .road-sim-gate,
@@ -106,10 +104,10 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
-  padding: 9px;
-  border: 1px solid rgba(112, 163, 194, 0.2);
-  border-radius: 14px;
-  background: rgba(4, 15, 28, 0.84);
+  padding: 9px 12px;
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
 }
 
 .road-sim-modebar button {
@@ -229,9 +227,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border: 1px solid rgba(103, 166, 199, 0.23);
-  border-radius: 18px;
-  background: rgba(4, 15, 27, 0.9);
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
 }
 
 .panel-title {
@@ -316,11 +314,11 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 14px;
-  padding: 10px;
+  padding: 10px 12px;
   overflow-x: visible;
-  border: 1px solid rgba(112, 163, 194, 0.2);
-  border-radius: 14px;
-  background: rgba(4, 15, 28, 0.84);
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
 }
 
 .road-center-stack > .road-sim-toolbar {
@@ -641,9 +639,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border: 1px solid rgba(103, 166, 199, 0.23);
-  border-radius: 18px;
-  background: rgba(4, 15, 27, 0.9);
+  border: 1px solid var(--sd-border, #283544);
+  border-radius: var(--sd-radius-lg, 14px);
+  background: var(--sd-bg-surface, #121A25);
 }
 
 .road-cockpit-grid .road-sim-side { min-height: 620px; }
